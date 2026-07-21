@@ -1,0 +1,124 @@
+import { useEffect, useRef, useState } from 'react'
+import { Turnstile } from '@marsidev/react-turnstile'
+import { ShieldCheck } from 'lucide-react'
+import { quizApi } from '../../api.js'
+
+export default function TurnstileStep({
+  token,
+  provider = 'turnstile',
+  siteKey,
+  recaptchaAction = 'telegram_join_verify',
+  onNext,
+  onError
+}) {
+  const [loading, setLoading] = useState(false)
+  const [scriptReady, setScriptReady] = useState(false)
+  const hcaptchaRef = useRef(null)
+
+  async function handleSuccess(responseToken, action = '') {
+    setLoading(true)
+    try {
+      await quizApi.captchaVerify(token, responseToken, provider, action)
+      onNext()
+    } catch (err) {
+      onError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    setScriptReady(false)
+    if (!siteKey || provider === 'turnstile') return
+    const scriptId = provider === 'recaptcha_v3' ? 'google-recaptcha-v3-script' : 'hcaptcha-script'
+    const src = provider === 'recaptcha_v3'
+      ? `https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(siteKey)}`
+      : 'https://js.hcaptcha.com/1/api.js?render=explicit'
+    loadScript(scriptId, src).then(() => setScriptReady(true)).catch(() => onError('人机验证脚本加载失败'))
+  }, [provider, siteKey, onError])
+
+  useEffect(() => {
+    if (provider !== 'hcaptcha' || !scriptReady || !siteKey || !hcaptchaRef.current || !window.hcaptcha) return
+    hcaptchaRef.current.innerHTML = ''
+    const widgetId = window.hcaptcha.render(hcaptchaRef.current, {
+      sitekey: siteKey,
+      callback: (captchaToken) => handleSuccess(captchaToken),
+      'error-callback': () => onError('hCaptcha 验证失败'),
+      'expired-callback': () => onError('hCaptcha 验证已过期，请重试')
+    })
+    return () => {
+      try {
+        window.hcaptcha?.remove?.(widgetId)
+      } catch {
+        // hCaptcha may already have removed the widget during navigation.
+      }
+    }
+  }, [provider, scriptReady, siteKey])
+
+  function runRecaptcha() {
+    if (!window.grecaptcha) {
+      onError('reCAPTCHA 尚未加载完成')
+      return
+    }
+    setLoading(true)
+    window.grecaptcha.ready(() => {
+      window.grecaptcha
+        .execute(siteKey, { action: recaptchaAction })
+        .then((captchaToken) => handleSuccess(captchaToken, recaptchaAction))
+        .catch(() => onError('reCAPTCHA 验证失败'))
+        .finally(() => setLoading(false))
+    })
+  }
+
+  const providerName = providerLabel(provider)
+
+  return (
+    <div className="quiz-step center-panel captcha-step">
+      <ShieldCheck size={42} />
+      <h1>完成人机验证</h1>
+      <p>{providerName} 验证通过后将进入下一步。</p>
+      {!siteKey ? (
+        <p className="error-text">后台尚未配置 {providerName} Site Key</p>
+      ) : provider === 'turnstile' ? (
+        <Turnstile siteKey={siteKey} onSuccess={handleSuccess} />
+      ) : provider === 'recaptcha_v3' ? (
+        <button className="primary-button" disabled={!scriptReady || loading} onClick={runRecaptcha}>
+          {loading ? '验证中...' : '开始验证'}
+        </button>
+      ) : (
+        <div className="captcha-widget" ref={hcaptchaRef}>{!scriptReady && '正在加载 hCaptcha...'}</div>
+      )}
+    </div>
+  )
+}
+
+function providerLabel(provider) {
+  if (provider === 'recaptcha_v3') return 'Google reCAPTCHA v3'
+  if (provider === 'hcaptcha') return 'hCaptcha'
+  return 'Cloudflare Turnstile'
+}
+
+function loadScript(id, src) {
+  return new Promise((resolve, reject) => {
+    const existing = document.getElementById(id)
+    if (existing) {
+      if (existing.dataset.loaded === '1') resolve()
+      else {
+        existing.addEventListener('load', resolve, { once: true })
+        existing.addEventListener('error', reject, { once: true })
+      }
+      return
+    }
+    const script = document.createElement('script')
+    script.id = id
+    script.src = src
+    script.async = true
+    script.defer = true
+    script.onload = () => {
+      script.dataset.loaded = '1'
+      resolve()
+    }
+    script.onerror = reject
+    document.head.appendChild(script)
+  })
+}

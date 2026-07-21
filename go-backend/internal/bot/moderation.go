@@ -1,0 +1,739 @@
+package bot
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"html"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"telegram-verify/go-backend/internal/telegram"
+)
+
+var durationRE = regexp.MustCompile(`^(\d+)([smhd])$`)
+var resultIDRE = regexp.MustCompile(`(?mi)^\s*ID\s*[:：]\s*(\d+)`)
+
+type pendingCommand struct {
+	Command               string
+	ChatID                int64
+	ConfirmationMessageID int64
+	TargetID              int64
+	TargetName            string
+	Reason                string
+	DurationSeconds       int
+	CreatedAt             time.Time
+}
+
+var pendingCommands = struct {
+	sync.Mutex
+	values map[string]pendingCommand
+}{values: map[string]pendingCommand{}}
+
+func (r *Runtime) handleModerationCommand(ctx context.Context, message *Message, command string) error {
+	settings, err := r.moderationSettings(ctx, message.Chat.ID)
+	if err != nil {
+		return err
+	}
+	if !truthy(settings[command+"_enabled"]) {
+		return r.commandReply(ctx, message, "/"+command+" 指令未启用")
+	}
+	role := "admin"
+	if !anonymousAdmin(message) {
+		role = r.operatorRole(ctx, message.Chat.ID, message)
+	}
+	if !roleAllowed(settings, command, role) {
+		return r.commandReply(ctx, message, fmt.Sprintf("您暂无使用 /%s的权限", command))
+	}
+	if command == "report" {
+		return r.report(ctx, message, settings, role)
+	}
+	targetID, targetName, reason, duration, parseErr := parseTarget(message, command)
+	if parseErr != "" {
+		return r.commandReply(ctx, message, parseErr)
+	}
+	if (command == "ban" || command == "dban" || command == "kick" || command == "mute") && isChatAdmin(ctx, r.tg, message.Chat.ID, targetID) {
+		return r.commandReply(ctx, message, "不能对群组管理员执行此操作")
+	}
+	if anonymousAdmin(message) {
+		return r.confirmCommand(ctx, message, command, targetID, targetName, reason, duration, settings)
+	}
+	return r.executeModeration(ctx, message, command, targetID, targetName, reason, duration, settings)
+}
+
+func (r *Runtime) confirmCommand(ctx context.Context, message *Message, command string, targetID int64, targetName, reason string, duration int, settings map[string]string) error {
+	token, err := newToken()
+	if err != nil {
+		return err
+	}
+	token = token[:12]
+	text := fmt.Sprintf("确认执行 /%s\n操作：%s\n目标：%s\nID: %s", command, commandLabel(command), targetName, idHTML(targetID))
+	if duration > 0 {
+		text += "\n时长：" + formatDuration(duration)
+	}
+	if reason != "" {
+		text += "\n原因：" + html.EscapeString(reason)
+	}
+	markup := map[string]any{"inline_keyboard": [][]map[string]string{{
+		{"text": "确认执行", "callback_data": "mc:" + token + ":confirm"},
+		{"text": "取消", "callback_data": "mc:" + token + ":cancel"},
+	}}}
+	sent, err := r.send(ctx, message.Chat.ID, text, map[string]any{"parse_mode": "HTML", "reply_markup": markup})
+	if err != nil {
+		return err
+	}
+	confirmationMessageID := telegram.Int64(sent["message_id"])
+	if confirmationMessageID == 0 {
+		return fmt.Errorf("Telegram did not return a confirmation message ID")
+	}
+	pendingCommands.Lock()
+	pendingCommands.values[token] = pendingCommand{
+		Command: command, ChatID: message.Chat.ID, ConfirmationMessageID: confirmationMessageID,
+		TargetID: targetID, TargetName: targetName, Reason: reason, DurationSeconds: duration, CreatedAt: time.Now(),
+	}
+	pendingCommands.Unlock()
+	return nil
+}
+
+func (r *Runtime) executeModeration(ctx context.Context, message *Message, command string, targetID int64, targetName, reason string, duration int, settings map[string]string) error {
+	return r.commandReply(ctx, message, r.executeModerationText(ctx, message, command, targetID, targetName, reason, duration, settings))
+}
+
+func (r *Runtime) executeModerationText(ctx context.Context, message *Message, command string, targetID int64, targetName, reason string, duration int, settings map[string]string) string {
+	var err error
+	result := "success"
+	var warningCount int
+	switch command {
+	case "mute":
+		err = r.restrict(ctx, message.Chat.ID, targetID, untilTime(duration))
+	case "warn":
+		warningCount, err = r.addWarning(ctx, message.Chat.ID, targetID, reason)
+		if err == nil && warningCount >= intSetting(settings, "warn_threshold", 3) {
+			err = r.applyWarnAction(ctx, message.Chat.ID, targetID, settings)
+			if err == nil {
+				_, err = r.db.ExecContext(ctx, "UPDATE moderation_warnings SET warn_count=0 WHERE chat_id=? AND user_id=?", message.Chat.ID, targetID)
+			}
+		}
+	case "ban":
+		err = r.tg.BanChatMember(ctx, message.Chat.ID, targetID, false)
+	case "dban":
+		_, err = r.deleteUserMessages(ctx, message.Chat.ID, targetID, settings)
+		if err == nil {
+			err = r.tg.BanChatMember(ctx, message.Chat.ID, targetID, true)
+		}
+	case "kick":
+		err = r.tg.BanChatMember(ctx, message.Chat.ID, targetID, false)
+		if err == nil {
+			err = r.tg.UnbanChatMember(ctx, message.Chat.ID, targetID)
+		}
+	case "unmute":
+		err = r.unrestrict(ctx, message.Chat.ID, targetID)
+	case "unban":
+		err = r.tg.UnbanChatMember(ctx, message.Chat.ID, targetID)
+	case "unwarn":
+		var remaining *int
+		remaining, err = r.removeWarning(ctx, message.Chat.ID, targetID)
+		if err == nil && remaining == nil {
+			return fmt.Sprintf("用户 %s 当前没有可解除的警告\nID: %s", targetName, idHTML(targetID))
+		}
+	}
+	if err != nil {
+		result = "failed"
+	}
+	if err != nil {
+		r.logCommand(ctx, message, command, targetID, reason, "failed", err.Error())
+		return commandFailure(command)
+	}
+	text := commandSuccess(command, targetName, targetID, reason, duration, warningCount, settings)
+	r.logCommand(ctx, message, command, targetID, reason, result, "")
+	return text
+}
+
+func (r *Runtime) report(ctx context.Context, message *Message, settings map[string]string, role string) error {
+	if message.ReplyToMessage == nil || message.ReplyToMessage.From == nil {
+		r.logCommand(ctx, message, "report", 0, "", "invalid_no_reply", "")
+		return r.commandReply(ctx, message, "请回复需要举报的消息后使用 /report\n可在指令后填写原因，例如：/report ad")
+	}
+	target := message.ReplyToMessage.From
+	reason := parseReportReason(message.Content())
+	if reason == "" {
+		reason = "未填写"
+	}
+	reported := reportState{
+		ChatID: message.Chat.ID, MessageID: message.ReplyToMessage.MessageID,
+		TargetID: target.ID, ReporterID: message.From.ID, Reason: reason,
+		ChatTitle: message.Chat.Title, Reporter: *message.From, Target: *target,
+	}
+	text := fmt.Sprintf("已举报用户 %s\nID: %s\n原因：%s", mentionHTML(*target), idHTML(target.ID), html.EscapeString(reason))
+	markup := map[string]any{"inline_keyboard": reportButtons(reported, role == "member", message.From.ID)}
+	adminCount, err := r.notifyReport(ctx, reported, settings["report_notify_mode"])
+	if err != nil {
+		return err
+	}
+	_ = r.logValues(ctx, "command", "command_used", message.Chat.ID, message.From, map[string]any{
+		"actor_user_id": message.From.ID, "target_user_id": target.ID, "command": "/report",
+		"action": "report", "result": "success", "reason": reason,
+		"details": map[string]any{"notify_mode": firstNonEmpty(settings["report_notify_mode"], "private"), "reported_message_id": reported.MessageID, "admin_count": adminCount},
+	})
+	return r.commandReplyWithMarkup(ctx, message, text, markup)
+}
+
+type reportState struct {
+	ChatID, MessageID, TargetID, ReporterID int64
+	Reason                                  string
+	ChatTitle                               string
+	Reporter, Target                        User
+}
+
+func parseReportReason(text string) string {
+	parts := strings.Fields(strings.TrimSpace(text))
+	if len(parts) <= 1 {
+		return ""
+	}
+	return strings.TrimSpace(strings.Join(parts[1:], " "))
+}
+
+func reportButtons(state reportState, member bool, closeUser int64) [][]map[string]string {
+	data := func(action int) string {
+		return fmt.Sprintf("r:%d:%d:%d:%d", action, state.ChatID, state.MessageID, state.TargetID)
+	}
+	rows := [][]map[string]string{
+		{{"text": "删除此消息并踢出", "callback_data": data(1)}},
+		{{"text": "删除该用户的所有消息并踢出", "callback_data": data(2)}},
+		{{"text": "仅删除此消息", "callback_data": data(3)}},
+	}
+	if member {
+		rows = append(rows, []map[string]string{{"text": "我也要举报", "callback_data": data(4)}})
+	}
+	if closeUser != 0 {
+		rows = append(rows, []map[string]string{{"text": "关闭消息", "callback_data": fmt.Sprintf("command_close:%d", closeUser)}})
+	}
+	return rows
+}
+
+func (r *Runtime) handleReportCallback(ctx context.Context, callback *CallbackQuery) error {
+	if strings.HasPrefix(callback.Data, "mc:") {
+		return r.handleCommandConfirm(ctx, callback)
+	}
+	if !strings.HasPrefix(callback.Data, "r:") {
+		return nil
+	}
+	parts := strings.Split(callback.Data, ":")
+	if len(parts) != 5 {
+		return r.tg.AnswerCallback(ctx, callback.ID, "无效举报操作", true)
+	}
+	action, _ := strconv.Atoi(parts[1])
+	state := reportState{
+		ChatID: parseInt64(parts[2]), MessageID: parseInt64(parts[3]), TargetID: parseInt64(parts[4]),
+		ReporterID: callback.From.ID, Reason: "按钮举报", Reporter: callback.From,
+		Target: User{ID: parseInt64(parts[4]), FirstName: "用户"},
+	}
+	if action < 1 || action > 4 || state.ChatID == 0 || state.MessageID <= 0 || state.TargetID <= 0 {
+		return r.tg.AnswerCallback(ctx, callback.ID, "无效举报操作", true)
+	}
+	role := r.operatorRole(ctx, state.ChatID, &Message{Chat: Chat{ID: state.ChatID}, From: &callback.From})
+	if action == 4 {
+		if role != "member" {
+			return r.tg.AnswerCallback(ctx, callback.ID, "仅普通成员可以再次举报", true)
+		}
+		if callback.Message == nil || callback.Message.Chat.ID != state.ChatID || (callback.Message.Chat.Type != "group" && callback.Message.Chat.Type != "supergroup") {
+			return r.tg.AnswerCallback(ctx, callback.ID, "请在原群内使用此按钮", true)
+		}
+		settings, err := r.moderationSettings(ctx, state.ChatID)
+		if err != nil {
+			return err
+		}
+		if !truthy(settings["report_enabled"]) || !roleAllowed(settings, "report", "member") {
+			return r.tg.AnswerCallback(ctx, callback.ID, "举报功能未对普通成员开放", true)
+		}
+		state.ChatTitle = callback.Message.Chat.Title
+		if _, err := r.notifyReport(ctx, state, settings["report_notify_mode"]); err != nil {
+			return err
+		}
+		_ = r.logReportAction(ctx, callback, state, "report_again", "success")
+		return r.tg.AnswerCallback(ctx, callback.ID, "已举报，感谢你的反馈", false)
+	}
+	if role != "super_admin" && role != "admin" {
+		return r.tg.AnswerCallback(ctx, callback.ID, "仅管理员可以处理举报", true)
+	}
+	if (action == 1 || action == 2) && isChatAdmin(ctx, r.tg, state.ChatID, state.TargetID) {
+		return r.tg.AnswerCallback(ctx, callback.ID, "目标用户是群管理员，已拒绝此操作", true)
+	}
+	var err error
+	resultText := "已处理"
+	actionName := map[int]string{1: "delete_kick", 2: "delete_all_kick", 3: "delete_only"}[action]
+	switch action {
+	case 3:
+		err = r.deleteMessageErr(ctx, state.ChatID, state.MessageID)
+		resultText = "已删除被举报消息"
+	case 1:
+		err = r.deleteMessageErr(ctx, state.ChatID, state.MessageID)
+		if err == nil {
+			err = r.tg.BanChatMember(ctx, state.ChatID, state.TargetID, false)
+			if err == nil {
+				err = r.tg.UnbanChatMember(ctx, state.ChatID, state.TargetID)
+			}
+		}
+		resultText = "已删除消息并踢出用户"
+	case 2:
+		err = r.tg.BanChatMember(ctx, state.ChatID, state.TargetID, true)
+		if err == nil {
+			err = r.tg.UnbanChatMember(ctx, state.ChatID, state.TargetID)
+		}
+		resultText = "已删除该用户所有消息并踢出用户"
+	}
+	if err != nil {
+		_ = r.logReportAction(ctx, callback, state, actionName, "failed")
+		return err
+	}
+	_ = r.logReportAction(ctx, callback, state, actionName, "success")
+	if callback.Message != nil {
+		_ = r.tg.Call(ctx, "editMessageReplyMarkup", map[string]any{
+			"chat_id": callback.Message.Chat.ID, "message_id": callback.Message.MessageID,
+			"reply_markup": map[string]any{"inline_keyboard": [][]map[string]string{}},
+		}, nil)
+	}
+	return r.tg.AnswerCallback(ctx, callback.ID, resultText, false)
+}
+
+func (r *Runtime) logReportAction(ctx context.Context, callback *CallbackQuery, state reportState, action, result string) error {
+	return r.logValues(ctx, "command", "report_action_clicked", state.ChatID, &callback.From, map[string]any{
+		"actor_user_id": callback.From.ID, "target_user_id": state.TargetID, "command": "/report",
+		"action": action, "result": result,
+		"details": map[string]any{"message_id": state.MessageID, "callback_user_id": callback.From.ID},
+	})
+}
+
+func (r *Runtime) handleCommandConfirm(ctx context.Context, callback *CallbackQuery) error {
+	parts := strings.Split(callback.Data, ":")
+	if len(parts) != 3 {
+		return nil
+	}
+	pendingCommands.Lock()
+	pending, ok := pendingCommands.values[parts[1]]
+	if ok && time.Since(pending.CreatedAt) > 5*time.Minute {
+		delete(pendingCommands.values, parts[1])
+		ok = false
+	}
+	pendingCommands.Unlock()
+	if !ok {
+		if callback.Message != nil {
+			_ = r.clearCommandConfirmationButtons(ctx, callback.Message.Chat.ID, callback.Message.MessageID)
+		}
+		return r.tg.AnswerCallback(ctx, callback.ID, "该操作已失效，请重新发送指令", true)
+	}
+	if callback.Message == nil || callback.Message.Chat.ID != pending.ChatID || callback.Message.MessageID != pending.ConfirmationMessageID {
+		return r.tg.AnswerCallback(ctx, callback.ID, "无效的确认消息", true)
+	}
+	if !isChatAdmin(ctx, r.tg, pending.ChatID, callback.From.ID) {
+		return r.tg.AnswerCallback(ctx, callback.ID, "仅群管理员可以确认匿名管理指令", true)
+	}
+	if parts[2] == "cancel" {
+		deletePending(parts[1])
+		text := fmt.Sprintf("已取消执行 /%s\n操作：%s\n目标：%s\nID: %s", pending.Command, commandLabel(pending.Command), pending.TargetName, idHTML(pending.TargetID))
+		if err := r.editCommandConfirmation(ctx, pending, text); err != nil {
+			return err
+		}
+		return r.tg.AnswerCallback(ctx, callback.ID, "已取消", false)
+	}
+	message := &Message{MessageID: pending.ConfirmationMessageID, Chat: Chat{ID: pending.ChatID}, From: &callback.From}
+	settings, _ := r.moderationSettings(ctx, pending.ChatID)
+	resultText := r.executeModerationText(ctx, message, pending.Command, pending.TargetID, pending.TargetName, pending.Reason, pending.DurationSeconds, settings)
+	deletePending(parts[1])
+	if err := r.editCommandConfirmation(ctx, pending, resultText); err != nil {
+		return err
+	}
+	return r.tg.AnswerCallback(ctx, callback.ID, "已执行", false)
+}
+
+func (r *Runtime) editCommandConfirmation(ctx context.Context, pending pendingCommand, text string) error {
+	return r.call(ctx, "editMessageText", map[string]any{
+		"chat_id": pending.ChatID, "message_id": pending.ConfirmationMessageID,
+		"text": text, "parse_mode": "HTML",
+		"reply_markup": map[string]any{"inline_keyboard": [][]map[string]string{}},
+	})
+}
+
+func (r *Runtime) clearCommandConfirmationButtons(ctx context.Context, chatID, messageID int64) error {
+	return r.call(ctx, "editMessageReplyMarkup", map[string]any{
+		"chat_id": chatID, "message_id": messageID,
+		"reply_markup": map[string]any{"inline_keyboard": [][]map[string]string{}},
+	})
+}
+
+func (r *Runtime) moderationSettings(ctx context.Context, chatID int64) (map[string]string, error) {
+	return r.moderationCache.Load(chatID, func() (map[string]string, error) {
+		_, err := r.db.ExecContext(ctx, `
+INSERT IGNORE INTO moderation_command_settings (chat_id)
+VALUES (?)`, chatID)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := r.queryMaps(ctx, "SELECT * FROM moderation_command_settings WHERE chat_id=?", chatID)
+		if err != nil {
+			return nil, err
+		}
+		result := map[string]string{}
+		if len(rows) == 0 {
+			return result, nil
+		}
+		for k, v := range rows[0] {
+			result[k] = stringValue(v)
+		}
+		return result, nil
+	})
+}
+func (r *Runtime) operatorRole(ctx context.Context, chatID int64, message *Message) string {
+	if message.From == nil {
+		return "member"
+	}
+	var role string
+	if r.db.QueryRowContext(ctx, "SELECT role FROM admins WHERE telegram_user_id=? AND active=1 LIMIT 1", message.From.ID).Scan(&role) == nil {
+		if role == "super_admin" {
+			return "super_admin"
+		}
+	}
+	var count int
+	_ = r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM group_bot_admins WHERE chat_id=? AND user_id=? AND active=1", chatID, message.From.ID).Scan(&count)
+	if count > 0 {
+		return "admin"
+	}
+	if isChatAdmin(ctx, r.tg, chatID, message.From.ID) {
+		return "admin"
+	}
+	return "member"
+}
+func roleAllowed(settings map[string]string, command, role string) bool {
+	roles := strings.Split(settings[command+"_allowed_roles"], ",")
+	for _, item := range roles {
+		if strings.TrimSpace(item) == role {
+			return true
+		}
+	}
+	return false
+}
+func anonymousAdmin(message *Message) bool {
+	return message.SenderChat != nil && message.SenderChat.ID == message.Chat.ID
+}
+func parseTarget(message *Message, command string) (int64, string, string, int, string) {
+	args := strings.Fields(message.Content())
+	args = args[1:]
+	var target *User
+	if message.ReplyToMessage != nil {
+		target = message.ReplyToMessage.From
+		if target != nil && target.IsBot {
+			if match := resultIDRE.FindStringSubmatch(message.ReplyToMessage.Content()); len(match) == 2 {
+				id, _ := strconv.ParseInt(match[1], 10, 64)
+				target = &User{ID: id, FirstName: strconv.FormatInt(id, 10)}
+			}
+		}
+	}
+	if target == nil && len(args) > 0 {
+		if id, err := strconv.ParseInt(args[0], 10, 64); err == nil {
+			target = &User{ID: id, FirstName: strconv.FormatInt(id, 10)}
+			args = args[1:]
+		} else {
+			return 0, "", "", 0, "用户 ID 格式不正确"
+		}
+	}
+	if target == nil {
+		return 0, "", "", 0, fmt.Sprintf("请回复一条消息使用 /%s，或使用 /%s 用户ID 原因", command, command)
+	}
+	duration := 0
+	if command == "mute" && len(args) > 0 {
+		if seconds, label := parseDuration(args[0]); seconds > 0 {
+			duration = seconds
+			_ = label
+			args = args[1:]
+		}
+	}
+	reason := strings.TrimSpace(strings.Join(args, " "))
+	name := mentionHTML(*target)
+	return target.ID, name, reason, duration, ""
+}
+func parseDuration(value string) (int, string) {
+	match := durationRE.FindStringSubmatch(strings.TrimSpace(value))
+	if len(match) != 3 {
+		return 0, ""
+	}
+	amount, _ := strconv.Atoi(match[1])
+	multipliers := map[string]int{"s": 1, "m": 60, "h": 3600, "d": 86400}
+	return amount * multipliers[match[2]], match[1] + match[2]
+}
+func untilTime(seconds int) *time.Time {
+	if seconds <= 0 {
+		return nil
+	}
+	value := time.Now().UTC().Add(time.Duration(seconds) * time.Second)
+	return &value
+}
+func formatDuration(seconds int) string {
+	if seconds <= 0 {
+		return ""
+	}
+	if seconds%86400 == 0 {
+		return fmt.Sprintf("%d天", seconds/86400)
+	}
+	if seconds%3600 == 0 {
+		return fmt.Sprintf("%d小时", seconds/3600)
+	}
+	if seconds%60 == 0 {
+		return fmt.Sprintf("%d分钟", seconds/60)
+	}
+	return fmt.Sprintf("%d秒", seconds)
+}
+func commandLabel(command string) string {
+	labels := map[string]string{"mute": "禁言用户", "warn": "警告用户", "ban": "封禁用户", "dban": "封禁并删除消息", "kick": "踢出用户", "unmute": "解除禁言", "unban": "解除封禁", "unwarn": "解除最近一次警告"}
+	return labels[command]
+}
+func commandFailure(command string) string {
+	return map[string]string{"mute": "禁言失败", "warn": "警告记录失败", "ban": "封禁失败", "dban": "封禁并删除消息失败", "kick": "踢出失败", "unmute": "解除禁言失败", "unban": "解除封禁失败", "unwarn": "解除警告失败"}[command]
+}
+func commandSuccess(command, name string, id int64, reason string, duration, warnCount int, settings map[string]string) string {
+	reason = html.EscapeString(firstNonEmpty(reason, "无"))
+	linkedID := idHTML(id)
+	switch command {
+	case "mute":
+		return fmt.Sprintf("已禁言用户 %s\nID: %s\n时长：%s\n原因：%s", name, linkedID, firstNonEmpty(formatDuration(duration), "永久"), reason)
+	case "warn":
+		return fmt.Sprintf("已警告用户 %s\nID: %s\n次数：%d/%d\n原因：%s", name, linkedID, warnCount, intSetting(settings, "warn_threshold", 3), reason)
+	case "ban":
+		return fmt.Sprintf("已封禁用户 %s\nID: %s\n原因：%s", name, linkedID, reason)
+	case "dban":
+		return fmt.Sprintf("已封禁并删除用户 %s 的消息\nID: %s\n原因：%s", name, linkedID, reason)
+	case "kick":
+		return fmt.Sprintf("已踢出用户 %s\nID: %s\n原因：%s", name, linkedID, reason)
+	case "unmute":
+		return fmt.Sprintf("已解除用户 %s 的禁言\nID: %s", name, linkedID)
+	case "unban":
+		return fmt.Sprintf("已解除用户 %s 的封禁\nID: %s", name, linkedID)
+	case "unwarn":
+		return fmt.Sprintf("已解除用户 %s 最近一次警告\nID: %s", name, linkedID)
+	}
+	return "操作已完成"
+}
+func mentionPlain(user User) string {
+	if user.Username != "" {
+		return "@" + user.Username
+	}
+	return firstNonEmpty(user.Name(), strconv.FormatInt(user.ID, 10))
+}
+func (r *Runtime) commandReply(ctx context.Context, message *Message, text string) error {
+	_, err := r.send(ctx, message.Chat.ID, text, map[string]any{"parse_mode": "HTML", "reply_to_message_id": message.MessageID, "reply_markup": map[string]any{"inline_keyboard": [][]map[string]string{{{"text": "关闭消息", "callback_data": fmt.Sprintf("command_close:%d", firstNonZero(message.From.ID))}}}}})
+	return err
+}
+func (r *Runtime) commandReplyWithMarkup(ctx context.Context, message *Message, text string, markup map[string]any) error {
+	_, err := r.send(ctx, message.Chat.ID, text, map[string]any{"parse_mode": "HTML", "reply_to_message_id": message.MessageID, "reply_markup": markup})
+	return err
+}
+func (r *Runtime) addWarning(ctx context.Context, chatID, userID int64, reason string) (int, error) {
+	_, err := r.db.ExecContext(ctx, `INSERT INTO moderation_warnings (chat_id,user_id,warn_count,last_reason) VALUES (?,?,1,?) ON DUPLICATE KEY UPDATE warn_count=warn_count+1,last_reason=VALUES(last_reason)`, chatID, userID, reason)
+	if err != nil {
+		return 0, err
+	}
+	var count int
+	err = r.db.QueryRowContext(ctx, "SELECT warn_count FROM moderation_warnings WHERE chat_id=? AND user_id=?", chatID, userID).Scan(&count)
+	return count, err
+}
+func (r *Runtime) removeWarning(ctx context.Context, chatID, userID int64) (*int, error) {
+	var count int
+	if err := r.db.QueryRowContext(ctx, "SELECT warn_count FROM moderation_warnings WHERE chat_id=? AND user_id=?", chatID, userID).Scan(&count); err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if count <= 0 {
+		return nil, nil
+	}
+	count--
+	_, err := r.db.ExecContext(ctx, "UPDATE moderation_warnings SET warn_count=? WHERE chat_id=? AND user_id=?", count, chatID, userID)
+	return &count, err
+}
+func (r *Runtime) applyWarnAction(ctx context.Context, chatID, userID int64, settings map[string]string) error {
+	action := settings["warn_action"]
+	switch action {
+	case "temp_mute":
+		return r.restrict(ctx, chatID, userID, untilTime(intSetting(settings, "warn_action_duration_minutes", 10)*60))
+	case "perm_mute":
+		return r.restrict(ctx, chatID, userID, nil)
+	case "ban":
+		return r.tg.BanChatMember(ctx, chatID, userID, false)
+	case "kick":
+		if err := r.tg.BanChatMember(ctx, chatID, userID, false); err != nil {
+			return err
+		}
+		return r.tg.UnbanChatMember(ctx, chatID, userID)
+	}
+	return nil
+}
+func (r *Runtime) restrict(ctx context.Context, chatID, userID int64, until *time.Time) error {
+	return r.tg.RestrictChatMember(ctx, chatID, userID, map[string]any{"can_send_messages": false}, until)
+}
+func (r *Runtime) unrestrict(ctx context.Context, chatID, userID int64) error {
+	permissions := fullPermissions(true)
+	permissions["can_change_info"] = false
+	permissions["can_pin_messages"] = false
+	permissions["can_manage_topics"] = true
+	return r.tg.RestrictChatMember(ctx, chatID, userID, permissions, nil)
+}
+func (r *Runtime) deleteUserMessages(ctx context.Context, chatID, userID int64, settings map[string]string) (int, error) {
+	mode := firstNonEmpty(settings["dban_delete_mode"], "all")
+	query := "SELECT message_id FROM moderation_message_log WHERE chat_id=? AND user_id=? ORDER BY id DESC"
+	args := []any{chatID, userID}
+	if mode == "days" {
+		query = "SELECT message_id FROM moderation_message_log WHERE chat_id=? AND user_id=? AND created_at>=UTC_TIMESTAMP()-INTERVAL ? DAY ORDER BY id DESC"
+		args = append(args, intSetting(settings, "dban_delete_days", 1))
+	}
+	if mode == "count" {
+		query += " LIMIT ?"
+		args = append(args, intSetting(settings, "dban_delete_count", 20))
+	}
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	for start := 0; start < len(ids); start += 100 {
+		end := start + 100
+		if end > len(ids) {
+			end = len(ids)
+		}
+		batch := ids[start:end]
+		if err := r.tg.DeleteMessages(ctx, chatID, batch); err != nil {
+			for _, id := range batch {
+				_ = r.deleteMessage(ctx, chatID, id)
+			}
+		}
+	}
+	return len(ids), rows.Err()
+}
+func (r *Runtime) logCommand(ctx context.Context, message *Message, command string, targetID int64, reason, result, errText string) {
+	_ = r.logValues(ctx, "command", "command_used", message.Chat.ID, message.From, map[string]any{"actor_user_id": firstNonZero(message.From.ID), "target_user_id": targetID, "command": "/" + command, "reason": reason, "result": result, "details": map[string]any{"error": errText}})
+}
+
+type reportAdmin struct {
+	ID    int64
+	Label string
+}
+
+func (r *Runtime) notifyReport(ctx context.Context, state reportState, mode string) (int, error) {
+	if mode != "private" && mode != "group_mention" && mode != "both" {
+		mode = "private"
+	}
+	admins, err := r.reportAdmins(ctx, state.ChatID)
+	if err != nil {
+		return 0, err
+	}
+	if state.ChatTitle == "" {
+		_ = r.db.QueryRowContext(ctx, "SELECT COALESCE(title,'') FROM `groups` WHERE chat_id=?", state.ChatID).Scan(&state.ChatTitle)
+	}
+	text := reportNoticeText(state)
+	if mode == "private" || mode == "both" {
+		markup := map[string]any{"inline_keyboard": reportButtons(state, false, 0)}
+		for _, admin := range admins {
+			if _, sendErr := r.send(ctx, admin.ID, text, map[string]any{"parse_mode": "HTML", "reply_markup": markup}); sendErr != nil {
+				continue
+			}
+		}
+	}
+	if mode == "group_mention" || mode == "both" {
+		mentions := make([]string, 0, len(admins))
+		for _, admin := range admins {
+			mentions = append(mentions, mentionByID(admin.ID, firstNonEmpty(admin.Label, "管理员")))
+		}
+		if len(mentions) == 0 {
+			mentions = append(mentions, "未配置群组管理员")
+		}
+		markup := map[string]any{"inline_keyboard": reportButtons(state, true, 0)}
+		_, _ = r.send(ctx, state.ChatID, strings.Join(mentions, " ")+"\n"+text, map[string]any{
+			"parse_mode": "HTML", "reply_to_message_id": state.MessageID, "reply_markup": markup,
+		})
+	}
+	return len(admins), nil
+}
+
+func (r *Runtime) reportAdmins(ctx context.Context, chatID int64) ([]reportAdmin, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT user_id,COALESCE(label,'管理员') FROM group_bot_admins WHERE chat_id=? AND active=1 ORDER BY id", chatID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]reportAdmin, 0)
+	seen := make(map[int64]bool)
+	for rows.Next() {
+		var item reportAdmin
+		if rows.Scan(&item.ID, &item.Label) == nil && item.ID != 0 && !seen[item.ID] {
+			seen[item.ID] = true
+			items = append(items, item)
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if len(items) > 0 {
+		return items, rows.Err()
+	}
+	rows, err = r.db.QueryContext(ctx, "SELECT telegram_user_id,COALESCE(NULLIF(display_name,''),username,'超级管理员') FROM admins WHERE role='super_admin' AND active=1 AND telegram_user_id IS NOT NULL ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item reportAdmin
+		if rows.Scan(&item.ID, &item.Label) == nil && item.ID != 0 && !seen[item.ID] {
+			seen[item.ID] = true
+			items = append(items, item)
+		}
+	}
+	return items, rows.Err()
+}
+
+func reportNoticeText(state reportState) string {
+	reporter := state.Reporter
+	if reporter.ID == 0 {
+		reporter = User{ID: state.ReporterID, FirstName: "用户"}
+	}
+	target := state.Target
+	if target.ID == 0 {
+		target = User{ID: state.TargetID, FirstName: "用户"}
+	}
+	lines := []string{
+		"<b>收到用户举报</b>",
+		"<b>群：</b>" + html.EscapeString(firstNonEmpty(state.ChatTitle, strconv.FormatInt(state.ChatID, 10))),
+		"<b>举报人：</b>" + mentionHTML(reporter),
+		"<b>被举报用户：</b>" + mentionHTML(target),
+		"<b>被举报用户 ID：</b>" + idHTML(state.TargetID),
+		"<b>原因：</b>" + html.EscapeString(firstNonEmpty(state.Reason, "未填写")),
+	}
+	if link := reportMessageLink(state.ChatID, state.MessageID); link != "" {
+		lines = append(lines, `<a href="`+html.EscapeString(link)+`">查看被举报消息</a>`)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func reportMessageLink(chatID, messageID int64) string {
+	chat := strconv.FormatInt(chatID, 10)
+	if !strings.HasPrefix(chat, "-100") || messageID <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("https://t.me/c/%s/%d", strings.TrimPrefix(chat, "-100"), messageID)
+}
+
+func mentionByID(id int64, label string) string {
+	return fmt.Sprintf(`<a href="tg://user?id=%d">@%s</a>`, id, html.EscapeString(strings.TrimPrefix(strings.TrimSpace(label), "@")))
+}
+func deletePending(token string) {
+	pendingCommands.Lock()
+	delete(pendingCommands.values, token)
+	pendingCommands.Unlock()
+}

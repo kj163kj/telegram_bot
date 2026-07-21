@@ -1,0 +1,258 @@
+package telegram
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type TokenLoader interface {
+	BotToken(context.Context) (string, error)
+}
+
+type Client struct {
+	baseURL string
+	tokens  TokenLoader
+	http    *http.Client
+}
+
+// BotTokenLoader is kept deliberately small so the client can be used by both
+// the API and Bot processes without coupling it to a particular store type.
+type BotTokenLoader interface {
+	BotToken(context.Context) (string, error)
+}
+
+type APIError struct {
+	StatusCode  int
+	ErrorCode   int
+	Description string
+	RetryAfter  time.Duration
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("Telegram API %d: %s", e.ErrorCode, e.Description)
+}
+
+func NewClient(baseURL string, tokens TokenLoader, timeout time.Duration) *Client {
+	transport := &http.Transport{
+		MaxIdleConns:        256,
+		MaxIdleConnsPerHost: 128,
+		IdleConnTimeout:     90 * time.Second,
+		ForceAttemptHTTP2:   true,
+	}
+	return &Client{
+		baseURL: strings.TrimRight(baseURL, "/"),
+		tokens:  tokens,
+		http:    &http.Client{Timeout: timeout, Transport: transport},
+	}
+}
+
+func (c *Client) Call(ctx context.Context, method string, payload any, result any) error {
+	token, err := c.tokens.BotToken(ctx)
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/bot"+token+"/"+method, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	response, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	responseBody, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+	if err != nil {
+		return err
+	}
+	var envelope struct {
+		OK          bool            `json:"ok"`
+		Result      json.RawMessage `json:"result"`
+		ErrorCode   int             `json:"error_code"`
+		Description string          `json:"description"`
+		Parameters  struct {
+			RetryAfter int `json:"retry_after"`
+		} `json:"parameters"`
+	}
+	if err := json.Unmarshal(responseBody, &envelope); err != nil {
+		return err
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 || !envelope.OK {
+		return &APIError{
+			StatusCode:  response.StatusCode,
+			ErrorCode:   envelope.ErrorCode,
+			Description: envelope.Description,
+			RetryAfter:  time.Duration(envelope.Parameters.RetryAfter) * time.Second,
+		}
+	}
+	if result != nil && len(envelope.Result) > 0 {
+		return json.Unmarshal(envelope.Result, result)
+	}
+	return nil
+}
+
+func (c *Client) SendMessage(ctx context.Context, chatID any, text string, extra map[string]any) (map[string]any, error) {
+	payload := map[string]any{"chat_id": chatID, "text": text}
+	for key, value := range extra {
+		payload[key] = value
+	}
+	var result map[string]any
+	if err := c.callResult(ctx, "sendMessage", payload, &result); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func (c *Client) DeleteMessage(ctx context.Context, chatID int64, messageID int64) error {
+	return c.Call(ctx, "deleteMessage", map[string]any{"chat_id": chatID, "message_id": messageID}, nil)
+}
+
+func (c *Client) DeleteMessages(ctx context.Context, chatID int64, messageIDs []int64) error {
+	return c.Call(ctx, "deleteMessages", map[string]any{"chat_id": chatID, "message_ids": messageIDs}, nil)
+}
+
+func (c *Client) Send(ctx context.Context, method string, payload map[string]any, result any) error {
+	return c.Call(ctx, method, payload, result)
+}
+
+func (c *Client) GetMe(ctx context.Context) (map[string]any, error) {
+	var result map[string]any
+	err := c.Call(ctx, "getMe", map[string]any{}, &result)
+	return result, err
+}
+
+func (c *Client) GetChatAdministrators(ctx context.Context, chatID int64) ([]map[string]any, error) {
+	var result []map[string]any
+	err := c.Call(ctx, "getChatAdministrators", map[string]any{"chat_id": chatID}, &result)
+	return result, err
+}
+
+func (c *Client) GetChat(ctx context.Context, chatID any) (map[string]any, error) {
+	var result map[string]any
+	err := c.Call(ctx, "getChat", map[string]any{"chat_id": chatID}, &result)
+	return result, err
+}
+
+func (c *Client) GetChatMemberRaw(ctx context.Context, chatID any, userID int64) (map[string]any, error) {
+	return c.GetChatMember(ctx, chatID, userID)
+}
+
+func (c *Client) AnswerCallback(ctx context.Context, callbackID, text string, alert bool) error {
+	payload := map[string]any{"callback_query_id": callbackID}
+	if text != "" {
+		payload["text"] = text
+	}
+	if alert {
+		payload["show_alert"] = true
+	}
+	return c.Call(ctx, "answerCallbackQuery", payload, nil)
+}
+
+func (c *Client) SetChatPermissions(ctx context.Context, chatID int64, permissions map[string]any, untilDate *time.Time) error {
+	payload := map[string]any{
+		"chat_id":                          chatID,
+		"permissions":                      permissions,
+		"use_independent_chat_permissions": true,
+	}
+	if untilDate != nil {
+		payload["until_date"] = untilDate.Unix()
+	}
+	return c.Call(ctx, "setChatPermissions", payload, nil)
+}
+
+func (c *Client) RestrictChatMember(ctx context.Context, chatID, userID int64, permissions map[string]any, untilDate *time.Time) error {
+	payload := map[string]any{"chat_id": chatID, "user_id": userID, "permissions": permissions, "use_independent_chat_permissions": true}
+	if untilDate != nil {
+		payload["until_date"] = untilDate.Unix()
+	}
+	return c.Call(ctx, "restrictChatMember", payload, nil)
+}
+
+func (c *Client) LeaveChat(ctx context.Context, chatID int64) error {
+	return c.Call(ctx, "leaveChat", map[string]any{"chat_id": chatID}, nil)
+}
+
+func (c *Client) BanChatMember(ctx context.Context, chatID, userID int64, revoke bool) error {
+	return c.BanChatMemberUntil(ctx, chatID, userID, nil, revoke)
+}
+
+func (c *Client) BanChatMemberUntil(ctx context.Context, chatID, userID int64, untilDate *time.Time, revoke bool) error {
+	payload := map[string]any{
+		"chat_id": chatID, "user_id": userID, "revoke_messages": revoke,
+	}
+	if untilDate != nil {
+		payload["until_date"] = untilDate.Unix()
+	}
+	return c.Call(ctx, "banChatMember", payload, nil)
+}
+
+func (c *Client) UnbanChatMember(ctx context.Context, chatID, userID int64) error {
+	return c.Call(ctx, "unbanChatMember", map[string]any{
+		"chat_id": chatID, "user_id": userID, "only_if_banned": true,
+	}, nil)
+}
+
+func (c *Client) ApproveChatJoinRequest(ctx context.Context, chatID, userID int64) error {
+	return c.Call(ctx, "approveChatJoinRequest", map[string]any{"chat_id": chatID, "user_id": userID}, nil)
+}
+
+func (c *Client) DeclineChatJoinRequest(ctx context.Context, chatID, userID int64) error {
+	return c.Call(ctx, "declineChatJoinRequest", map[string]any{"chat_id": chatID, "user_id": userID}, nil)
+}
+
+func (c *Client) GetChatMember(ctx context.Context, chatID any, userID int64) (map[string]any, error) {
+	var result map[string]any
+	err := c.Call(ctx, "getChatMember", map[string]any{"chat_id": chatID, "user_id": userID}, &result)
+	return result, err
+}
+
+func (c *Client) IsRetryable(err error) bool {
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		return true
+	}
+	return apiErr.ErrorCode == http.StatusTooManyRequests || apiErr.ErrorCode >= 500 || apiErr.StatusCode >= 500
+}
+
+func (c *Client) callResult(ctx context.Context, method string, payload any, result any) error {
+	err := c.Call(ctx, method, payload, result)
+	if err == nil {
+		return nil
+	}
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.RetryAfter > 0 {
+		return fmt.Errorf("%w (retry after %s)", err, apiErr.RetryAfter)
+	}
+	return err
+}
+
+func Int64(value any) int64 {
+	switch item := value.(type) {
+	case int64:
+		return item
+	case int:
+		return int64(item)
+	case float64:
+		return int64(item)
+	case json.Number:
+		parsed, _ := item.Int64()
+		return parsed
+	case string:
+		parsed, _ := strconv.ParseInt(item, 10, 64)
+		return parsed
+	default:
+		return 0
+	}
+}

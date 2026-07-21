@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'react'
+import { Bot, Plus, Trash2, UserCog, X } from 'lucide-react'
+import { adminApi } from '../../api.js'
+
+export default function GroupBotAdminsManager({ chatId = 0, group }) {
+  const [admins, setAdmins] = useState([])
+  const [editor, setEditor] = useState(null)
+  const [error, setError] = useState('')
+
+  async function load() {
+    const data = await adminApi.groupBotAdmins(chatId)
+    setAdmins(data.items || [])
+    setError(data.sync_error || '')
+  }
+
+  useEffect(() => {
+    setError('')
+    load().catch((err) => setError(err.message))
+  }, [chatId])
+
+  async function saveAdmin(event) {
+    event.preventDefault()
+    const payload = {
+      user_id: Number(editor.user_id || 0),
+      label: editor.label || '',
+      active: Number(editor.active ?? 1)
+    }
+    if (editor.id) await adminApi.updateGroupBotAdmin(editor.id, payload)
+    else await adminApi.createGroupBotAdmin(chatId, payload)
+    setEditor(null)
+    await load()
+  }
+
+  async function deleteAdmin(id) {
+    await adminApi.deleteGroupBotAdmin(id)
+    await load()
+  }
+
+  return (
+    <div className="admin-page group-admins-page">
+      <header className="nm-manager-toolbar">
+        <div className="nm-manager-title">
+          <span className="nm-manager-mini-icon"><UserCog size={16} /></span>
+          <span>
+            <h1>群组管理员</h1>
+            <small>{group?.title || '当前群'} · {admins.length} 个管理员</small>
+          </span>
+        </div>
+        <button className="primary-button compact nm-manager-add" type="button" onClick={() => setEditor({ user_id: '', label: '', active: 1 })}>
+          <Plus size={16} />新增管理员
+        </button>
+      </header>
+      {error && <p className="error-text">{error}</p>}
+      <section className="section-band spam-note">
+        <h2>管理员来源</h2>
+        <p>Telegram 群内的群主和管理员会自动加入并定期同步；也可以手动添加额外的通知接收人。</p>
+      </section>
+      {admins.length === 0 ? (
+        <section className="nm-empty-state">
+          <span className="nm-empty-icon"><UserCog size={22} /></span>
+          <h2>还没有群组管理员</h2>
+          <p>请确认 Bot 已加入当前群并拥有管理员权限，或者手动添加 Telegram User ID。</p>
+          <button className="primary-button compact nm-manager-add" type="button" onClick={() => setEditor({ user_id: '', label: '', active: 1 })}>
+            <Plus size={16} />添加管理员
+          </button>
+        </section>
+      ) : (
+        <section className="settings-list">
+          {admins.map((admin) => (
+            <article className="question-card nm-question-item" key={admin.id}>
+              <header>
+                <span className="question-index-icon"><Bot size={15} /></span>
+                <strong>{admin.label || admin.user_id}</strong>
+                <span className={admin.active ? 'badge pass' : 'badge fail'}>{admin.active ? '启用' : '停用'}</span>
+              </header>
+              <div className="question-options-preview">
+                <span className="answer-chip">{admin.user_id}</span>
+                <span className={admin.source === 'telegram' ? 'answer-chip active' : 'answer-chip'}>
+                  {admin.source === 'telegram' ? 'TG 群内管理员' : '手动添加'}
+                </span>
+              </div>
+              <footer>
+                <button className="secondary-button compact" type="button" onClick={() => setEditor(admin)}>编辑</button>
+                {admin.source !== 'telegram' && <button className="icon-button danger" type="button" onClick={() => deleteAdmin(admin.id)} title="删除"><Trash2 size={18} /></button>}
+              </footer>
+            </article>
+          ))}
+        </section>
+      )}
+      {editor && <AdminEditor admin={editor} onChange={setEditor} onClose={() => setEditor(null)} onSave={saveAdmin} />}
+    </div>
+  )
+}
+
+function AdminEditor({ admin, onChange, onClose, onSave }) {
+  return (
+    <div className="sheet-backdrop keyword-backdrop" role="presentation" onMouseDown={onClose}>
+      <form className="setting-sheet question-sheet keyword-sheet" onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
+        <header>
+          <div>
+            <h2>{admin.id ? '编辑群组管理员' : '新增群组管理员'}</h2>
+            <p>该用户需要先私聊过 Bot，Bot 才能私发通知。</p>
+          </div>
+          <button className="icon-button" type="button" onClick={onClose} title="关闭"><X size={18} /></button>
+        </header>
+        <section className="nm-form-list">
+          <label className="nm-form-item nm-form-item-input">
+            <span><strong>Telegram User ID</strong><small>只作用于当前群</small></span>
+            <input type="number" value={admin.user_id} onChange={(event) => onChange({ ...admin, user_id: event.target.value })} autoFocus />
+          </label>
+          <label className="nm-form-item nm-form-item-input">
+            <span><strong>备注</strong><small>方便后台识别</small></span>
+            <input value={admin.label || ''} onChange={(event) => onChange({ ...admin, label: event.target.value })} />
+          </label>
+        </section>
+        <button className={admin.active ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onChange({ ...admin, active: admin.active ? 0 : 1 })}>
+          <span className="nm-toggle-copy"><strong>接收通知</strong><small>{admin.active ? '疑似违规时私发该用户' : '暂不私发该用户'}</small></span>
+          <span className="nm-switch" aria-hidden="true"><i /></span>
+        </button>
+        <div className="keyword-sheet-actions">
+          <button className="primary-button" type="submit">保存管理员</button>
+        </div>
+      </form>
+    </div>
+  )
+}

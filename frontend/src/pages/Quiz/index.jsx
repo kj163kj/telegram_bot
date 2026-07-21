@@ -1,0 +1,208 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Bot, Check, LoaderCircle, UserRound, UsersRound } from 'lucide-react'
+import Notice from './Notice.jsx'
+import TurnstileStep from './TurnstileStep.jsx'
+import Questions from './Questions.jsx'
+import Result from './Result.jsx'
+import { quizApi } from '../../api.js'
+
+export default function Quiz({ appearance }) {
+  const token = useMemo(() => new URLSearchParams(window.location.search).get('token'), [])
+  const initData = useMemo(() => window.Telegram?.WebApp?.initData || '', [])
+  const [step, setStep] = useState('loading')
+  const [profile, setProfile] = useState(null)
+  const [config, setConfig] = useState(null)
+  const [error, setError] = useState('')
+  const [result, setResult] = useState(null)
+
+  useEffect(() => {
+    window.Telegram?.WebApp?.ready?.()
+    if (!token) {
+      setError('验证链接缺少 token')
+      return
+    }
+    Promise.all([quizApi.config(token), quizApi.validateToken(token, initData)])
+      .then(([configData, data]) => {
+        setConfig(configData)
+        setProfile(data)
+        if (configData.requires_channel_join && data.human_verification_completed && !data.channel_join_verified) {
+          setResult(pendingChannelResult())
+          setStep('result')
+        } else {
+          setStep(firstHumanStep(configData))
+        }
+      })
+      .catch((err) => setError(err.message))
+  }, [token, initData])
+
+  async function finishWithoutQuestions() {
+    try {
+      const data = await quizApi.submit(token, {})
+      handleHumanComplete(data)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  function handleHumanComplete(data) {
+    if (data.approved || !config?.requires_channel_join || !data.passed) {
+      setResult(data)
+      setStep('result')
+      return
+    }
+    setResult({ ...data, awaiting_channel_join: true })
+    setStep('result')
+  }
+
+  useEffect(() => {
+    if (!result?.awaiting_channel_join || result?.approved) return undefined
+    let active = true
+    let checking = false
+    const checkMembership = async () => {
+      if (!active || checking || document.visibilityState === 'hidden') return
+      checking = true
+      try {
+        const data = await quizApi.checkChannelMembership(token)
+        if (active && data.approved) {
+          setResult({ passed: true, approved: true, total: 0, score: 1, cooldown_seconds: 0 })
+        }
+      } catch {
+        // The private reminder remains available while membership status propagates.
+      } finally {
+        checking = false
+      }
+    }
+    const timer = window.setInterval(checkMembership, 4000)
+    window.addEventListener('focus', checkMembership)
+    document.addEventListener('visibilitychange', checkMembership)
+    checkMembership()
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', checkMembership)
+      document.removeEventListener('visibilitychange', checkMembership)
+    }
+  }, [result?.awaiting_channel_join, result?.approved, token])
+
+  if (error) {
+    return (
+      <main className="verify-shell">
+        <section className="panel center-panel verify-message-panel">
+          <h1>链接不可用</h1>
+          <p>{error}</p>
+        </section>
+      </main>
+    )
+  }
+
+  if (step === 'loading') {
+    return (
+      <main className="verify-shell">
+        <section className="panel center-panel verify-message-panel">
+          <div className="verify-loading-spinner">
+            <LoaderCircle className="spin" size={36} />
+          </div>
+          <h1>正在检查验证链接</h1>
+          <p>请稍候，正在验证你的身份信息…</p>
+        </section>
+      </main>
+    )
+  }
+
+  return (
+    <main className="verify-shell">
+      <section className="panel verify-panel">
+        <div className="verify-header">
+          <span className="verify-brand-mark">
+            {appearance?.site_logo_url ? <img alt="" src={appearance.site_logo_url} /> : <Bot size={21} />}
+          </span>
+          <span className="verify-brand-copy">
+            <strong>{appearance?.site_name || 'nmVerify'}</strong>
+            <small>Telegram Join Guard</small>
+          </span>
+          {profile?.group_name && (
+            <span className="verify-group">
+              <UsersRound size={16} />
+              <span className="verify-group-copy">
+                <strong>{profile.group_name}</strong>
+                {profile.group_username && (
+                  <small>{profile.group_username.startsWith('@') ? profile.group_username : `@${profile.group_username}`}</small>
+                )}
+              </span>
+            </span>
+          )}
+          <span className="verify-user">
+            <UserRound size={16} />
+            <span>
+              <small>当前用户</small>
+              <strong>{profile?.username ? `@${profile.username}` : profile?.first_name}</strong>
+            </span>
+          </span>
+        </div>
+        {step !== 'result' && <StepMeter step={step} config={config} />}
+        {step === 'notice' && <Notice content={config?.notice_content || ''} onNext={() => setStep('turnstile')} />}
+        {step === 'turnstile' && (
+          <TurnstileStep
+            token={token}
+            provider={config?.captcha_provider || 'turnstile'}
+            siteKey={config?.captcha_site_key || config?.turnstile_site_key || ''}
+            recaptchaAction={config?.captcha_recaptcha_action || 'telegram_join_verify'}
+            onNext={() => {
+              if (config?.requires_questions) {
+                setStep('questions')
+              } else {
+                finishWithoutQuestions()
+              }
+            }}
+            onError={setError}
+          />
+        )}
+        {step === 'questions' && (
+          <Questions
+            token={token}
+            onComplete={(data) => {
+              handleHumanComplete(data)
+            }}
+            onError={setError}
+          />
+        )}
+        {step === 'result' && <Result result={result} />}
+      </section>
+    </main>
+  )
+}
+
+function firstHumanStep(config) {
+  return config?.requires_notice ? 'notice' : 'turnstile'
+}
+
+function pendingChannelResult() {
+  return {
+    passed: true,
+    approved: false,
+    awaiting_channel_join: true,
+    channel_join_required: true,
+    total: 0,
+    score: 1,
+    cooldown_seconds: 0
+  }
+}
+
+function StepMeter({ step, config }) {
+  const entries = []
+  if (config?.requires_notice) entries.push(['notice', '须知'])
+  entries.push(['turnstile', '人机验证'])
+  if (config?.requires_questions) entries.push(['questions', '答题'])
+  entries.push(['result', '结果'])
+  const currentIndex = Math.max(entries.findIndex(([key]) => key === step), 0)
+  return (
+    <div className="step-meter">
+      {entries.map(([key, label], index) => (
+        <div className={`step${index < currentIndex ? ' complete' : ''}${index === currentIndex ? ' current' : ''}`} key={key}>
+          <span>{index < currentIndex ? <Check size={13} /> : index + 1}</span>
+          <small>{label}</small>
+        </div>
+      ))}
+    </div>
+  )
+}

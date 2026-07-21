@@ -1,0 +1,117 @@
+name: telegram-verify
+
+x-go-environment: &go-environment
+  JWT_SECRET: "${JWT_SECRET:?Set a strong JWT_SECRET in .env}"
+  MYSQL_HOST: "${MYSQL_HOST:?Set MYSQL_HOST in .env}"
+  MYSQL_PORT: "${MYSQL_PORT:-3306}"
+  MYSQL_USER: "${MYSQL_USER:-telegram_bot}"
+  MYSQL_PASSWORD: "${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}"
+  MYSQL_DATABASE: "${MYSQL_DATABASE:-telegram_bot}"
+  MYSQL_CHARSET: "${MYSQL_CHARSET:-utf8mb4}"
+  GO_MYSQL_MAX_OPEN_CONNS: "${GO_MYSQL_MAX_OPEN_CONNS:-30}"
+  GO_MYSQL_MAX_IDLE_CONNS: "${GO_MYSQL_MAX_IDLE_CONNS:-10}"
+  GO_MYSQL_CONN_MAX_LIFETIME: "${GO_MYSQL_CONN_MAX_LIFETIME:-30m}"
+  GO_MYSQL_CONN_MAX_IDLE_TIME: "${GO_MYSQL_CONN_MAX_IDLE_TIME:-5m}"
+  CONFIG_CACHE_TTL: "${CONFIG_CACHE_TTL:-3s}"
+  OUTBOUND_HTTP_TIMEOUT: "${OUTBOUND_HTTP_TIMEOUT:-20s}"
+  TELEGRAM_API_BASE_URL: "${TELEGRAM_API_BASE_URL:-https://api.telegram.org}"
+  BOT_INTERNAL_URL: "${BOT_INTERNAL_URL:-http://bot:8443}"
+  INTERNAL_API_TOKEN: "${INTERNAL_API_TOKEN:-}"
+  TURNSTILE_VERIFY_URL: "${TURNSTILE_VERIFY_URL:-https://challenges.cloudflare.com/turnstile/v0/siteverify}"
+  RECAPTCHA_VERIFY_URL: "${RECAPTCHA_VERIFY_URL:-https://www.google.com/recaptcha/api/siteverify}"
+  HCAPTCHA_VERIFY_URL: "${HCAPTCHA_VERIFY_URL:-https://api.hcaptcha.com/siteverify}"
+
+x-go-service: &go-service
+  build:
+    context: .
+    dockerfile: Dockerfile.go
+  restart: unless-stopped
+  init: true
+  environment: *go-environment
+  networks:
+    - app-network
+
+services:
+  api:
+    <<: *go-service
+    container_name: telegram-verify-api
+    command: ["/app/api"]
+    environment:
+      <<: *go-environment
+      API_LISTEN_ADDR: ":8000"
+      UPLOAD_DIR: "/app/data/uploads"
+      ENABLE_PPROF: "${ENABLE_PPROF:-false}"
+    volumes:
+      - appearance_uploads:/app/data/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    expose:
+      - "8000"
+    ports:
+      - "127.0.0.1:${API_PORT:-28000}:8000"
+
+  bot:
+    <<: *go-service
+    container_name: telegram-verify-bot
+    command: ["/app/bot"]
+    environment:
+      <<: *go-environment
+      WEBHOOK_PATH: "/webhook/telegram"
+      BOT_GATEWAY_LISTEN: ":8443"
+      BOT_MANAGE_WEBHOOK: "1"
+      BOT_SHARDS: "${BOT_SHARDS:-32}"
+      BOT_QUEUE_SIZE: "${BOT_QUEUE_SIZE:-256}"
+      BOT_QUEUE_POLL_BATCH: "${BOT_QUEUE_POLL_BATCH:-128}"
+      BOT_UPDATE_MAX_ATTEMPTS: "${BOT_UPDATE_MAX_ATTEMPTS:-8}"
+      BOT_UPDATE_RETENTION: "${BOT_UPDATE_RETENTION:-24h}"
+      BOT_HANDLER_TIMEOUT: "${BOT_HANDLER_TIMEOUT:-45s}"
+      BOT_SHUTDOWN_TIMEOUT: "${BOT_SHUTDOWN_TIMEOUT:-25s}"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8443/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    expose:
+      - "8443"
+    ports:
+      - "127.0.0.1:${BOT_PORT:-28443}:8443"
+    stop_grace_period: 30s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: telegram-verify-frontend
+    restart: unless-stopped
+    init: true
+    depends_on:
+      api:
+        condition: service_healthy
+      bot:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-28080}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - app-network
+
+volumes:
+  appearance_uploads:
+
+networks:
+  app-network:
+    external: true
+    name: "${ONEPANEL_NETWORK:-1panel-network}"

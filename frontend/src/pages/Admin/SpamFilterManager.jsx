@@ -1,0 +1,236 @@
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Bot, BrainCircuit, Clock3, ListFilter, MessageSquareReply, Power, ShieldAlert, Tags, X } from 'lucide-react'
+import { adminApi } from '../../api.js'
+import { SettingRow, SettingSheet } from './SettingSheet.jsx'
+
+const actions = [
+  { value: 'temp_mute', label: '临时禁言' },
+  { value: 'perm_mute', label: '永久禁言' },
+  { value: 'kick', label: '踢出' },
+  { value: 'ban', label: '踢出 + Ban' },
+  { value: 'ban_delete_all', label: '踢出 + 删除所有消息 + Ban' }
+]
+
+const keywordGateModes = [
+  { value: 'off', label: '关闭关键词筛选', description: '所有符合条件的消息都会进入 AI 审查' },
+  { value: 'whitelist', label: '白名单关键词', description: '命中任一关键词时跳过 AI 审查' },
+  { value: 'blacklist', label: '黑名单关键词', description: '只有命中任一关键词时才进入 AI 审查' }
+]
+
+const stringSettingKeys = new Set(['reply_text', 'keyword_gate_mode', 'keyword_gate_keywords'])
+
+export default function SpamFilterManager({ chatId = 0, group }) {
+  const [settings, setSettings] = useState({
+    enabled: 0,
+    use_context: 1,
+    context_length: 5,
+    reply_text: '',
+    include_bots: 0,
+    keyword_gate_mode: 'off',
+    keyword_gate_keywords: ''
+  })
+  const [rules, setRules] = useState([])
+  const [editor, setEditor] = useState(null)
+  const [settingEditor, setSettingEditor] = useState(null)
+  const [error, setError] = useState('')
+
+  async function load() {
+    const data = await adminApi.spamFilter(chatId)
+    setSettings(data.settings || {})
+    setRules(data.rules || [])
+  }
+
+  useEffect(() => {
+    load().catch((err) => setError(err.message))
+  }, [chatId])
+
+  async function saveSettingsValue(value) {
+    const next = { ...settings, [settingEditor.key]: value }
+    if (!stringSettingKeys.has(settingEditor.key)) next[settingEditor.key] = Number(value)
+    await adminApi.saveSpamFilterSettings(chatId, next)
+    setSettings(next)
+    setSettingEditor(null)
+  }
+
+  async function toggleSetting(key) {
+    const next = { ...settings, [key]: settings[key] ? 0 : 1 }
+    await adminApi.saveSpamFilterSettings(chatId, next)
+    setSettings(next)
+  }
+
+  async function saveRule(event) {
+    event.preventDefault()
+    await adminApi.updateSpamFilterRule(editor.id, {
+      label: editor.label,
+      prompt: editor.prompt,
+      action: editor.action,
+      duration_minutes: Number(editor.duration_minutes || 1)
+    })
+    setEditor(null)
+    await load()
+  }
+
+  return (
+    <div className="admin-page spam-filter-page">
+      <header className="nm-manager-toolbar">
+        <div className="nm-manager-title">
+          <span className="nm-manager-mini-icon"><BrainCircuit size={16} /></span>
+          <span>
+            <h1>AI识别</h1>
+            <small>{group?.title || '当前群'} · 广告与骚扰检测</small>
+          </span>
+        </div>
+        <span className={settings.enabled ? 'badge pass' : 'badge fail'}>{settings.enabled ? '已启用' : '已停用'}</span>
+      </header>
+      {error && <p className="error-text">{error}</p>}
+      <section className="settings-list spam-setting-list">
+        <SettingRow icon={Power} title="识别开关" description="开启后 Bot 会使用当前启用 AI 模型检测消息" value={settings.enabled ? '已启用' : '已停用'} toggle active={!!settings.enabled} onClick={() => toggleSetting('enabled')} />
+        <SettingRow icon={Bot} title="识别机器人发言" description="开启后，机器人发送的文字消息也会进入 AI 审查" value={settings.include_bots ? '已开启' : '已关闭'} toggle active={!!settings.include_bots} onClick={() => toggleSetting('include_bots')} />
+        <SettingRow icon={BrainCircuit} title="使用上下文" description="把最近消息一起交给 AI 提高准确性" value={settings.use_context ? '已开启' : '已关闭'} toggle active={!!settings.use_context} onClick={() => toggleSetting('use_context')} />
+        <SettingRow icon={Clock3} title="上下文长度" description="最多读取最近多少条消息，范围 0-30" value={`${settings.context_length || 0} 条`} onClick={() => setSettingEditor({ key: 'context_length', title: '上下文长度', type: 'number' })} />
+        <SettingRow
+          icon={ListFilter}
+          title="关键词筛选模式"
+          description="控制哪些消息需要调用 AI 审查"
+          value={keywordGateModeLabel(settings.keyword_gate_mode)}
+          onClick={() => setSettingEditor({
+            key: 'keyword_gate_mode',
+            title: '关键词筛选模式',
+            description: '选择关键词在 AI 审查前的筛选方式。',
+            type: 'select',
+            options: keywordGateModes
+          })}
+        />
+        <SettingRow
+          icon={Tags}
+          title="筛选关键词"
+          description="每行一个关键词，也支持使用逗号分隔"
+          value={keywordSummary(settings.keyword_gate_keywords)}
+          onClick={() => setSettingEditor({
+            key: 'keyword_gate_keywords',
+            title: '筛选关键词',
+            description: '匹配时不区分大小写，并检查消息中是否包含关键词。',
+            type: 'textarea'
+          })}
+        />
+        <SettingRow
+          icon={MessageSquareReply}
+          title="触发回复"
+          description="明确识别为违规并执行处罚后发送，所有类型共用"
+          value={replySummary(settings.reply_text)}
+          onClick={() => setSettingEditor({
+            key: 'reply_text',
+            title: '触发回复',
+            description: '支持 Telegram HTML，以及 {username} {user_id} {type} {action} {confidence}，留空不发送。',
+            type: 'textarea'
+          })}
+        />
+      </section>
+      <section className="section-band spam-note">
+        <h2>无法确认时</h2>
+        <p>Bot 会先删除疑似消息，永久禁言该用户，并把消息私发给本群配置的 bot 管理员。</p>
+      </section>
+      <section className="settings-list">
+        {rules.map((rule) => (
+          <article className="question-card keyword-card nm-question-item" key={rule.id} onDoubleClick={() => setEditor(rule)}>
+            <header>
+              <span className="question-index-icon"><ShieldAlert size={15} /></span>
+              <strong>{rule.label}</strong>
+            </header>
+            <div className="question-options-preview">
+              <span className="answer-chip active">{actionLabel(rule.action)}</span>
+              {rule.action === 'temp_mute' && <span className="answer-chip">{rule.duration_minutes} 分钟</span>}
+            </div>
+            <p className="keyword-reply-preview">{rule.prompt}</p>
+            <footer>
+              <button className="secondary-button compact" type="button" onClick={() => setEditor(rule)}>编辑</button>
+            </footer>
+          </article>
+        ))}
+      </section>
+      <SettingSheet
+        open={!!settingEditor}
+        title={settingEditor?.title}
+        description={settingEditor?.description}
+        type={settingEditor?.type}
+        options={settingEditor?.options || []}
+        value={settingEditor ? settings[settingEditor.key] : ''}
+        sheetClassName="user-sheet spam-setting-sheet"
+        backdropClassName="spam-setting-backdrop"
+        onClose={() => setSettingEditor(null)}
+        onConfirm={saveSettingsValue}
+      />
+      {editor && <RuleEditor rule={editor} onChange={setEditor} onClose={() => setEditor(null)} onSave={saveRule} />}
+    </div>
+  )
+}
+
+function RuleEditor({ rule, onChange, onClose, onSave }) {
+  const modal = (
+    <div className="sheet-backdrop keyword-backdrop" role="presentation" onMouseDown={onClose}>
+      <form className="setting-sheet question-sheet keyword-sheet user-sheet spam-rule-sheet" onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
+        <header>
+          <div>
+            <h2>{rule.label}</h2>
+            <p>调整该 AI 识别类型的提示词和处罚动作。</p>
+          </div>
+          <button className="icon-button" type="button" onClick={onClose} title="关闭"><X size={18} /></button>
+        </header>
+        <div className="spam-rule-sheet-body">
+          <section className="nm-form-list">
+            <label className="nm-form-item nm-form-item-input">
+              <span><strong>名称</strong><small>后台显示名称</small></span>
+              <input value={rule.label} onChange={(event) => onChange({ ...rule, label: event.target.value })} />
+            </label>
+            <label className="nm-form-item nm-form-item-input keyword-textarea-item">
+              <span><strong>提示词</strong><small>描述这个类型应该拦截的内容</small></span>
+              <textarea rows="6" value={rule.prompt} onChange={(event) => onChange({ ...rule, prompt: event.target.value })} />
+            </label>
+          </section>
+          <section className="nm-form-list keyword-choice-list">
+            <strong className="nm-form-list-title">处罚</strong>
+            <div className="ai-format-list">
+              {actions.map((action) => (
+                <button className={rule.action === action.value ? 'sheet-option active' : 'sheet-option'} type="button" key={action.value} onClick={() => onChange({ ...rule, action: action.value })}>
+                  <strong>{action.label}</strong>
+                </button>
+              ))}
+            </div>
+            {rule.action === 'temp_mute' && (
+              <label className="nm-form-item nm-form-item-input">
+                <span><strong>禁言时间</strong><small>单位分钟</small></span>
+                <input type="number" min="1" value={rule.duration_minutes} onChange={(event) => onChange({ ...rule, duration_minutes: event.target.value })} />
+              </label>
+            )}
+          </section>
+        </div>
+        <div className="keyword-sheet-actions">
+          <button className="primary-button" type="submit">保存类型</button>
+        </div>
+      </form>
+    </div>
+  )
+
+  const modalRoot = typeof document === 'undefined' ? null : document.getElementById('admin-feature-modal-root')
+  return modalRoot ? createPortal(modal, modalRoot) : modal
+}
+
+function actionLabel(value) {
+  return actions.find((item) => item.value === value)?.label || value
+}
+
+function replySummary(value) {
+  const text = String(value || '').replace(/\s+/g, ' ').trim()
+  if (!text) return '未启用'
+  return text.length > 18 ? `${text.slice(0, 18)}…` : text
+}
+
+function keywordGateModeLabel(value) {
+  return keywordGateModes.find((item) => item.value === value)?.label || keywordGateModes[0].label
+}
+
+function keywordSummary(value) {
+  const count = String(value || '').split(/[\r\n,，;；]+/).map((item) => item.trim()).filter(Boolean).length
+  return count ? `${count} 个关键词` : '未设置'
+}

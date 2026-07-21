@@ -1,0 +1,275 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/pprof"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"telegram-verify/go-backend/internal/auth"
+	"telegram-verify/go-backend/internal/cache"
+	"telegram-verify/go-backend/internal/config"
+	"telegram-verify/go-backend/internal/store"
+	"telegram-verify/go-backend/internal/telegram"
+	webutil "telegram-verify/go-backend/internal/web"
+)
+
+type Server struct {
+	cfg           config.Config
+	store         *store.Store
+	auth          *auth.Service
+	telegram      *telegram.Client
+	web           *webutil.Middleware
+	http          *http.Client
+	captchaSeen   *cache.TTL[string, bool]
+	captchaChecks atomic.Uint64
+}
+
+func New(cfg config.Config, data *store.Store) *Server {
+	authService := auth.New(cfg.JWTSecret, data)
+	return &Server{
+		cfg:      cfg,
+		store:    data,
+		auth:     authService,
+		telegram: telegram.NewClient(cfg.TelegramAPIBaseURL, data, cfg.HTTPTimeout),
+		web:      &webutil.Middleware{Origin: cfg.FrontendOrigin},
+		http: &http.Client{
+			Timeout: cfg.HTTPTimeout,
+			Transport: &http.Transport{
+				MaxIdleConns:        256,
+				MaxIdleConnsPerHost: 128,
+				IdleConnTimeout:     90 * time.Second,
+				ForceAttemptHTTP2:   true,
+			},
+		},
+		captchaSeen: cache.NewTTL[string, bool](24 * time.Hour),
+	}
+}
+
+func (s *Server) Handler() http.Handler {
+	return s.web.Handler(s.routes())
+}
+
+func (s *Server) routes() chi.Router {
+	router := chi.NewRouter()
+	router.Get("/api/health", func(w http.ResponseWriter, _ *http.Request) {
+		webutil.JSON(w, http.StatusOK, map[string]any{"ok": true})
+	})
+	router.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
+		webutil.JSON(w, http.StatusOK, map[string]any{"ok": true, "service": "go-api"})
+	})
+	router.Get("/metrics", s.web.Metrics)
+	if s.cfg.EnablePprof {
+		router.HandleFunc("/debug/pprof/", pprof.Index)
+		router.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+		router.HandleFunc("/debug/pprof/profile", pprof.Profile)
+		router.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+		router.HandleFunc("/debug/pprof/trace", pprof.Trace)
+	}
+	router.Handle("/uploads/*", http.StripPrefix("/uploads/", http.FileServer(http.Dir(s.cfg.UploadDir))))
+	router.Handle("/api/uploads/*", http.StripPrefix("/api/uploads/", http.FileServer(http.Dir(s.cfg.UploadDir))))
+
+	router.Route("/api/quiz", s.quizRoutes)
+	router.Route("/api/admin", func(admin chi.Router) {
+		admin.Post("/login", s.login)
+		admin.Post("/telegram-login", s.telegramLogin)
+		admin.Post("/passkey-login/options", s.passkeyLoginOptions)
+		admin.Post("/passkey-login/verify", s.passkeyLoginVerify)
+		admin.Group(func(protected chi.Router) {
+			protected.Use(s.auth.Middleware)
+			protected.Use(s.botCacheInvalidationMiddleware)
+			s.protectedAdminRoutes(protected)
+		})
+	})
+	return router
+}
+
+type responseStatus struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *responseStatus) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (s *Server) botCacheInvalidationMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wrapped := &responseStatus{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(wrapped, r)
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || wrapped.status < 200 || wrapped.status >= 300 || strings.HasSuffix(r.URL.Path, "/internal/cache/invalidate") {
+			return
+		}
+		go s.notifyBotCache()
+	})
+}
+
+func (s *Server) notifyBotCache() {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	body, _ := json.Marshal(map[string]any{"chat_id": 0})
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.BotInternalURL+"/internal/cache/invalidate", bytes.NewReader(body))
+	if err != nil {
+		return
+	}
+	request.Header.Set("Authorization", "Bearer "+s.cfg.InternalToken)
+	request.Header.Set("Content-Type", "application/json")
+	response, err := s.http.Do(request)
+	if err != nil {
+		slog.Debug("Bot cache invalidation deferred to TTL", "error", err)
+		return
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		slog.Warn("Bot cache invalidation rejected", "status", response.StatusCode)
+	}
+}
+
+func (s *Server) protectedAdminRoutes(router chi.Router) {
+	router.Get("/setup-status", s.setupStatus)
+	router.Post("/initial-setup", s.initialSetup)
+	router.Get("/me", s.me)
+	router.Post("/change-password", s.changePassword)
+	router.Post("/change-username", s.changeUsername)
+	router.Post("/complete-first-login", s.completeFirstLogin)
+	router.Get("/passkeys", s.listPasskeys)
+	router.Post("/passkeys/register/options", s.passkeyRegistrationOptions)
+	router.Post("/passkeys/register/verify", s.passkeyRegistrationVerify)
+	router.Delete("/passkeys/{passkeyID}", s.deletePasskey)
+	router.Get("/settings", s.getSettings)
+	router.Put("/settings", s.saveSettings)
+	router.Get("/groups", s.listGroups)
+	router.Get("/groups/{chatID}/settings", s.getGroupSettings)
+	router.Put("/groups/{chatID}/settings", s.saveGroupSettings)
+	router.Patch("/groups/{chatID}/status", s.setGroupStatus)
+	s.registerQuestionRoutes(router)
+	s.registerRuleRoutes(router)
+	s.registerManagementRoutes(router)
+	router.Get("/logs", s.logs)
+	router.Get("/stats", s.stats)
+	router.Get("/pending", s.pending)
+	router.Post("/approve/{userID}", s.approve)
+	router.Post("/decline/{userID}", s.decline)
+	router.Get("/group-guard", s.groupGuardOverview)
+	router.Put("/group-guard/mode", s.saveGroupGuardMode)
+	router.Post("/group-guard/requests/{requestID}/approve", s.approveGroupGuardRequest)
+	router.Post("/group-guard/requests/{requestID}/deny", s.denyGroupGuardRequest)
+	router.Post("/uploads/appearance", s.uploadAppearance)
+	router.Post("/internal/cache/invalidate", s.invalidateCache)
+}
+
+func (s *Server) Run(ctx context.Context) error {
+	server := &http.Server{
+		Addr:              s.cfg.APIListenAddr,
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       90 * time.Second,
+	}
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = server.Shutdown(shutdownCtx)
+	}()
+	slog.Info("Go API listening", "address", s.cfg.APIListenAddr)
+	err := server.ListenAndServe()
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+func decode(w http.ResponseWriter, r *http.Request, target any) bool {
+	if err := webutil.DecodeJSON(r, target); err != nil {
+		var apiErr webutil.Error
+		if errors.As(err, &apiErr) {
+			webutil.Detail(w, apiErr.Status, apiErr.Detail)
+		} else {
+			webutil.Detail(w, http.StatusUnprocessableEntity, "Invalid request body")
+		}
+		return false
+	}
+	return true
+}
+
+func currentAdmin(r *http.Request) auth.Admin {
+	admin, _ := auth.AdminFromContext(r.Context())
+	return admin
+}
+
+func requireSuper(w http.ResponseWriter, r *http.Request) bool {
+	if currentAdmin(r).Role != "super_admin" {
+		webutil.Detail(w, http.StatusForbidden, "Super administrator access required")
+		return false
+	}
+	return true
+}
+
+func (s *Server) requireChat(w http.ResponseWriter, r *http.Request, chatID int64) bool {
+	allowed, err := s.store.CanAccessChat(r.Context(), currentAdmin(r), chatID)
+	if err != nil {
+		internalError(w, err)
+		return false
+	}
+	if !allowed {
+		webutil.Detail(w, http.StatusForbidden, "Group access denied")
+		return false
+	}
+	return true
+}
+
+func pathInt64(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
+	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 64)
+	if err != nil {
+		webutil.Detail(w, http.StatusUnprocessableEntity, "Invalid path parameter")
+		return 0, false
+	}
+	return value, true
+}
+
+func queryInt64(r *http.Request, name string, fallback int64) int64 {
+	value, err := strconv.ParseInt(r.URL.Query().Get(name), 10, 64)
+	if err != nil {
+		return fallback
+	}
+	return value
+}
+
+func internalError(w http.ResponseWriter, err error) {
+	slog.Error("api request failed", "error", err)
+	webutil.Detail(w, http.StatusInternalServerError, "Internal server error")
+}
+
+func boolInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
+}
+
+func truthy(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+func ensureUploadDir(path string) error {
+	return os.MkdirAll(filepath.Clean(path), 0o755)
+}

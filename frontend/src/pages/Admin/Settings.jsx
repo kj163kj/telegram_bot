@@ -1,0 +1,678 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Bot, BrainCircuit, ChevronRight, Globe2, Image, KeyRound, Palette, Plus, Power, ShieldCheck, Text, Trash2, X } from 'lucide-react'
+import { adminApi } from '../../api.js'
+import { SettingRow, SettingSheet } from './SettingSheet.jsx'
+import GroupGuardSettings from './GroupGuardSettings.jsx'
+
+const fields = {
+  bot_token: {
+    title: 'Telegram Bot Token',
+    description: '修改后 Bot 会自动重新初始化',
+    type: 'password',
+    icon: Bot
+  },
+  site_url: {
+    title: '公开站点地址',
+    description: 'Telegram 验证链接和 Bot Webhook 使用，必须是完整的 http 或 https 地址',
+    type: 'url',
+    icon: Globe2
+  },
+  site_name: {
+    title: '网站名称',
+    description: '显示在后台侧栏和浏览器标题中',
+    type: 'text',
+    icon: Text
+  },
+  site_logo_url: {
+    title: 'Logo 图片',
+    description: '上传 PNG / JPG / WebP / SVG，留空则使用默认 Bot 图标',
+    type: 'file',
+    icon: Image
+  },
+  site_font_url: {
+    title: '全局字体',
+    description: '上传 woff2 / woff / ttf / otf 字体，默认使用 MiSans',
+    type: 'file',
+    icon: Palette
+  },
+  self_delete_minutes: {
+    title: '自删时间',
+    description: '机器人发出消息后多少分钟删除，范围 1-2880',
+    type: 'number',
+    icon: Trash2
+  },
+  cf_turnstile_site_key: {
+    title: 'Turnstile Site Key',
+    description: 'Mini App 前端加载 Cloudflare Turnstile 使用',
+    type: 'text',
+    icon: ShieldCheck
+  },
+  cf_turnstile_secret: {
+    title: 'Turnstile Secret',
+    description: '后端校验 Cloudflare challenge 使用',
+    type: 'password',
+    icon: KeyRound
+  },
+  recaptcha_site_key: {
+    title: 'reCAPTCHA Site Key',
+    description: 'Google reCAPTCHA v3 前端执行验证使用',
+    type: 'text',
+    icon: ShieldCheck
+  },
+  recaptcha_secret: {
+    title: 'reCAPTCHA Secret',
+    description: '后端调用 Google siteverify 使用',
+    type: 'password',
+    icon: KeyRound
+  },
+  recaptcha_min_score: {
+    title: 'reCAPTCHA 最低分',
+    description: '0 到 1，低于该分数则拒绝验证',
+    type: 'number',
+    icon: ShieldCheck
+  },
+  recaptcha_action: {
+    title: 'reCAPTCHA Action',
+    description: '前后端共同校验的动作名',
+    type: 'text',
+    icon: ShieldCheck
+  },
+  hcaptcha_site_key: {
+    title: 'hCaptcha Site Key',
+    description: 'Mini App 前端加载 hCaptcha 使用',
+    type: 'text',
+    icon: ShieldCheck
+  },
+  hcaptcha_secret: {
+    title: 'hCaptcha Secret',
+    description: '后端调用 hCaptcha siteverify 使用',
+    type: 'password',
+    icon: KeyRound
+  }
+}
+
+const captchaProviders = [
+  {
+    value: 'turnstile',
+    title: 'Cloudflare Turnstile',
+    description: 'Cloudflare 托管的人机验证',
+    fields: ['cf_turnstile_site_key', 'cf_turnstile_secret']
+  },
+  {
+    value: 'recaptcha_v3',
+    title: 'Google reCAPTCHA v3',
+    description: '无感评分验证，需配置分数阈值',
+    fields: ['recaptcha_site_key', 'recaptcha_secret', 'recaptcha_min_score', 'recaptcha_action']
+  },
+  {
+    value: 'hcaptcha',
+    title: 'hCaptcha',
+    description: 'hCaptcha 复选式挑战验证',
+    fields: ['hcaptcha_site_key', 'hcaptcha_secret']
+  }
+]
+
+const aiFormats = [
+  { value: 'openai_responses', label: 'OpenAI Responses API', description: '使用 responses.create 格式' },
+  { value: 'openai_chat_completions', label: 'OpenAI Chat Completions', description: '使用 chat.completions.create 格式' },
+  { value: 'anthropic', label: 'Anthropic API', description: '使用 messages.create 格式' }
+]
+
+const blankAiModel = {
+  name: '',
+  api_format: 'openai_responses',
+  model: '',
+  base_url: '',
+  api_key: '',
+  stream_enabled: 1,
+  active: 0
+}
+
+const sectionCopy = {
+  appearance: {
+    title: '个性化',
+    subtitle: '自定义网站名称、Logo 和全局字体。'
+  },
+  system: {
+    title: '系统密钥',
+    subtitle: '管理 Telegram Bot Token 和公开站点地址。'
+  },
+  self_delete: {
+    title: '自删功能',
+    subtitle: '机器人发出消息后按设定时间自动删除。'
+  },
+  group_guard: {
+    title: '防拉群',
+    subtitle: '控制谁可以将 Bot 添加到新群，并处理待审批群组。'
+  },
+  captcha: {
+    title: '人机验证',
+    subtitle: '先选择验证码供应商，再填写该供应商需要的密钥。'
+  },
+  ai_models: {
+    title: 'AI模型',
+    subtitle: '仅保存模型配置，当前不会参与业务调用。'
+  }
+}
+
+export default function Settings({ section = 'system', onAppearanceChange }) {
+  const [values, setValues] = useState({})
+  const [editor, setEditor] = useState(null)
+  const [selectedProvider, setSelectedProvider] = useState('turnstile')
+  const [uploading, setUploading] = useState('')
+  const [error, setError] = useState('')
+  const currentSection = sectionCopy[section] ? section : 'system'
+
+  useEffect(() => {
+    adminApi.settings()
+      .then((data) => {
+        setValues(data)
+        setSelectedProvider(data.captcha_provider || 'turnstile')
+      })
+      .catch((err) => setError(err.message))
+  }, [])
+
+  useEffect(() => {
+    setError('')
+    setEditor(null)
+  }, [currentSection])
+
+  const activeProvider = useMemo(() => (
+    captchaProviders.find((item) => item.value === selectedProvider) || captchaProviders[0]
+  ), [selectedProvider])
+
+  async function saveSettings(next) {
+    setError('')
+    await adminApi.saveSettings(next)
+    setValues(next)
+  }
+
+  async function saveValue(value) {
+    const next = { ...values, [editor.key]: value }
+    await saveSettings(next)
+    if (['site_name', 'site_logo_url', 'site_font_family', 'site_font_url'].includes(editor.key)) {
+      onAppearanceChange?.(next)
+    }
+    setEditor(null)
+  }
+
+  async function uploadAppearanceAsset(assetType, file) {
+    setError('')
+    setUploading(assetType)
+    try {
+      const uploaded = await adminApi.uploadAppearance(assetType, file)
+      const patch = assetType === 'font'
+        ? {
+            site_font_url: uploaded.url || '',
+            site_font_family: uploaded.font_family || '"UploadedSiteFont", "MiSans VF", MiSans, "PingFang SC", "Microsoft Yahei", HanHei SC, Arial, system-ui, sans-serif'
+          }
+        : { site_logo_url: uploaded.url || '' }
+      const next = { ...values, ...patch }
+      await saveSettings(next)
+      onAppearanceChange?.(next)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setUploading('')
+    }
+  }
+
+  async function chooseProvider(provider) {
+    setSelectedProvider(provider.value)
+    if (values.captcha_provider === provider.value) return
+    setError('')
+    const next = { ...values, captcha_provider: provider.value }
+    await adminApi.saveSettings(next)
+    setValues(next)
+  }
+
+  async function toggleSelfDelete() {
+    const next = {
+      ...values,
+      self_delete_enabled: String(values.self_delete_enabled) === '1' ? '0' : '1'
+    }
+    await saveSettings(next)
+  }
+
+  return (
+    <div className="admin-page">
+      <FeatureIntro
+        title={sectionCopy[currentSection].title}
+        subtitle={sectionCopy[currentSection].subtitle}
+      />
+      {error && <p className="error-text">{error}</p>}
+      {currentSection === 'appearance' ? (
+        <AppearanceSettings values={values} uploading={uploading} onEdit={setEditor} onUpload={uploadAppearanceAsset} />
+      ) : currentSection === 'self_delete' ? (
+        <SelfDeleteSettings values={values} onToggle={toggleSelfDelete} onEdit={setEditor} />
+      ) : currentSection === 'group_guard' ? (
+        <GroupGuardSettings />
+      ) : currentSection === 'captcha' ? (
+        <CaptchaSettings
+          activeProvider={activeProvider}
+          selectedProvider={selectedProvider}
+          values={values}
+          onChooseProvider={chooseProvider}
+          onEdit={setEditor}
+        />
+      ) : currentSection === 'ai_models' ? (
+        <AiModelSettings />
+      ) : (
+        <section className="settings-list">
+          <SettingRow
+            icon={fields.bot_token.icon}
+            title={fields.bot_token.title}
+            description={fields.bot_token.description}
+            value={displayValue(values.bot_token, fields.bot_token)}
+            onClick={() => setEditor({ key: 'bot_token', ...fields.bot_token })}
+          />
+          <SettingRow
+            icon={fields.site_url.icon}
+            title={fields.site_url.title}
+            description={fields.site_url.description}
+            value={displayValue(values.site_url, fields.site_url)}
+            onClick={() => setEditor({ key: 'site_url', ...fields.site_url })}
+          />
+        </section>
+      )}
+      <SettingSheet
+        open={!!editor}
+        title={editor?.title}
+        description={editor?.description}
+        type={editor?.type}
+        options={editor?.options || []}
+        value={editor ? values[editor.key] || '' : ''}
+        onClose={() => setEditor(null)}
+        onConfirm={saveValue}
+      />
+    </div>
+  )
+}
+
+function SelfDeleteSettings({ values, onToggle, onEdit }) {
+  const enabled = String(values.self_delete_enabled || '0') === '1'
+  const minutes = Math.max(Number(values.self_delete_minutes || 5), 1)
+  return (
+    <section className="settings-list">
+      <SettingRow
+        icon={Trash2}
+        title="自删开关"
+        description="全局最高优先级，覆盖后续其他消息删除规则"
+        value={enabled ? '已启用' : '已停用'}
+        toggle
+        active={enabled}
+        onClick={onToggle}
+      />
+      <SettingRow
+        icon={fields.self_delete_minutes.icon}
+        title={fields.self_delete_minutes.title}
+        description={fields.self_delete_minutes.description}
+        value={`${minutes} 分钟`}
+        onClick={() => onEdit({ key: 'self_delete_minutes', ...fields.self_delete_minutes })}
+      />
+    </section>
+  )
+}
+
+function AppearanceSettings({ values, uploading, onEdit, onUpload }) {
+  const logoInputRef = useRef(null)
+  const fontInputRef = useRef(null)
+
+  function pickFile(assetType, event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file) onUpload(assetType, file)
+  }
+
+  return (
+    <section className="settings-list appearance-settings-list">
+      <div className="appearance-preview">
+        <span className="appearance-preview-logo">
+          {values.site_logo_url ? <img alt="" src={values.site_logo_url} /> : <Bot size={26} />}
+        </span>
+        <span>
+          <strong>{values.site_name || 'nmVerify'}</strong>
+          <small style={{ fontFamily: values.site_font_family || undefined }}>Telegram Join Guard</small>
+        </span>
+      </div>
+      <input
+        className="appearance-upload-input"
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+        ref={logoInputRef}
+        onChange={(event) => pickFile('logo', event)}
+      />
+      <input
+        className="appearance-upload-input"
+        type="file"
+        accept=".woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf,font/otf"
+        ref={fontInputRef}
+        onChange={(event) => pickFile('font', event)}
+      />
+      <div className="appearance-setting-group">
+        <SettingRow
+          icon={fields.site_name.icon}
+          title={fields.site_name.title}
+          description={fields.site_name.description}
+          value={displayValue(values.site_name, fields.site_name)}
+          onClick={() => onEdit({ key: 'site_name', ...fields.site_name })}
+        />
+        <SettingRow
+          icon={fields.site_logo_url.icon}
+          title={fields.site_logo_url.title}
+          description={fields.site_logo_url.description}
+          value={uploading === 'logo' ? '上传中…' : values.site_logo_url ? '已上传' : '未设置'}
+          onClick={() => logoInputRef.current?.click()}
+        />
+        <SettingRow
+          icon={fields.site_font_url.icon}
+          title={fields.site_font_url.title}
+          description={fields.site_font_url.description}
+          value={uploading === 'font' ? '上传中…' : fontValue(values)}
+          onClick={() => fontInputRef.current?.click()}
+        />
+      </div>
+    </section>
+  )
+}
+
+function AiModelSettings() {
+  const [items, setItems] = useState([])
+  const [form, setForm] = useState(blankAiModel)
+  const [editing, setEditing] = useState(null)
+  const [showEditor, setShowEditor] = useState(false)
+  const [error, setError] = useState('')
+
+  async function load() {
+    const data = await adminApi.aiModels()
+    setItems(data.items || [])
+  }
+
+  useEffect(() => {
+    load().catch((err) => setError(err.message))
+  }, [])
+
+  function openEditor(item = null) {
+    setError('')
+    setEditing(item)
+    setForm(item ? {
+      name: item.name || '',
+      api_format: item.api_format || 'openai_responses',
+      model: item.model || '',
+      base_url: item.base_url || '',
+      api_key: item.api_key || '',
+      stream_enabled: Number(item.stream_enabled ?? 1),
+      active: Number(item.active ?? 0)
+    } : blankAiModel)
+    setShowEditor(true)
+  }
+
+  function update(key, value) {
+    setForm((prev) => ({ ...prev, [key]: value }))
+  }
+
+  async function save(event) {
+    event.preventDefault()
+    if (!form.name.trim() || !form.model.trim()) {
+      setError('请填写配置名称和模型名')
+      return
+    }
+    const payload = {
+      ...form,
+      name: form.name.trim(),
+      model: form.model.trim(),
+      base_url: form.base_url.trim(),
+      api_key: form.api_key.trim(),
+      stream_enabled: Number(form.stream_enabled ? 1 : 0),
+      active: Number(form.active ? 1 : 0)
+    }
+    if (editing) await adminApi.updateAiModel(editing.id, payload)
+    else await adminApi.createAiModel(payload)
+    setShowEditor(false)
+    setEditing(null)
+    setForm(blankAiModel)
+    await load()
+  }
+
+  async function activate(item) {
+    if (item.active) await adminApi.deactivateAiModel(item.id)
+    else await adminApi.activateAiModel(item.id)
+    await load()
+  }
+
+  async function remove(item) {
+    await adminApi.deleteAiModel(item.id)
+    await load()
+  }
+
+  return (
+    <div className="ai-model-settings">
+      <header className="nm-manager-toolbar ai-model-toolbar">
+        <div className="nm-manager-title">
+          <span className="nm-manager-mini-icon"><BrainCircuit size={16} /></span>
+          <span>
+            <h1>AI模型配置</h1>
+            <small>{items.length} 个模型 · 最多启用一个</small>
+          </span>
+        </div>
+        <button className="primary-button compact nm-manager-add" type="button" onClick={() => openEditor()}>
+          <Plus size={16} />新增模型
+        </button>
+      </header>
+      {error && <p className="error-text">{error}</p>}
+      <section className="settings-list ai-model-list">
+        {items.map((item) => (
+          <article className="question-card nm-question-item ai-model-card" key={item.id} onDoubleClick={() => openEditor(item)}>
+            <header>
+              <span className="question-index-icon"><BrainCircuit size={15} /></span>
+              <strong>{item.name}</strong>
+              <span className={item.active ? 'badge pass' : 'badge fail'}>{item.active ? '启用' : '停用'}</span>
+            </header>
+            <div className="question-options-preview">
+              <span className="answer-chip active">{formatLabel(item.api_format)}</span>
+              <span className="answer-chip">{item.model}</span>
+              <span className="answer-chip">{item.stream_enabled ? '流式' : '非流式'}</span>
+              {item.base_url && <span className="answer-chip">{maskUrl(item.base_url)}</span>}
+            </div>
+            <footer>
+              <button className="secondary-button compact" type="button" onClick={() => openEditor(item)}>编辑</button>
+              <button className="secondary-button compact" type="button" onClick={() => activate(item)}>
+                <Power size={15} />{item.active ? '停用' : '启用'}
+              </button>
+              <button className="icon-button danger" type="button" onClick={() => remove(item)} title="删除"><Trash2 size={18} /></button>
+            </footer>
+          </article>
+        ))}
+        {!items.length && (
+          <section className="nm-empty-state ai-model-empty">
+            <div className="nm-empty-icon"><BrainCircuit size={34} /></div>
+            <h2>暂无模型</h2>
+            <p>添加 OpenAI 或 Anthropic 模型配置，后续功能可读取这里的启用模型。</p>
+            <button className="primary-button compact" type="button" onClick={() => openEditor()}>
+              <Plus size={16} />新增模型
+            </button>
+          </section>
+        )}
+      </section>
+      {showEditor && (
+        <AiModelEditor
+          editing={editing}
+          form={form}
+          onClose={() => setShowEditor(false)}
+          onSave={save}
+          onUpdate={update}
+        />
+      )}
+    </div>
+  )
+}
+
+function AiModelEditor({ editing, form, onClose, onSave, onUpdate }) {
+  return (
+    <div className="sheet-backdrop keyword-backdrop" role="presentation" onMouseDown={onClose}>
+      <form className="setting-sheet question-sheet keyword-sheet ai-model-sheet" onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
+        <header>
+          <div>
+            <h2>{editing ? '编辑AI模型' : '新增AI模型'}</h2>
+            <p>仅保存配置。接口格式决定未来调用时使用的请求协议。</p>
+          </div>
+          <button className="icon-button" type="button" onClick={onClose} title="关闭"><X size={18} /></button>
+        </header>
+        <section className="nm-form-list">
+          <label className="nm-form-item nm-form-item-input">
+            <span>
+              <strong>配置名称</strong>
+              <small>后台展示用名称</small>
+            </span>
+            <input value={form.name} onChange={(event) => onUpdate('name', event.target.value)} autoFocus />
+          </label>
+          <label className="nm-form-item nm-form-item-input">
+            <span>
+              <strong>模型名</strong>
+              <small>例如 gpt-4.1-mini / claude-3-5-sonnet-latest</small>
+            </span>
+            <input value={form.model} onChange={(event) => onUpdate('model', event.target.value)} />
+          </label>
+          <label className="nm-form-item nm-form-item-input">
+            <span>
+              <strong>Base URL</strong>
+              <small>可留空，或填写兼容代理地址</small>
+            </span>
+            <input value={form.base_url} placeholder={defaultBaseUrl(form.api_format)} onChange={(event) => onUpdate('base_url', event.target.value)} />
+          </label>
+          <label className="nm-form-item nm-form-item-input">
+            <span>
+              <strong>API Key</strong>
+              <small>仅保存，不在前端业务中使用</small>
+            </span>
+            <input type="password" value={form.api_key} onChange={(event) => onUpdate('api_key', event.target.value)} />
+          </label>
+        </section>
+        <section className="nm-form-list keyword-choice-list">
+          <strong className="nm-form-list-title">接口格式</strong>
+          <div className="ai-format-list">
+            {aiFormats.map((item) => (
+              <button
+                className={form.api_format === item.value ? 'sheet-option active' : 'sheet-option'}
+                type="button"
+                key={item.value}
+                onClick={() => onUpdate('api_format', item.value)}
+              >
+                <strong>{item.label}</strong>
+                <small>{item.description}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+        <button className={form.stream_enabled ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onUpdate('stream_enabled', form.stream_enabled ? 0 : 1)}>
+          <span className="nm-toggle-copy">
+            <strong>流式传输</strong>
+            <small>{form.stream_enabled ? '保存为支持 stream 模式' : '保存为非流式模式'}</small>
+          </span>
+          <span className="nm-switch" aria-hidden="true"><i /></span>
+        </button>
+        <button className={form.active ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onUpdate('active', form.active ? 0 : 1)}>
+          <span className="nm-toggle-copy">
+            <strong>启用模型</strong>
+            <small>{form.active ? '保存后会关闭其他模型' : '保存后先不启用'}</small>
+          </span>
+          <span className="nm-switch" aria-hidden="true"><i /></span>
+        </button>
+        <div className="keyword-sheet-actions">
+          <button className="primary-button" type="submit"><Plus size={18} />{editing ? '保存模型' : '创建模型'}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+function CaptchaSettings({ activeProvider, selectedProvider, values, onChooseProvider, onEdit }) {
+  return (
+    <div className="captcha-settings-panel">
+      <section className="captcha-provider-list">
+        {captchaProviders.map((provider) => {
+          const active = selectedProvider === provider.value
+          return (
+            <div className="captcha-provider-cell" key={provider.value}>
+              <button
+                className={active ? 'captcha-provider-button active' : 'captcha-provider-button'}
+                type="button"
+                onClick={() => onChooseProvider(provider)}
+              >
+                <span className="captcha-provider-icon"><ShieldCheck size={16} /></span>
+                <span>
+                  <strong>{provider.title}</strong>
+                  <small>{provider.description}</small>
+                </span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          )
+        })}
+      </section>
+
+      <section className="settings-list captcha-current-list">
+        <div className="captcha-current-header">
+          <strong>{activeProvider.title}</strong>
+          <small>当前 Mini App 使用这一组配置</small>
+        </div>
+        {activeProvider.fields.map((key) => {
+          const meta = fields[key]
+          return (
+            <SettingRow
+              key={key}
+              icon={meta.icon}
+              title={meta.title}
+              description={meta.description}
+              value={displayValue(values[key], meta)}
+              onClick={() => onEdit({ key, ...meta })}
+            />
+          )
+        })}
+      </section>
+    </div>
+  )
+}
+
+function FeatureIntro({ title, subtitle }) {
+  return (
+    <section className="feature-intro">
+      <div className="feature-icon"><KeyRound size={34} /></div>
+      <h1>{title}</h1>
+      <p>{subtitle}</p>
+    </section>
+  )
+}
+
+function displayValue(value, meta) {
+  if (meta.type === 'select') {
+    return meta.options?.find((item) => item.value === value)?.label || '未设置'
+  }
+  return maskValue(String(value ?? ''))
+}
+
+function fontValue(values) {
+  if (values.site_font_url) return '已上传'
+  if (values.site_font_family && !values.site_font_family.includes('MiSans')) return '已自定义'
+  return '默认 MiSans'
+}
+
+function maskValue(value) {
+  if (!value) return '未设置'
+  if (value.length <= 8) return '已设置'
+  return `${value.slice(0, 4)}…${value.slice(-4)}`
+}
+
+function formatLabel(value) {
+  return aiFormats.find((item) => item.value === value)?.label || value
+}
+
+function maskUrl(value) {
+  if (!value) return ''
+  return value.replace(/^https?:\/\//, '').replace(/\/$/, '')
+}
+
+function defaultBaseUrl(format) {
+  if (format === 'anthropic') return 'https://api.anthropic.com'
+  return 'https://api.openai.com/v1'
+}

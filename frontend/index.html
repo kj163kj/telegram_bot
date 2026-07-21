@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="theme-color" content="#f7f5ee" />
+    <title>Telegram 入群验证</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>
+      // Telegram WebApp theme initialization
+      (function() {
+        if (!window.Telegram || !window.Telegram.WebApp) return;
+        var wa = window.Telegram.WebApp;
+        wa.ready();
+        wa.expand();
+        try { wa.disableVerticalSwipes(); } catch(e) {}
+        // Apply Telegram theme colors as CSS variables
+        var root = document.documentElement;
+        if (wa.themeParams) {
+          var tp = wa.themeParams;
+          if (tp.bg_color) root.style.setProperty('--tg-theme-bg-color', tp.bg_color);
+          if (tp.text_color) root.style.setProperty('--tg-theme-text-color', tp.text_color);
+          if (tp.hint_color) root.style.setProperty('--tg-theme-hint-color', tp.hint_color);
+          if (tp.button_color) root.style.setProperty('--tg-theme-button-color', tp.button_color);
+          if (tp.button_text_color) root.style.setProperty('--tg-theme-button-text-color', tp.button_text_color);
+          if (tp.secondary_bg_color) root.style.setProperty('--tg-theme-secondary-bg-color', tp.secondary_bg_color);
+        }
+        if (wa.viewportHeight) {
+          root.style.setProperty('--tg-viewport-height', wa.viewportHeight + 'px');
+        }
+        if (wa.viewportStableHeight) {
+          root.style.setProperty('--tg-viewport-stable-height', wa.viewportStableHeight + 'px');
+        }
+        root.setAttribute('data-webapp-viewport', 'true');
+        document.body.classList.add('telegram-webapp');
+        // Listen for viewport changes
+        wa.onEvent('viewportChanged', function(e) {
+          if (e.height) root.style.setProperty('--tg-viewport-height', e.height + 'px');
+          if (e.isStateStable) root.style.setProperty('--tg-viewport-stable-height', e.height + 'px');
+        });
+      })();
+    </script>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

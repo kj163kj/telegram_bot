@@ -1,0 +1,135 @@
+# nmVerify Telegram 群管理与入群验证
+
+后端已经全部迁移到 Go 1.22。生产 Compose 仅运行三个容器：
+
+- `telegram-verify-api`：后台管理、Passkey、Telegram 登录和 Mini App 验证 API
+- `telegram-verify-bot`：Telegram webhook、群管理业务和后台任务
+- `telegram-verify-frontend`：现有管理后台与验证前端
+
+MySQL 和反向代理继续使用 1Panel 已有服务。项目只部署上述三个容器，不额外部署数据库、缓存、消息队列或反向代理容器。
+
+## 1Panel 部署
+
+确认 1Panel Docker 网络存在：
+
+```bash
+docker network inspect 1panel-network
+```
+
+创建环境文件：
+
+```bash
+cp .env.docker.example .env
+```
+
+必须填写：
+
+```env
+JWT_SECRET=至少 32 字节的随机字符串
+MYSQL_HOST=1Panel-MySQL-容器名
+MYSQL_PORT=3306
+MYSQL_DATABASE=telegram_bot
+MYSQL_USER=telegram_bot
+MYSQL_PASSWORD=数据库密码
+ONEPANEL_NETWORK=1panel-network
+```
+
+Bot Token、站点 URL、Captcha 参数和 AI Key 不写在 `.env`，首次登录后台后直接配置。空数据库首次启动会创建所有表和迁移记录，并初始化：
+
+```text
+用户名：admin
+密码：123456
+```
+
+首次登录后应立即修改用户名和密码。
+
+启动服务：
+
+```bash
+docker compose config
+docker compose up -d --build --remove-orphans
+docker compose ps
+```
+
+默认宿主机端口：
+
+```env
+API_PORT=28000
+BOT_PORT=28443
+FRONTEND_PORT=28080
+```
+
+这些端口只绑定 `127.0.0.1`。容器内部端口分别为 API `8000`、Bot `8443`、前端 `80`。
+
+## 反向代理
+
+1Panel 网站使用 HTTPS，并保留原始 URI：
+
+```text
+/          -> http://telegram-verify-frontend:80
+/api/      -> http://telegram-verify-api:8000
+/webhook/  -> http://telegram-verify-bot:8443
+```
+
+无法通过容器名访问时，使用宿主机回环端口：
+
+```text
+/          -> http://127.0.0.1:28080
+/api/      -> http://127.0.0.1:28000
+/webhook/  -> http://127.0.0.1:28443
+```
+
+健康检查：
+
+```text
+GET /api/health
+GET /health
+GET telegram-verify-bot:8443/health
+```
+
+`/metrics` 仅供容器网络和本机监控使用。`pprof` 默认关闭，需要临时诊断时设置 `ENABLE_PPROF=true`，诊断完成后立即关闭。
+
+## 数据兼容
+
+Go 服务沿用现有 MySQL 表、管理员、Passkey、题库、验证 token、群组设置、CF 参数和 AI Key。嵌入式迁移只增加兼容表、字段和索引，不删除或重命名已有业务列。
+
+Telegram Update 先持久化到 `telegram_update_queue`，再按 chat 分片处理：同群严格有序，不同群并行。永久 Telegram 400 不重试，429 遵循 `retry_after`，网络和 5xx 最多重试 8 次，失败后进入 `failed` 状态。完成与失败记录默认保留 24 小时用于去重和排查。
+
+API 修改配置后会调用 Bot 的内部缓存失效接口；`INTERNAL_API_TOKEN` 留空时，两个服务会从 `JWT_SECRET` 派生同一个内部令牌。即使内部调用暂时失败，配置也会在 `CONFIG_CACHE_TTL` 到期后自动收敛。
+
+后台任务包括消息自删、验证超时、定时限制和 Telegram 管理员同步。任务使用 MySQL 行锁、lease 或命名锁避免多实例重复执行。
+
+## 验证与测试
+
+构建镜像时会自动执行全部 Go 测试：
+
+```bash
+docker build -f Dockerfile.go -t nmverify-go .
+```
+
+本地 Go 1.22 可运行：
+
+```bash
+cd go-backend
+go test ./...
+go vet ./...
+go test -race ./internal/auth ./internal/bot ./internal/telegram
+go test -bench=. ./internal/bot
+```
+
+MySQL 集成测试必须使用隔离数据库：
+
+```bash
+NMVERIFY_RUN_MYSQL_TESTS=1 go test -count=1 ./internal/api ./internal/bot
+```
+
+## 更新与备份
+
+更新前备份 1Panel MySQL 数据库和 `appearance_uploads` Volume，然后执行：
+
+```bash
+docker compose up -d --build --remove-orphans
+docker compose logs --tail=200 api bot
+```
+
+不要对生产项目执行 `docker compose down -v`，否则会删除上传文件 Volume。数据库数据由 1Panel MySQL 独立持久化和备份。

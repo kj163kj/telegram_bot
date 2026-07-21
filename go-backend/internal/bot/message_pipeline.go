@@ -1,0 +1,742 @@
+package bot
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"telegram-verify/go-backend/internal/telegram"
+)
+
+var ignoredCommands = map[string]bool{"mute": true, "warn": true, "ban": true, "dban": true, "kick": true, "unmute": true, "unban": true, "unwarn": true, "report": true}
+
+type contentContext struct {
+	mu     sync.Mutex
+	values map[int64][]map[string]any
+}
+
+var contexts = contentContext{values: map[int64][]map[string]any{}}
+
+type rateEvent struct {
+	at     time.Time
+	weight int
+}
+
+var rateState = struct {
+	sync.Mutex
+	events      map[[2]int64][]rateEvent
+	mediaGroups map[string]time.Time
+	lastPrune   time.Time
+}{events: map[[2]int64][]rateEvent{}, mediaGroups: map[string]time.Time{}}
+
+const (
+	defaultLongTextReply  = "已删除用户 {username} 的超长消息\nID: {user_id}\n原因：消息超过长度限制"
+	defaultRateLimitReply = "已限制用户 {username}\nID: {user_id}\n时长：{duration}\n原因：发言频率过高"
+)
+
+func (r *Runtime) handleContent(ctx context.Context, message *Message) error {
+	if message == nil || message.From == nil {
+		return nil
+	}
+	if err := r.recordGroupMessage(ctx, message); err != nil {
+		return err
+	}
+	text := strings.TrimSpace(message.Content())
+	if text == "" {
+		return nil
+	}
+	if command, _ := parseCommand(text); ignoredCommands[command] {
+		return nil
+	}
+	if handled, err := r.keywordReply(ctx, message, text); err != nil || handled {
+		return err
+	}
+	if message.From.IsBot {
+		settings, _ := r.spamSettings(ctx, message.Chat.ID)
+		if !truthy(settings["include_bots"]) {
+			return nil
+		}
+		_, err := r.aiReview(ctx, message, text)
+		return err
+	}
+	if handled, err := r.keywordRule(ctx, message, text); err != nil || handled {
+		return err
+	}
+	if handled, err := r.aiReview(ctx, message, text); err != nil || handled {
+		return err
+	}
+	r.rememberContext(message)
+	return nil
+}
+
+func (r *Runtime) recordGroupMessage(ctx context.Context, message *Message) error {
+	_, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO moderation_message_log (chat_id,user_id,message_id) VALUES (?,?,?)", message.Chat.ID, message.From.ID, message.MessageID)
+	return err
+}
+
+func (r *Runtime) keywordReply(ctx context.Context, message *Message, text string) (bool, error) {
+	rows, err := r.keywordReplyCache.Load(message.Chat.ID, func() ([]map[string]any, error) {
+		return r.queryMaps(ctx, "SELECT * FROM keyword_replies WHERE chat_id=? AND active=1 ORDER BY id DESC", message.Chat.ID)
+	})
+	if err != nil {
+		return false, err
+	}
+	if len(rows) == 0 {
+		return false, nil
+	}
+	admin := isChatAdmin(ctx, r.tg, message.Chat.ID, message.From.ID)
+	for _, row := range rows {
+		if admin && boolValue(row["ignore_admins"]) {
+			continue
+		}
+		matched := matchRule(text, row)
+		if !matched && boolValue(row["ai_enabled"]) {
+			matched = r.aiMatch(ctx, text, row)
+		}
+		if !matched {
+			continue
+		}
+		mode := normalizedParseMode(stringValue(row["parse_mode"]))
+		values := templateValuesForParseMode(*message.From, message.Chat.Title, nil, mode)
+		reply := render(stringValue(row["reply_text"]), values)
+		extra := map[string]any{"reply_to_message_id": message.MessageID, "parse_mode": mode}
+		if markup := buttonMarkup(row["buttons_json"]); markup != nil {
+			extra["reply_markup"] = markup
+		}
+		sent, sendErr := r.send(ctx, message.Chat.ID, reply, extra)
+		if sendErr != nil {
+			return true, fmt.Errorf("send keyword reply %d: %w", telegram.Int64(row["id"]), sendErr)
+		}
+		_ = r.enqueueBotMessage(ctx, message.Chat.ID, telegram.Int64(sent["message_id"]), nil)
+		return true, nil
+	}
+	return false, nil
+}
+
+func normalizedParseMode(value string) string {
+	switch value {
+	case "Markdown", "MarkdownV2":
+		return value
+	default:
+		return "HTML"
+	}
+}
+
+func (r *Runtime) keywordRule(ctx context.Context, message *Message, text string) (bool, error) {
+	rows, err := r.keywordRuleCache.Load(message.Chat.ID, func() ([]map[string]any, error) {
+		return r.queryMaps(ctx, "SELECT * FROM keyword_rules WHERE chat_id=? AND active=1 ORDER BY id DESC", message.Chat.ID)
+	})
+	if err != nil {
+		return false, err
+	}
+	if len(rows) == 0 {
+		return false, nil
+	}
+	admin := isChatAdmin(ctx, r.tg, message.Chat.ID, message.From.ID)
+	for _, row := range rows {
+		if admin && boolValue(row["ignore_admins"]) {
+			continue
+		}
+		matched := matchRule(text, row)
+		source := "direct"
+		if !matched && boolValue(row["ai_enabled"]) {
+			matched = r.aiMatch(ctx, text, row)
+			source = "ai"
+		}
+		if !matched {
+			continue
+		}
+		deleted := false
+		if boolValue(row["delete_message"]) {
+			deleted = r.deleteMessage(ctx, message.Chat.ID, message.MessageID)
+		}
+		details := map[string]any{"match_source": source, "message_id": message.MessageID, "message_deleted": deleted}
+		action := stringValue(row["action"])
+		details["action"] = action
+		warnCount, applyErr := r.applyContentAction(ctx, message.Chat.ID, message.From.ID, action, intValue(row["duration_minutes"], 10), stringValue(row["pattern"]))
+		if applyErr != nil {
+			return true, applyErr
+		}
+		details["warn_count"] = warnCount
+		r.sendDetectionReply(ctx, message, row, deleted, warnCount)
+		_ = r.logValues(ctx, "keyword", "keyword_rule_triggered", message.Chat.ID, message.From, map[string]any{"user_id": message.From.ID, "target_user_id": message.From.ID, "keyword_rule_id": telegram.Int64(row["id"]), "keyword_pattern": stringValue(row["pattern"]), "action": action, "result": "applied", "message_text": text, "details": details})
+		return true, nil
+	}
+	return false, nil
+}
+
+func (r *Runtime) messageControl(ctx context.Context, message *Message) (bool, error) {
+	if message.SenderChat != nil && message.SenderChat.ID == message.Chat.ID {
+		return false, nil
+	}
+	rows, err := r.messageControlCache.Load(message.Chat.ID, func() ([]map[string]any, error) {
+		return r.queryMaps(ctx, "SELECT * FROM message_control_settings WHERE chat_id=?", message.Chat.ID)
+	})
+	if err != nil {
+		return false, err
+	}
+	if len(rows) == 0 {
+		return false, nil
+	}
+	settings := rows[0]
+	var enabledTypes map[string]bool
+	_ = json.Unmarshal([]byte(stringValue(settings["auto_delete_types_json"])), &enabledTypes)
+	controlledType := matchingControlledType(message, settings, enabledTypes)
+	if controlledType != "" && (controlledType == "sender_chat" || controlledType == "long_text" || boolValue(settings["auto_delete_enabled"])) {
+		if controlledType != "long_text" {
+			return r.controlDelete(ctx, message, true, controlledType)
+		}
+		return r.handleLongTextLimit(ctx, message, settings)
+	}
+	if boolValue(settings["rate_limit_enabled"]) && message.From != nil && !message.From.IsBot && !isChatAdmin(ctx, r.tg, message.Chat.ID, message.From.ID) {
+		return r.applyRateLimit(ctx, message, settings)
+	}
+	return false, nil
+}
+
+func (r *Runtime) handleLongTextLimit(ctx context.Context, message *Message, settings map[string]any) (bool, error) {
+	if err := r.deleteMessageErr(ctx, message.Chat.ID, message.MessageID); err != nil {
+		return true, err
+	}
+	action := firstNonEmpty(stringValue(settings["long_text_action"]), "none")
+	durationSeconds := intValue(settings["long_text_action_duration_seconds"], 60)
+	minutes := (durationSeconds + 59) / 60
+	if minutes < 1 {
+		minutes = 1
+	}
+	warnCount, err := r.applyContentAction(ctx, message.Chat.ID, message.From.ID, action, minutes, "消息超过长度限制")
+	if err != nil {
+		return true, err
+	}
+	reply := firstNonEmpty(stringValue(settings["long_text_reply"]), defaultLongTextReply)
+	values := templateValues(*message.From, message.Chat.Title, map[string]any{
+		"action":     action,
+		"warn_count": warnCount,
+		"duration":   formatDuration(durationSeconds),
+	})
+	if sent, sendErr := r.send(ctx, message.Chat.ID, render(reply, values), map[string]any{"parse_mode": "HTML"}); sendErr == nil {
+		_ = r.enqueueBotMessage(ctx, message.Chat.ID, telegram.Int64(sent["message_id"]), nil)
+	}
+	return true, nil
+}
+func (r *Runtime) controlDelete(ctx context.Context, message *Message, enabled bool, reason string) (bool, error) {
+	if !enabled {
+		return false, nil
+	}
+	return true, r.deleteMessageErr(ctx, message.Chat.ID, message.MessageID)
+}
+
+func (r *Runtime) deleteCommandMessage(ctx context.Context, message *Message) {
+	rows, err := r.queryMaps(ctx, "SELECT command_delete_mode FROM message_control_settings WHERE chat_id=?", message.Chat.ID)
+	if err != nil || len(rows) == 0 {
+		return
+	}
+	mode := stringValue(rows[0]["command_delete_mode"])
+	command, target := parseCommand(message.Content())
+	managed := ignoredCommands[command]
+	deleteIt := mode == "all" || mode == "managed" && managed || mode == "managed_and_unaddressed" && (managed || target == "")
+	if deleteIt {
+		_ = r.tg.DeleteMessage(ctx, message.Chat.ID, message.MessageID)
+	}
+}
+
+func matchingControlledType(message *Message, settings map[string]any, enabled map[string]bool) string {
+	if enabled["sender_chat"] && message.SenderChat != nil && message.SenderChat.ID != message.Chat.ID {
+		var whitelist []int64
+		_ = json.Unmarshal([]byte(stringValue(settings["channel_whitelist_json"])), &whitelist)
+		for _, id := range whitelist {
+			if id == message.SenderChat.ID {
+				return ""
+			}
+		}
+		return "sender_chat"
+	}
+	if enabled["service_join"] && len(message.NewChatMembers) > 0 {
+		return "service_join"
+	}
+	if enabled["service_other"] && (message.LeftChatMember != nil || message.NewChatTitle != "" || rawPresent(message.NewChatPhoto) || message.DeleteChatPhoto || message.PinnedMessage != nil) {
+		return "service_other"
+	}
+	text := message.Content()
+	if enabled["long_text"] && len([]rune(text)) >= intValue(settings["auto_delete_long_text_length"], 1000) {
+		return "long_text"
+	}
+	entityTypes := map[string]bool{}
+	for _, entity := range append(message.Entities, message.CaptionEntities...) {
+		entityTypes[entity.Type] = true
+	}
+	if enabled["links"] && (entityTypes["url"] || entityTypes["text_link"]) {
+		return "links"
+	}
+	if enabled["custom_emoji"] && entityTypes["custom_emoji"] {
+		return "custom_emoji"
+	}
+	if enabled["photo"] && rawPresent(message.Photo) {
+		return "photo"
+	}
+	if enabled["animation"] && rawPresent(message.Animation) {
+		return "animation"
+	}
+	if enabled["premium_sticker"] && message.Sticker != nil && rawPresent(message.Sticker.PremiumAnimation) {
+		return "premium_sticker"
+	}
+	if enabled["sticker"] && message.Sticker != nil {
+		return "sticker"
+	}
+	if enabled["video"] && rawPresent(message.Video) {
+		return "video"
+	}
+	if enabled["video_note"] && rawPresent(message.VideoNote) {
+		return "video_note"
+	}
+	if enabled["voice"] && rawPresent(message.Voice) {
+		return "voice"
+	}
+	if enabled["bot"] && message.From != nil && message.From.IsBot {
+		return "bot"
+	}
+	if enabled["story"] && rawPresent(message.Story) {
+		return "story"
+	}
+	if enabled["external_reply"] && rawPresent(message.ExternalReply) {
+		return "external_reply"
+	}
+	if enabled["contact"] && rawPresent(message.Contact) {
+		return "contact"
+	}
+	if enabled["document"] && rawPresent(message.Document) {
+		return "document"
+	}
+	if enabled["audio"] && rawPresent(message.Audio) {
+		return "audio"
+	}
+	if enabled["poll"] && rawPresent(message.Poll) {
+		return "poll"
+	}
+	if enabled["location"] && (rawPresent(message.Location) || rawPresent(message.Venue)) {
+		return "location"
+	}
+	return ""
+}
+
+func (r *Runtime) applyRateLimit(ctx context.Context, message *Message, settings map[string]any) (bool, error) {
+	window := time.Duration(intValue(settings["rate_limit_window_seconds"], 60)) * time.Second
+	now := time.Now()
+	key := [2]int64{message.Chat.ID, message.From.ID}
+	rateState.Lock()
+	if rateState.lastPrune.IsZero() || now.Sub(rateState.lastPrune) >= time.Minute {
+		for eventKey, history := range rateState.events {
+			kept := history[:0]
+			for _, event := range history {
+				if now.Sub(event.at) < window {
+					kept = append(kept, event)
+				}
+			}
+			if len(kept) == 0 {
+				delete(rateState.events, eventKey)
+			} else {
+				rateState.events[eventKey] = kept
+			}
+		}
+		for mediaKey, seen := range rateState.mediaGroups {
+			if now.Sub(seen) >= window {
+				delete(rateState.mediaGroups, mediaKey)
+			}
+		}
+		rateState.lastPrune = now
+	}
+	events := rateState.events[key][:0]
+	for _, event := range rateState.events[key] {
+		if now.Sub(event.at) < window {
+			events = append(events, event)
+		}
+	}
+	if boolValue(settings["rate_limit_media_group_as_one"]) && message.MediaGroupID != "" {
+		mediaKey := fmt.Sprintf("%d:%d:%s", message.Chat.ID, message.From.ID, message.MediaGroupID)
+		if seen, ok := rateState.mediaGroups[mediaKey]; ok && now.Sub(seen) < window {
+			rateState.Unlock()
+			return false, nil
+		}
+		rateState.mediaGroups[mediaKey] = now
+	}
+	weights := map[string]int{"text": 1, "media": 1, "sticker": 1, "voice": 1, "file": 1}
+	_ = json.Unmarshal([]byte(stringValue(settings["rate_weights_json"])), &weights)
+	weight := weights[messageWeightType(message)]
+	if weight < 1 {
+		weight = 1
+	}
+	total := weight
+	for _, event := range events {
+		total += event.weight
+	}
+	if total <= intValue(settings["rate_limit_max_weight"], 10) {
+		rateState.events[key] = append(events, rateEvent{at: now, weight: weight})
+		rateState.Unlock()
+		return false, nil
+	}
+	delete(rateState.events, key)
+	rateState.Unlock()
+	_ = r.tg.DeleteMessage(ctx, message.Chat.ID, message.MessageID)
+	seconds := intValue(settings["rate_limit_restrict_seconds"], 60)
+	until := time.Now().UTC().Add(time.Duration(seconds) * time.Second)
+	if err := r.restrict(ctx, message.Chat.ID, message.From.ID, &until); err != nil {
+		return true, err
+	}
+	if boolValue(settings["rate_limit_notify"]) {
+		reply := firstNonEmpty(stringValue(settings["rate_limit_reply"]), defaultRateLimitReply)
+		values := templateValues(*message.From, message.Chat.Title, map[string]any{"duration": formatDuration(seconds), "action": "临时禁言"})
+		if sent, sendErr := r.send(ctx, message.Chat.ID, render(reply, values), map[string]any{"parse_mode": "HTML"}); sendErr == nil {
+			_ = r.enqueueBotMessage(ctx, message.Chat.ID, telegram.Int64(sent["message_id"]), nil)
+		}
+	}
+	return true, nil
+}
+
+func messageWeightType(message *Message) string {
+	if message.Sticker != nil {
+		return "sticker"
+	}
+	if rawPresent(message.Voice) || rawPresent(message.VideoNote) {
+		return "voice"
+	}
+	if rawPresent(message.Document) || rawPresent(message.Audio) {
+		return "file"
+	}
+	if rawPresent(message.Photo) || rawPresent(message.Video) || rawPresent(message.Animation) {
+		return "media"
+	}
+	return "text"
+}
+
+func rawPresent(value json.RawMessage) bool {
+	return len(value) > 0 && string(value) != "null" && string(value) != "[]"
+}
+
+func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (bool, error) {
+	settings, err := r.spamSettings(ctx, message.Chat.ID)
+	if err != nil {
+		return false, err
+	}
+	if !truthy(settings["enabled"]) {
+		return false, nil
+	}
+	if message.From.IsBot && !truthy(settings["include_bots"]) {
+		return false, nil
+	}
+	gate := stringValue(settings["keyword_gate_mode"])
+	keywords := strings.Split(strings.ToLower(stringValue(settings["keyword_gate_keywords"])), "\n")
+	matched := false
+	for _, keyword := range keywords {
+		if strings.TrimSpace(keyword) != "" && strings.Contains(strings.ToLower(text), strings.TrimSpace(keyword)) {
+			matched = true
+			break
+		}
+	}
+	if gate == "whitelist" && matched {
+		return false, nil
+	}
+	if gate == "blacklist" && !matched {
+		return false, nil
+	}
+	if !message.From.IsBot && isChatAdmin(ctx, r.tg, message.Chat.ID, message.From.ID) {
+		return false, nil
+	}
+	bundle, err := r.spamRules(ctx, message.Chat.ID)
+	if err != nil {
+		return false, err
+	}
+	contexts.mu.Lock()
+	contextMessages := append([]map[string]any(nil), contexts.values[message.Chat.ID]...)
+	contexts.mu.Unlock()
+	limit := intSetting(settings, "context_length", 5)
+	if limit < len(contextMessages) {
+		contextMessages = contextMessages[len(contextMessages)-limit:]
+	}
+	aiInput := map[string]any{"rules": bundle}
+	if truthy(settings["use_context"]) {
+		aiInput["context"] = contextMessages
+	}
+	result, err := r.callAI(ctx, text, aiInput)
+	if err != nil {
+		_ = r.logAI(ctx, message, text, map[string]any{"status": "error", "error": err.Error()})
+		return false, nil
+	}
+	status := stringValue(result["status"])
+	if status == "clean" {
+		return false, nil
+	}
+	rule := bundleRule(bundle, stringValue(result["type_key"]))
+	if status == "violation" && rule != nil {
+		deleted := r.deleteMessage(ctx, message.Chat.ID, message.MessageID)
+		_, _ = r.applyContentAction(ctx, message.Chat.ID, message.From.ID, stringValue(rule["action"]), intValue(rule["duration_minutes"], 30), "AI识别")
+		r.sendAIReply(ctx, message, settings, rule, result)
+		_ = r.logAI(ctx, message, text, map[string]any{"status": status, "message_deleted": deleted, "action": rule["action"], "type_key": result["type_key"], "confidence": result["confidence"]})
+		return true, nil
+	}
+	if status == "uncertain" {
+		_ = r.deleteMessage(ctx, message.Chat.ID, message.MessageID)
+		_ = r.restrict(ctx, message.Chat.ID, message.From.ID, nil)
+		_ = r.logAI(ctx, message, text, result)
+		return true, nil
+	}
+	return false, nil
+}
+
+func (r *Runtime) spamSettings(ctx context.Context, chatID int64) (map[string]string, error) {
+	return r.spamSettingsCache.Load(chatID, func() (map[string]string, error) {
+		rows, err := r.queryMaps(ctx, "SELECT * FROM spam_filter_settings WHERE chat_id=?", chatID)
+		if err != nil {
+			return nil, err
+		}
+		result := map[string]string{}
+		if len(rows) == 0 {
+			return result, nil
+		}
+		for k, v := range rows[0] {
+			result[k] = stringValue(v)
+		}
+		return result, nil
+	})
+}
+func (r *Runtime) spamRules(ctx context.Context, chatID int64) ([]map[string]any, error) {
+	return r.spamRulesCache.Load(chatID, func() ([]map[string]any, error) {
+		return r.queryMaps(ctx, "SELECT * FROM spam_filter_rules WHERE chat_id=? AND active=1 ORDER BY id", chatID)
+	})
+}
+func (r *Runtime) aiMatch(ctx context.Context, text string, row map[string]any) bool {
+	result, err := r.callAI(ctx, text, []map[string]any{row})
+	return err == nil && boolValue(result["match"])
+}
+func (r *Runtime) callAI(ctx context.Context, text string, rules any) (map[string]any, error) {
+	model, err := r.queryMaps(ctx, "SELECT * FROM ai_models WHERE active=1 ORDER BY id DESC LIMIT 1")
+	if err != nil || len(model) == 0 {
+		return nil, fmt.Errorf("AI model unavailable")
+	}
+	item := model[0]
+	format := stringValue(item["api_format"])
+	base := strings.TrimRight(stringValue(item["base_url"]), "/")
+	if base == "" {
+		if format == "anthropic" {
+			base = "https://api.anthropic.com"
+		} else {
+			base = "https://api.openai.com/v1"
+		}
+	}
+	matcher := false
+	if items, ok := rules.([]map[string]any); ok && len(items) == 1 && stringValue(items[0]["pattern"]) != "" {
+		matcher = true
+	}
+	systemPrompt := "Return only compact JSON: {\"status\":\"clean\"} or {\"status\":\"violation\",\"type_key\":\"...\",\"confidence\":0.0} or {\"status\":\"uncertain\",\"type_key\":\"...\",\"confidence\":0.0}."
+	if matcher {
+		systemPrompt = "Decide whether the message matches the configured rule. Return only compact JSON: {\"match\":true} or {\"match\":false}."
+	}
+	stream := boolValue(item["stream_enabled"])
+	prompt := mustJSON(map[string]any{"message": text, "rules": rules})
+	payload := map[string]any{"model": item["model"], "messages": []map[string]string{{"role": "system", "content": systemPrompt}, {"role": "user", "content": prompt}}, "temperature": 0, "max_tokens": 160, "stream": stream}
+	endpoint := base + "/chat/completions"
+	headers := map[string]string{"content-type": "application/json", "authorization": "Bearer " + stringValue(item["api_key"])}
+	if format == "openai_responses" {
+		endpoint = base + "/responses"
+		payload = map[string]any{"model": item["model"], "input": []map[string]string{{"role": "system", "content": systemPrompt}, {"role": "user", "content": prompt}}, "temperature": 0, "max_output_tokens": 160, "stream": stream}
+	} else if format == "anthropic" {
+		endpoint = base + "/v1/messages"
+		payload = map[string]any{"model": item["model"], "system": systemPrompt, "messages": []map[string]string{{"role": "user", "content": prompt}}, "temperature": 0, "max_tokens": 160, "stream": stream}
+		headers = map[string]string{"content-type": "application/json", "x-api-key": stringValue(item["api_key"]), "anthropic-version": "2023-06-01"}
+	}
+	body := mustJSON(payload)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(body))
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := r.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("AI returned %s", resp.Status)
+	}
+	content := ""
+	if stream {
+		content, err = parseAIStream(resp.Body)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		if readErr != nil {
+			return nil, readErr
+		}
+		content, err = parseAIEnvelope(raw)
+		if err != nil {
+			return nil, err
+		}
+	}
+	content = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(content), "```json"), "```"))
+	var result map[string]any
+	if err := json.Unmarshal([]byte(content), &result); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func parseAIEnvelope(raw []byte) (string, error) {
+	var envelope map[string]any
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return "", err
+	}
+	content := stringValue(envelope["output_text"])
+	if content == "" {
+		if choices, ok := envelope["choices"].([]any); ok && len(choices) > 0 {
+			if item, ok := choices[0].(map[string]any); ok {
+				if msg, ok := item["message"].(map[string]any); ok {
+					content = stringValue(msg["content"])
+				}
+			}
+		}
+	}
+	if content == "" {
+		if items, ok := envelope["content"].([]any); ok && len(items) > 0 {
+			for _, value := range items {
+				if item, ok := value.(map[string]any); ok {
+					content += stringValue(item["text"])
+				}
+			}
+		}
+	}
+	if content == "" {
+		if output, ok := envelope["output"].([]any); ok {
+			for _, outputItem := range output {
+				item, _ := outputItem.(map[string]any)
+				parts, _ := item["content"].([]any)
+				for _, partValue := range parts {
+					part, _ := partValue.(map[string]any)
+					content += stringValue(part["text"])
+				}
+			}
+		}
+	}
+	return content, nil
+}
+
+func parseAIStream(reader io.Reader) (string, error) {
+	scanner := bufio.NewScanner(io.LimitReader(reader, 4<<20))
+	scanner.Buffer(make([]byte, 64<<10), 1<<20)
+	var content strings.Builder
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "" || data == "[DONE]" {
+			continue
+		}
+		var event map[string]any
+		if err := json.Unmarshal([]byte(data), &event); err != nil {
+			continue
+		}
+		switch stringValue(event["type"]) {
+		case "response.output_text.delta":
+			content.WriteString(stringValue(event["delta"]))
+		case "content_block_delta":
+			if delta, ok := event["delta"].(map[string]any); ok {
+				content.WriteString(stringValue(delta["text"]))
+			}
+		default:
+			if choices, ok := event["choices"].([]any); ok {
+				for _, value := range choices {
+					choice, _ := value.(map[string]any)
+					delta, _ := choice["delta"].(map[string]any)
+					content.WriteString(stringValue(delta["content"]))
+				}
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return "", err
+	}
+	return content.String(), nil
+}
+
+func (r *Runtime) sendDetectionReply(ctx context.Context, message *Message, row map[string]any, deleted bool, warnCount int) {
+	text := stringValue(row["reply_text"])
+	if text == "" {
+		return
+	}
+	values := templateValues(*message.From, message.Chat.Title, map[string]any{"action": stringValue(row["action"]), "warn_count": warnCount})
+	extra := map[string]any{"parse_mode": "HTML"}
+	if !deleted {
+		extra["reply_to_message_id"] = message.MessageID
+	}
+	if sent, err := r.send(ctx, message.Chat.ID, render(text, values), extra); err == nil {
+		_ = r.enqueueBotMessage(ctx, message.Chat.ID, telegram.Int64(sent["message_id"]), nil)
+	}
+}
+func (r *Runtime) sendAIReply(ctx context.Context, message *Message, settings map[string]string, rule map[string]any, result map[string]any) {
+	text := stringValue(settings["reply_text"])
+	if text == "" {
+		return
+	}
+	values := templateValues(*message.From, message.Chat.Title, map[string]any{"type": stringValue(rule["label"]), "confidence": stringValue(result["confidence"]), "action": stringValue(rule["action"])})
+	if sent, err := r.send(ctx, message.Chat.ID, render(text, values), map[string]any{"parse_mode": "HTML"}); err == nil {
+		_ = r.enqueueBotMessage(ctx, message.Chat.ID, telegram.Int64(sent["message_id"]), nil)
+	}
+}
+func (r *Runtime) logAI(ctx context.Context, message *Message, text string, details map[string]any) error {
+	details["message_id"] = message.MessageID
+	details["sender_is_bot"] = message.From.IsBot
+	return r.logValues(ctx, "ai_review", "ai_review_completed", message.Chat.ID, message.From, map[string]any{"result": details["status"], "action": details["action"], "reason": details["error"], "message_text": text, "details": details})
+}
+func (r *Runtime) rememberContext(message *Message) {
+	contexts.mu.Lock()
+	defer contexts.mu.Unlock()
+	items := append(contexts.values[message.Chat.ID], map[string]any{"user_id": message.From.ID, "name": message.From.Name(), "text": message.Content()})
+	if len(items) > 30 {
+		items = items[len(items)-30:]
+	}
+	contexts.values[message.Chat.ID] = items
+}
+func matchRule(text string, row map[string]any) bool {
+	pattern := stringValue(row["pattern"])
+	if pattern == "" {
+		return false
+	}
+	if stringValue(row["match_type"]) == "regex" {
+		matched, _ := regexp.MatchString("(?i)"+pattern, text)
+		return matched
+	}
+	if stringValue(row["match_mode"]) == "exact" {
+		return strings.EqualFold(strings.TrimSpace(text), strings.TrimSpace(pattern))
+	}
+	return strings.Contains(strings.ToLower(text), strings.ToLower(pattern))
+}
+func buttonMarkup(value any) map[string]any {
+	var buttons []map[string]string
+	if json.Unmarshal([]byte(stringValue(value)), &buttons) != nil || len(buttons) == 0 {
+		return nil
+	}
+	rows := [][]map[string]string{}
+	for i := 0; i < len(buttons) && i < 8; i += 2 {
+		end := i + 2
+		if end > len(buttons) {
+			end = len(buttons)
+		}
+		rows = append(rows, buttons[i:end])
+	}
+	return map[string]any{"inline_keyboard": rows}
+}
+func jsonSettingBool(value, key string) bool {
+	var data map[string]any
+	if json.Unmarshal([]byte(value), &data) != nil {
+		return false
+	}
+	return boolValue(data[key])
+}

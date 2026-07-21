@@ -1,0 +1,141 @@
+import { Check, ChevronRight, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+
+export function SettingRow({ icon: Icon, title, description, value, onClick, danger = false, toggle = false, active = false }) {
+  const className = [
+    'setting-row',
+    danger ? 'danger' : '',
+    toggle ? 'toggle-row' : ''
+  ].filter(Boolean).join(' ')
+
+  return (
+    <button className={className} type="button" onClick={onClick}>
+      <span className="setting-icon">{Icon && <Icon size={18} />}</span>
+      <span className="setting-copy">
+        <strong>{title}</strong>
+        {description && <small>{description}</small>}
+      </span>
+      {toggle ? (
+        <span className="setting-toggle-value">
+          <span>{value}</span>
+          <span className={active ? 'nm-switch active' : 'nm-switch'}><i /></span>
+        </span>
+      ) : (
+        <>
+          <span className="setting-value">{value}</span>
+          <ChevronRight className="setting-chevron" size={14} />
+        </>
+      )}
+    </button>
+  )
+}
+
+export function SettingSheet({
+  open,
+  title,
+  description,
+  type = 'text',
+  value = '',
+  options = [],
+  confirmText = '完成',
+  renderPreview = null,
+  error = '',
+  sheetClassName = '',
+  backdropClassName = '',
+  onClose,
+  onConfirm
+}) {
+  const [draft, setDraft] = useState(value ?? '')
+  const fieldRef = useRef(null)
+
+  useEffect(() => {
+    setDraft(value ?? '')
+  }, [value, open])
+
+  useEffect(() => {
+    if (!open || !fieldRef.current) return
+    const frame = requestAnimationFrame(() => {
+      fieldRef.current?.focus?.({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [open, type])
+
+  if (!open) return null
+
+  function submit(event) {
+    event.preventDefault()
+    onConfirm(draft)
+  }
+
+  const field = type === 'select' ? (
+    <div className="sheet-options nm-sheet-option-list">
+      {options.map((option) => {
+        const active = draft === option.value
+        return (
+          <button
+            className={active ? 'sheet-option nm-sheet-option active' : 'sheet-option nm-sheet-option'}
+            key={option.value}
+            type="button"
+            onClick={() => setDraft(option.value)}
+          >
+            <span className="nm-sheet-option-copy">
+              <strong>{option.label}</strong>
+              {option.description && <small>{option.description}</small>}
+            </span>
+            <span className="nm-sheet-option-check">
+              {active && <Check size={15} />}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  ) : type === 'textarea' ? (
+    <label className="nm-form-list nm-sheet-field-list">
+      <span className="nm-form-list-title">{title}</span>
+      <textarea ref={fieldRef} value={draft} rows="8" onChange={(event) => setDraft(event.target.value)} />
+    </label>
+  ) : (
+    <label className="nm-form-list nm-sheet-field-list">
+      <span className="nm-form-list-title">{title}</span>
+      <input ref={fieldRef} type={type} value={draft} onChange={(event) => setDraft(event.target.value)} />
+    </label>
+  )
+
+  const sheet = (
+    <div className={['sheet-backdrop', 'setting-backdrop', backdropClassName].filter(Boolean).join(' ')} role="presentation" onMouseDown={onClose}>
+      <form className={[
+        'setting-sheet',
+        'nm-setting-sheet',
+        sheetClassName,
+        renderPreview ? 'with-preview' : ''
+      ].filter(Boolean).join(' ')} onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
+        <header className="nm-setting-sheet-header">
+          <div>
+            <h2>{title}</h2>
+            {description && <p>{description}</p>}
+          </div>
+          <button className="icon-button" type="button" onClick={onClose} title="关闭">
+            <X size={18} />
+          </button>
+        </header>
+        <div className="nm-setting-sheet-body">
+          {renderPreview ? (
+            <div className="nm-setting-editor-grid">
+              <div className="nm-setting-editor-field">{field}</div>
+              {renderPreview(draft)}
+            </div>
+          ) : field}
+          {error && <p className="error-text nm-setting-sheet-error">{error}</p>}
+        </div>
+        <footer className="nm-setting-sheet-actions">
+          <button className="secondary-button" type="button" onClick={onClose}>取消</button>
+          <button className="primary-button" type="submit">{confirmText}</button>
+        </footer>
+      </form>
+    </div>
+  )
+
+  const modalRoot = typeof document === 'undefined' ? null : document.getElementById('admin-feature-modal-root')
+  return modalRoot ? createPortal(sheet, modalRoot) : sheet
+}

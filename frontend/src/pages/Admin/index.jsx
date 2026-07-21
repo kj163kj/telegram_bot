@@ -1,0 +1,599 @@
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, ClipboardList, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Terminal, Trash2, UserCog, UserRound, Users } from 'lucide-react'
+import { adminApi } from '../../api.js'
+import Login from './Login.jsx'
+import Dashboard from './Dashboard.jsx'
+import QuestionManager from './QuestionManager.jsx'
+import Settings from './Settings.jsx'
+import GroupManager from './GroupManager.jsx'
+import KeywordManager from './KeywordManager.jsx'
+import SpamFilterManager from './SpamFilterManager.jsx'
+import GroupBotAdminsManager from './GroupBotAdminsManager.jsx'
+import CommandManager from './CommandManager.jsx'
+import LogManager from './LogManager.jsx'
+import UserManager from './UserManager.jsx'
+import ScheduledRestrictionManager from './ScheduledRestrictionManager.jsx'
+import ProfileManager from './ProfileManager.jsx'
+import LeaveSettingsManager from './LeaveSettingsManager.jsx'
+import MessageControlManager from './MessageControlManager.jsx'
+import InitialSetup from './InitialSetup.jsx'
+
+function navigateAdmin(path) {
+  const separator = path.includes('?') ? '&' : '?'
+  window.location.replace(`${path}${separator}__nm=${Date.now()}`)
+}
+
+const groupFeatures = [
+  { key: 'dashboard', label: '数据', description: '查看审核状态和待审申请', icon: BarChart3 },
+  { key: 'questions', label: '题库', description: '管理当前群的验证题目', icon: ListChecks },
+  { key: 'keywords', label: '关键词', description: '检测违规内容并自动处罚', icon: ShieldAlert },
+  { key: 'commands', label: '指令管理', description: '管理 /mute 等群内命令', icon: Terminal },
+  { key: 'scheduled_restrictions', label: '定时限制', description: '按时间段限制群成员可发送类型', icon: CalendarClock },
+  { key: 'message_control', label: '消息管控', description: '自动删除与发言频率限制', icon: ShieldAlert },
+  { key: 'logs', label: '日志', description: '查看验证、关键词和指令记录', icon: ClipboardList },
+  { key: 'spam_filter', label: 'AI识别', description: '识别广告、骚扰及其他违规信息', icon: BrainCircuit },
+  { key: 'bot_admins', label: '群组管理员', description: '配置群级通知接收人', icon: UserCog },
+  { key: 'rules', label: '入群相关设置', description: '配置当前群验证流程', icon: ShieldCheck },
+  { key: 'leave_settings', label: '退群相关设置', description: '退群提醒与重新入群限制', icon: LogOut }
+]
+
+const rootSections = [
+  { key: 'groups', label: '管理群', description: '选择群并管理功能', icon: Users },
+  { key: 'users', label: '用户管理', description: '管理员与群授权', icon: UserCog },
+  { key: 'settings', label: '总设置', description: 'Bot Token 与全局密钥', icon: SettingsIcon }
+]
+
+const settingsFeatures = [
+  { key: 'appearance', label: '个性化', description: 'Logo / 名称 / 字体', icon: Palette },
+  { key: 'system', label: '系统密钥', description: 'Telegram Bot Token', icon: KeyRound },
+  { key: 'self_delete', label: '自删功能', description: '机器人消息定时删除', icon: Trash2 },
+  { key: 'group_guard', label: '防拉群', description: '新群加入与超级管理员审批', icon: ShieldAlert },
+  { key: 'captcha', label: '人机验证', description: 'Turnstile / reCAPTCHA / hCaptcha', icon: ShieldCheck },
+  { key: 'ai_models', label: 'AI模型', description: 'OpenAI / Anthropic', icon: BrainCircuit }
+]
+
+const GROUP_ORDER_KEY = 'admin_group_order_v1'
+const PINNED_GROUPS_KEY = 'admin_pinned_groups_v1'
+
+export default function Admin({ appearance, onAppearanceChange }) {
+  const [token, setToken] = useState(localStorage.getItem('admin_token'))
+  const [showLogin, setShowLogin] = useState(() => (
+    !localStorage.getItem('admin_token') || window.location.pathname === '/admin/login'
+  ))
+  const [currentUser, setCurrentUser] = useState(null)
+  const [setupState, setSetupState] = useState(null)
+  const [rootSection, setRootSection] = useState('groups')
+  const [feature, setFeature] = useState(null)
+  const [groupDrilled, setGroupDrilled] = useState(false)
+  const [groups, setGroups] = useState([])
+  const [chatId, setChatId] = useState(null)
+  const [groupOrder, setGroupOrder] = useState(() => readStoredList(GROUP_ORDER_KEY))
+  const [pinnedGroups, setPinnedGroups] = useState(() => readStoredList(PINNED_GROUPS_KEY))
+  const [draggedGroupId, setDraggedGroupId] = useState(null)
+  const [error, setError] = useState('')
+
+  const isSuperAdmin = currentUser?.role === 'super_admin'
+  const visibleRootSections = isSuperAdmin ? rootSections : rootSections.filter((item) => !['settings', 'users'].includes(item.key))
+  const visibleSettingsFeatures = isSuperAdmin ? settingsFeatures : []
+
+  useEffect(() => {
+    if (!token) {
+      setCurrentUser(null)
+      setSetupState(null)
+      return
+    }
+    adminApi.me()
+      .then((data) => setCurrentUser(data.user || null))
+      .catch(() => {
+        localStorage.removeItem('admin_token')
+        setToken(null)
+      setCurrentUser(null)
+      setShowLogin(true)
+        navigateAdmin('/admin/login')
+      })
+    adminApi.groups()
+      .then((data) => {
+        const items = data.items || []
+        setGroups(items)
+        if (items.length && chatId === null) {
+          const firstRealGroup = items.find((item) => Number(item.chat_id) !== 0)
+          setChatId(Number((firstRealGroup || items[0]).chat_id))
+        }
+      })
+      .catch((err) => setError(err.message))
+  }, [token])
+
+  useEffect(() => {
+    if (!token || !currentUser) return
+    if (currentUser.role !== 'super_admin') {
+      setSetupState({ required: false, values: {} })
+      return
+    }
+    adminApi.setupStatus()
+      .then((data) => setSetupState({ required: Boolean(data.setup_required), values: data.values || {} }))
+      .catch((err) => setError(err.message))
+  }, [token, currentUser])
+
+  useEffect(() => {
+    if (!isSuperAdmin && ['settings', 'users'].includes(rootSection)) {
+      setRootSection('groups')
+      setFeature(null)
+    }
+  }, [isSuperAdmin, rootSection])
+
+  const selectedGroup = groups.find((item) => Number(item.chat_id) === Number(chatId))
+  const orderedGroups = useMemo(() => sortGroups(groups, groupOrder, pinnedGroups), [groups, groupOrder, pinnedGroups])
+  const activeFeature = groupFeatures.find((item) => item.key === feature)
+  const activeSettingsFeature = visibleSettingsFeatures.find((item) => item.key === feature)
+  const hasFeaturePane = rootSection === 'settings' ? !!activeSettingsFeature : rootSection === 'groups' ? !!activeFeature : false
+  const ActiveFeatureIcon = rootSection === 'settings' ? activeSettingsFeature?.icon || SettingsIcon : activeFeature?.icon || Users
+  const rightTitle = rootSection === 'settings' ? activeSettingsFeature?.label || '总设置' : activeFeature?.label || '群功能'
+  const rightDescription = rootSection === 'settings' ? activeSettingsFeature?.description || '全局配置' : selectedGroup?.title || '选择群'
+  const pinnedSet = useMemo(() => new Set(pinnedGroups), [pinnedGroups])
+
+  if (!token || showLogin) {
+    return <Login appearance={appearance} onLogin={(value, user) => {
+      setToken(value)
+      setShowLogin(false)
+      if (user) setCurrentUser(user)
+      history.replaceState(null, '', '/admin')
+    }} />
+  }
+
+  if (currentUser?.role === 'super_admin' && setupState?.required) {
+    return (
+      <InitialSetup
+        user={currentUser}
+        values={setupState.values}
+        onComplete={(data) => {
+          localStorage.setItem('admin_token', data.access_token)
+          setToken(data.access_token)
+          setCurrentUser(data.user || currentUser)
+          setSetupState({ required: false, values: {} })
+          navigateAdmin('/admin')
+        }}
+      />
+    )
+  }
+
+  function logout() {
+    localStorage.removeItem('admin_token')
+    setToken(null)
+    setCurrentUser(null)
+    setSetupState(null)
+    setGroups([])
+    setChatId(null)
+    setFeature(null)
+    setGroupDrilled(false)
+    setShowLogin(true)
+    navigateAdmin('/admin/login')
+  }
+
+  function saveGroupOrder(nextOrder) {
+    setGroupOrder(nextOrder)
+    localStorage.setItem(GROUP_ORDER_KEY, JSON.stringify(nextOrder))
+  }
+
+  function savePinnedGroups(nextPinned) {
+    setPinnedGroups(nextPinned)
+    localStorage.setItem(PINNED_GROUPS_KEY, JSON.stringify(nextPinned))
+  }
+
+  function togglePinned(chatIdValue) {
+    const id = String(chatIdValue)
+    const nextPinned = pinnedSet.has(id) ? pinnedGroups.filter((item) => item !== id) : [...pinnedGroups, id]
+    savePinnedGroups(nextPinned)
+  }
+
+  function moveGroup(targetIdValue) {
+    const sourceId = String(draggedGroupId || '')
+    const targetId = String(targetIdValue)
+    if (!sourceId || sourceId === targetId) return
+
+    const visibleIds = orderedGroups.map((group) => String(group.chat_id))
+    const from = visibleIds.indexOf(sourceId)
+    const to = visibleIds.indexOf(targetId)
+    if (from < 0 || to < 0) return
+
+    const nextIds = [...visibleIds]
+    const [moved] = nextIds.splice(from, 1)
+    nextIds.splice(to, 0, moved)
+
+    const known = new Set(nextIds)
+    const missing = groupOrder.filter((id) => !known.has(id))
+    saveGroupOrder([...nextIds, ...missing])
+  }
+
+  function renderGroupItem(group) {
+    return (
+      <div
+        className={Number(group.chat_id) === Number(chatId) ? 'group-link sortable-group-link active' : 'group-link sortable-group-link'}
+        key={group.chat_id}
+        draggable
+        onDragStart={(event) => {
+          setDraggedGroupId(String(group.chat_id))
+          event.dataTransfer.effectAllowed = 'move'
+          event.dataTransfer.setData('text/plain', String(group.chat_id))
+        }}
+        onDragOver={(event) => {
+          if (draggedGroupId) event.preventDefault()
+        }}
+        onDrop={(event) => {
+          event.preventDefault()
+          moveGroup(group.chat_id)
+        }}
+        onDragEnd={() => setDraggedGroupId(null)}
+      >
+        <button
+          className="group-main-button"
+          type="button"
+          onClick={() => {
+            setChatId(Number(group.chat_id))
+            setFeature(null)
+            setGroupDrilled(true)
+          }}
+        >
+          <GripVertical className="group-drag-icon" size={14} />
+          <span className="group-avatar">{groupInitial(group.title || group.chat_id)}</span>
+          <span>
+            <strong>{group.title || group.chat_id}</strong>
+            <small>{group.enabled ? '已启用' : '已停用'} · {group.chat_id}</small>
+          </span>
+        </button>
+        <button
+          className={pinnedSet.has(String(group.chat_id)) ? 'group-pin-button active' : 'group-pin-button'}
+          type="button"
+          title={pinnedSet.has(String(group.chat_id)) ? '取消置顶' : '置顶'}
+          onClick={() => togglePinned(group.chat_id)}
+        >
+          {pinnedSet.has(String(group.chat_id)) ? <PinOff size={14} /> : <Pin size={14} />}
+        </button>
+      </div>
+    )
+  }
+
+  const shellClassName = [
+    'admin-shell',
+    'tri-pane-shell',
+    hasFeaturePane ? 'has-feature-pane' : '',
+    rootSection === 'users' ? 'users-mode' : '',
+    rootSection === 'profile' ? 'profile-mode' : ''
+  ].filter(Boolean).join(' ')
+
+  return (
+    <main className={shellClassName}>
+      {/* Mobile top header bar */}
+      <header className="admin-mobile-top-bar">
+        <span className="admin-mobile-top-logo">
+          {appearance?.site_logo_url ? <img alt="" src={appearance.site_logo_url} /> : <Bot size={22} />}
+        </span>
+        <strong className="admin-mobile-top-title">{appearance?.site_name || 'nmVerify'}</strong>
+        <button className="admin-mobile-top-user" type="button" onClick={() => { setRootSection('profile'); setFeature(null); setGroupDrilled(false); }}>
+          {currentUser?.username ? `@${currentUser.username}` : <UserRound size={18} />}
+        </button>
+      </header>
+
+      <aside className="root-pane">
+        <div className="admin-brand">
+          <span className="brand-mark">
+            {appearance?.site_logo_url ? <img alt="" src={appearance.site_logo_url} /> : <Bot size={22} />}
+          </span>
+          <div>
+            <h1>{appearance?.site_name || 'nmVerify'}</h1>
+            <small>Telegram Join Guard</small>
+          </div>
+        </div>
+        <nav className="root-section-list">
+          {visibleRootSections.map((item) => {
+            const Icon = item.icon
+            return (
+              <button
+                className={rootSection === item.key ? 'nav-button mobile-tab active' : 'nav-button mobile-tab'}
+                key={item.key}
+                onClick={() => {
+                  setRootSection(item.key)
+                  setFeature(null)
+                  setGroupDrilled(false)
+                }}
+              >
+                <Icon size={18} />
+                <span>
+                  <strong>{item.label}</strong>
+                  <small>{item.description}</small>
+                </span>
+              </button>
+            )
+          })}
+          <button
+            className={rootSection === 'profile' ? 'nav-button mobile-tab mobile-root-item active' : 'nav-button mobile-tab mobile-root-item'}
+            type="button"
+            onClick={() => {
+              setRootSection('profile')
+              setFeature(null)
+              setGroupDrilled(false)
+            }}
+          >
+            <UserRound size={18} />
+            <span>
+              <strong>个人资料</strong>
+              <small>{currentUser?.username || '当前账号'}</small>
+            </span>
+          </button>
+        </nav>
+        <div className="root-account-actions">
+          <button
+            className={rootSection === 'profile' ? 'nav-button profile-nav active' : 'nav-button profile-nav'}
+            type="button"
+            onClick={() => {
+              setRootSection('profile')
+              setFeature(null)
+              setGroupDrilled(false)
+            }}
+          >
+            <UserRound size={18} />
+            <span>
+              <strong>个人资料</strong>
+              <small>{currentUser?.username || '当前账号'}</small>
+            </span>
+          </button>
+          <button className="nav-button logout" onClick={logout}>
+            <LogOut size={18} />
+            <span>
+              <strong>退出</strong>
+              <small>结束当前会话</small>
+            </span>
+          </button>
+        </div>
+      </aside>
+
+      <aside className="object-pane">
+        {rootSection === 'groups' ? (
+          groupDrilled && selectedGroup ? (
+            <>
+              <header className="pane-header group-feature-header">
+                <button className="pane-back-button" type="button" onClick={() => {
+                  setGroupDrilled(false)
+                  setFeature(null)
+                }} title="返回群列表">
+                  <ArrowLeft size={16} />
+                </button>
+                <div>
+                  <strong>{selectedGroup.title || selectedGroup.chat_id}</strong>
+                  <small>选择功能 · {selectedGroup.enabled ? '已启用' : '已停用'}</small>
+                </div>
+              </header>
+              <section className="object-feature-list drilled-feature-list">
+                {groupFeatures.map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <button
+                      className={feature === item.key ? 'group-link object-feature-button active' : 'group-link object-feature-button'}
+                      key={item.key}
+                      onClick={() => setFeature(item.key)}
+                    >
+                      <span className="group-avatar"><Icon size={16} /></span>
+                      <span>
+                        <strong>{item.label}</strong>
+                        <small>{item.description}</small>
+                      </span>
+                    </button>
+                  )
+                })}
+              </section>
+            </>
+          ) : (
+            <>
+              <header className="pane-header">
+                <span className="pane-icon"><Users size={18} /></span>
+                <div>
+                  <strong>选择群</strong>
+                  <small>{groups.length} 个对象</small>
+                </div>
+              </header>
+              {error && <p className="error-text">{error}</p>}
+              <section className="groups-list object-list">
+                {groupSections(orderedGroups, pinnedSet).map((section) => (
+                  <Fragment key={section.key}>
+                    {section.title && <strong className="group-section-divider">{section.title}</strong>}
+                    {section.items.map(renderGroupItem)}
+                  </Fragment>
+                ))}
+              </section>
+            </>
+          )
+        ) : rootSection === 'users' ? (
+          <div className="object-pane-users">
+            <header className="pane-header">
+              <span className="pane-icon"><UserCog size={18} /></span>
+              <div>
+                <strong>用户管理</strong>
+                <small>管理员与群授权</small>
+              </div>
+            </header>
+            <UserManager embedded />
+          </div>
+        ) : rootSection === 'profile' ? (
+          <div className="object-pane-profile">
+            <header className="pane-header profile-pane-header">
+              <span className="pane-icon"><UserRound size={18} /></span>
+              <div>
+                <strong>个人资料</strong>
+                <small>登录与安全</small>
+              </div>
+              <button className="mobile-profile-logout" type="button" onClick={logout} title="退出登录" aria-label="退出登录">
+                <LogOut size={18} />
+              </button>
+            </header>
+            <ProfileManager
+              user={currentUser}
+              onSessionChange={(data) => {
+                if (data.access_token) setToken(data.access_token)
+                if (data.user) setCurrentUser(data.user)
+              }}
+            />
+          </div>
+        ) : (
+          <>
+            <header className="pane-header">
+              <span className="pane-icon"><Globe2 size={18} /></span>
+              <div>
+                <strong>全局</strong>
+                <small>不绑定具体群</small>
+              </div>
+            </header>
+            <section className="settings-list">
+              {visibleSettingsFeatures.map((item) => {
+                const Icon = item.icon
+                return (
+                  <button
+                    className={feature === item.key ? 'group-link active' : 'group-link'}
+                    key={item.key}
+                    onClick={() => setFeature(item.key)}
+                  >
+                    <span className="group-avatar"><Icon size={16} /></span>
+                    <span>
+                      <strong>{item.label}</strong>
+                      <small>{item.description}</small>
+                    </span>
+                  </button>
+                )
+              })}
+            </section>
+          </>
+        )}
+      </aside>
+
+      {hasFeaturePane && <section className="feature-pane">
+        <header className="admin-topbar">
+          <button
+            className="mobile-feature-back"
+            type="button"
+            onClick={() => setFeature(null)}
+            title="返回功能列表"
+            aria-label="返回功能列表"
+          >
+            <ArrowLeft size={18} />
+          </button>
+          <div className="feature-badge"><ActiveFeatureIcon size={22} /></div>
+          <div>
+            <span>{rightDescription}</span>
+            <h2>{rightTitle}</h2>
+          </div>
+          <strong>{rootSection === 'settings' ? 'Global' : selectedGroup?.enabled ? 'Enabled' : 'Disabled'}</strong>
+        </header>
+
+        <section className="nm-feature-header">
+          <div className="nm-feature-icon"><ActiveFeatureIcon size={36} /></div>
+          <div className="nm-feature-text">
+            <h1>{rightTitle}</h1>
+            <p>{rootSection === 'settings' ? settingsSubtitle(feature) : featureSubtitle(feature, selectedGroup)}</p>
+          </div>
+        </section>
+
+        <div className="feature-stage-wrap">
+          <div className="admin-stage">
+            {rootSection === 'settings' && <Settings key={`settings-${feature}`} section={feature} onAppearanceChange={onAppearanceChange} />}
+            {rootSection === 'groups' && feature === 'dashboard' && <Dashboard chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'questions' && <QuestionManager chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'keywords' && <KeywordManager chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'commands' && <CommandManager chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'scheduled_restrictions' && <ScheduledRestrictionManager chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'message_control' && <MessageControlManager chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'logs' && <LogManager chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'spam_filter' && <SpamFilterManager chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'bot_admins' && <GroupBotAdminsManager chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'leave_settings' && <LeaveSettingsManager chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'rules' && (
+              <GroupManager
+                chatId={chatId || 0}
+                group={selectedGroup}
+                onGroupUpdate={(nextGroup) => {
+                  setGroups((items) => items.map((item) => Number(item.chat_id) === Number(nextGroup.chat_id) ? nextGroup : item))
+                }}
+              />
+            )}
+          </div>
+          <div className="feature-modal-root" id="admin-feature-modal-root" />
+        </div>
+      </section>}
+      {!hasFeaturePane && <div className="feature-modal-root" id="admin-feature-modal-root" />}
+    </main>
+  )
+}
+
+function readStoredList(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || '[]')
+    return Array.isArray(value) ? value.map(String) : []
+  } catch {
+    return []
+  }
+}
+
+function sortGroups(groups, order, pinned) {
+  const orderMap = new Map(order.map((id, index) => [String(id), index]))
+  const pinnedSet = new Set(pinned.map(String))
+  const withFallbackOrder = groups.map((group, index) => ({
+    group,
+    id: String(group.chat_id),
+    fallback: index
+  }))
+
+  const byCustomOrder = (left, right) => {
+    const leftOrder = orderMap.has(left.id) ? orderMap.get(left.id) : order.length + left.fallback
+    const rightOrder = orderMap.has(right.id) ? orderMap.get(right.id) : order.length + right.fallback
+    return leftOrder - rightOrder
+  }
+
+  return [
+    ...withFallbackOrder.filter((item) => pinnedSet.has(item.id)).sort(byCustomOrder),
+    ...withFallbackOrder.filter((item) => !pinnedSet.has(item.id)).sort(byCustomOrder)
+  ].map((item) => item.group)
+}
+
+function groupSections(groups, pinnedSet) {
+  const pinned = groups.filter((group) => pinnedSet.has(String(group.chat_id)))
+  const normal = groups.filter((group) => !pinnedSet.has(String(group.chat_id)))
+  if (!pinned.length) {
+    return [{ key: 'groups', title: '', items: normal }]
+  }
+  return [
+    { key: 'pinned', title: '置顶', items: pinned },
+    { key: 'groups', title: normal.length ? '群组' : '', items: normal }
+  ].filter((section) => section.items.length)
+}
+
+function groupInitial(value) {
+  const text = String(value || '').trim()
+  if (!text) return '群'
+  if (/^-?\d+$/.test(text)) return '#'
+  return text.slice(0, 1).toUpperCase()
+}
+
+function featureSubtitle(feature, group) {
+  const name = group?.title || '当前群'
+  return {
+    dashboard: `查看 ${name} 的待审申请、审核结果和最近验证记录。`,
+    questions: `维护 ${name} 的专属题库，选项可自由增减。`,
+    keywords: `检测 ${name} 的违规关键词或正则内容，并自动执行禁言、踢出或封禁。`,
+    commands: `配置 ${name} 的群内管理指令，例如 /mute 是否启用、普通群员是否可用。`,
+    scheduled_restrictions: `按时间段自动限制 ${name} 的普通成员发送权限，执行时通过 Telegram API 修改群默认权限。`,
+    message_control: '管理消息删除、指令清理与发言频率限制。',
+    logs: `筛选查看 ${name} 的入群验证、关键词检测和指令使用记录。`,
+    spam_filter: `使用 AI 识别 ${name} 的广告、诈骗、博彩等骚扰内容，并按类型处罚。`,
+    bot_admins: `维护 ${name} 的群级 Bot 管理员，供 AI 识别和后续功能发送人工确认通知。`,
+    leave_settings: `配置 ${name} 的主动退群提醒，以及退群后的临时或永久封禁规则。`,
+    rules: `配置 ${name} 的验证模式、冷却时间、须知和群内提示。`
+  }[feature] || name
+}
+
+function settingsSubtitle(feature) {
+  return {
+    appearance: '自定义后台和验证页的 Logo、网站名称与全局字体。',
+    system: '配置 Telegram Bot Token，所有群共用这一份 Bot 凭据。',
+    self_delete: '最高优先级的全局消息自删规则，机器人发送后按设定时间删除。',
+    group_guard: '限制 Bot 被添加到新群，并由超级管理员在私聊或后台处理待审批群组。',
+    captcha: '选择一种人机验证服务，并只维护当前服务需要的密钥。',
+    ai_models: '保存多个 AI 模型配置，当前仅用于后台管理，不参与业务调用。'
+  }[feature] || '修改跨群安全配置，所有群即时读取数据库配置。'
+}

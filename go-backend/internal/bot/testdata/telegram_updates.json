@@ -1,0 +1,73 @@
+[
+  {
+    "update_id": 1001,
+    "chat_join_request": {
+      "chat": {"id": -100900001, "type": "supergroup", "title": "Fixture Group"},
+      "from": {"id": 900101, "is_bot": false, "first_name": "Applicant", "username": "applicant"},
+      "user_chat_id": 900101,
+      "date": 1784400000
+    }
+  },
+  {
+    "update_id": 1002,
+    "chat_member": {
+      "chat": {"id": -100900001, "type": "supergroup", "title": "Fixture Group"},
+      "from": {"id": 900102, "is_bot": false, "first_name": "Member"},
+      "date": 1784400001,
+      "old_chat_member": {"status": "member", "user": {"id": 900102, "is_bot": false, "first_name": "Member"}},
+      "new_chat_member": {"status": "left", "user": {"id": 900102, "is_bot": false, "first_name": "Member"}}
+    }
+  },
+  {
+    "update_id": 1003,
+    "message": {
+      "message_id": 301,
+      "from": {"id": 900103, "is_bot": false, "first_name": "Writer", "username": "writer"},
+      "chat": {"id": -100900001, "type": "supergroup", "title": "Fixture Group"},
+      "date": 1784400002,
+      "text": "ordinary fixture message"
+    }
+  },
+  {
+    "update_id": 1004,
+    "message": {
+      "message_id": 302,
+      "from": {"id": 1087968824, "is_bot": true, "first_name": "GroupAnonymousBot", "username": "GroupAnonymousBot"},
+      "sender_chat": {"id": -100900001, "type": "supergroup", "title": "Fixture Group"},
+      "chat": {"id": -100900001, "type": "supergroup", "title": "Fixture Group"},
+      "date": 1784400003,
+      "text": "/ban spam"
+    }
+  },
+  {
+    "update_id": 1005,
+    "message": {
+      "message_id": 303,
+      "from": {"id": 900104, "is_bot": false, "first_name": "Admin", "username": "admin_user"},
+      "chat": {"id": -100900001, "type": "supergroup", "title": "Fixture Group"},
+      "date": 1784400004,
+      "text": "/warn ad",
+      "reply_to_message": {
+        "message_id": 299,
+        "from": {"id": 900105, "is_bot": false, "first_name": "Target"},
+        "chat": {"id": -100900001, "type": "supergroup", "title": "Fixture Group"},
+        "date": 1784399999,
+        "text": "reported text"
+      }
+    }
+  },
+  {
+    "update_id": 1006,
+    "callback_query": {
+      "id": "callback-fixture-1",
+      "from": {"id": 900104, "is_bot": false, "first_name": "Admin", "username": "admin_user"},
+      "message": {
+        "message_id": 304,
+        "chat": {"id": -100900001, "type": "supergroup", "title": "Fixture Group"},
+        "date": 1784400005,
+        "text": "report controls"
+      },
+      "data": "r:3:-100900001:299:900105"
+    }
+  }
+]

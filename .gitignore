@@ -1,0 +1,32 @@
+# Local secrets and environment overrides
+.env
+.env.*
+!.env.example
+!.env.docker.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+
+# Go build and test output
+*.exe
+*.test
+coverage.out
+
+# Runtime files
+*.log
+logs/
+tmp/
+temp/
+
+# Editor and operating system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini

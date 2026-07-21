@@ -1,0 +1,392 @@
+package bot
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/pprof"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/go-telegram/bot/models"
+
+	"telegram-verify/go-backend/internal/cache"
+	"telegram-verify/go-backend/internal/config"
+	"telegram-verify/go-backend/internal/database"
+	"telegram-verify/go-backend/internal/migrate"
+	"telegram-verify/go-backend/internal/store"
+	"telegram-verify/go-backend/internal/telegram"
+)
+
+type Runtime struct {
+	cfg                 config.Config
+	db                  *database.DB
+	store               *store.Store
+	tg                  *telegram.Client
+	queue               *Queue
+	http                *http.Client
+	messageControlCache *cache.TTL[int64, []map[string]any]
+	keywordReplyCache   *cache.TTL[int64, []map[string]any]
+	keywordRuleCache    *cache.TTL[int64, []map[string]any]
+	spamSettingsCache   *cache.TTL[int64, map[string]string]
+	spamRulesCache      *cache.TTL[int64, []map[string]any]
+	moderationCache     *cache.TTL[int64, map[string]string]
+	configMu            sync.Mutex
+	configuredToken     string
+	configuredSite      string
+	groupTouchMu        sync.Mutex
+	groupTouches        map[int64]time.Time
+}
+
+func NewRuntime(cfg config.Config, db *database.DB, data *store.Store) *Runtime {
+	tg := telegram.NewClient(cfg.TelegramAPIBaseURL, data, cfg.HTTPTimeout)
+	transport := &http.Transport{
+		MaxIdleConns:        256,
+		MaxIdleConnsPerHost: 128,
+		IdleConnTimeout:     90 * time.Second,
+		ForceAttemptHTTP2:   true,
+	}
+	runtime := &Runtime{
+		cfg:                 cfg,
+		db:                  db,
+		store:               data,
+		tg:                  tg,
+		http:                &http.Client{Timeout: cfg.HTTPTimeout, Transport: transport},
+		messageControlCache: cache.NewTTL[int64, []map[string]any](cfg.CacheTTL),
+		keywordReplyCache:   cache.NewTTL[int64, []map[string]any](cfg.CacheTTL),
+		keywordRuleCache:    cache.NewTTL[int64, []map[string]any](cfg.CacheTTL),
+		spamSettingsCache:   cache.NewTTL[int64, map[string]string](cfg.CacheTTL),
+		spamRulesCache:      cache.NewTTL[int64, []map[string]any](cfg.CacheTTL),
+		moderationCache:     cache.NewTTL[int64, map[string]string](cfg.CacheTTL),
+		groupTouches:        map[int64]time.Time{},
+	}
+	runtime.queue = NewQueue(db.DB, tg, HandlerFunc(runtime.handle), QueueConfig{
+		ShardCount:      envInt("BOT_SHARDS", 32),
+		ShardQueueSize:  envInt("BOT_QUEUE_SIZE", 256),
+		PollBatchSize:   envInt("BOT_QUEUE_POLL_BATCH", 128),
+		MaxAttempts:     envInt("BOT_UPDATE_MAX_ATTEMPTS", 8),
+		Retention:       envDuration("BOT_UPDATE_RETENTION", 24*time.Hour),
+		PollInterval:    100 * time.Millisecond,
+		HandlerTimeout:  envDuration("BOT_HANDLER_TIMEOUT", 45*time.Second),
+		ShutdownTimeout: envDuration("BOT_SHUTDOWN_TIMEOUT", 25*time.Second),
+	})
+	return runtime
+}
+
+func (r *Runtime) Run(ctx context.Context) error {
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+	if err := r.waitForRuntimeConfig(runCtx); err != nil {
+		return err
+	}
+	if err := r.configureTelegram(runCtx); err != nil {
+		return fmt.Errorf("configure Telegram: %w", err)
+	}
+	if _, err := r.db.ExecContext(runCtx, "UPDATE telegram_update_queue SET status='pending',available_at=UTC_TIMESTAMP() WHERE status='processing'"); err != nil {
+		return fmt.Errorf("recover Telegram queue: %w", err)
+	}
+	if err := r.initializeVerificationExpiry(runCtx); err != nil {
+		return fmt.Errorf("initialize verification expiry: %w", err)
+	}
+	var workers sync.WaitGroup
+	workers.Add(2)
+	go func() {
+		defer workers.Done()
+		r.queue.Run(runCtx)
+	}()
+	go func() {
+		defer workers.Done()
+		r.runTasks(runCtx)
+	}()
+	server := &http.Server{
+		Addr:              r.cfg.BotListenAddr,
+		Handler:           r.handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       90 * time.Second,
+	}
+	go func() {
+		<-runCtx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = server.Shutdown(shutdownCtx)
+		if truthy(os.Getenv("BOT_MANAGE_WEBHOOK")) || os.Getenv("BOT_MANAGE_WEBHOOK") == "" {
+			_ = r.tg.Call(shutdownCtx, "deleteWebhook", map[string]any{"drop_pending_updates": false}, nil)
+		}
+	}()
+	slog.Info("Go Telegram Bot listening", "address", r.cfg.BotListenAddr, "webhook", r.cfg.WebhookPath)
+	err := server.ListenAndServe()
+	cancelRun()
+	workers.Wait()
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+func (r *Runtime) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"service":"go-bot"}`))
+	})
+	mux.HandleFunc("/metrics", func(w http.ResponseWriter, req *http.Request) {
+		stats := r.db.Stats()
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+		_, _ = fmt.Fprintf(w, "nmverify_db_open_connections %d\nnmverify_db_in_use_connections %d\nnmverify_db_idle_connections %d\n", stats.OpenConnections, stats.InUse, stats.Idle)
+	})
+	mux.HandleFunc("/internal/cache/invalidate", r.handleCacheInvalidation)
+	if r.cfg.EnablePprof {
+		mux.HandleFunc("/debug/pprof/", pprof.Index)
+		mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+		mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+		mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+		mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+	}
+	mux.HandleFunc(r.cfg.WebhookPath, func(w http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		body := make([]byte, 0, 4096)
+		decoder := json.NewDecoder(http.MaxBytesReader(w, req.Body, 2<<20))
+		var raw json.RawMessage
+		if err := decoder.Decode(&raw); err != nil {
+			http.Error(w, "invalid Telegram update", http.StatusBadRequest)
+			return
+		}
+		var update models.Update
+		if err := json.Unmarshal(raw, &update); err != nil || update.ID <= 0 {
+			http.Error(w, "invalid Telegram update", http.StatusBadRequest)
+			return
+		}
+		body = append(body, raw...)
+		if err := r.queue.Enqueue(req.Context(), update.ID, body); err != nil {
+			slog.Error("enqueue Telegram update", "update_id", update.ID, "error", err)
+			http.Error(w, "queue unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+	return mux
+}
+
+func (r *Runtime) handleCacheInvalidation(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	provided := strings.TrimSpace(strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer "))
+	if subtle.ConstantTimeCompare([]byte(provided), []byte(r.cfg.InternalToken)) != 1 {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	var payload struct {
+		ChatID int64 `json:"chat_id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 16<<10)).Decode(&payload); err != nil {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	r.invalidateCaches(payload.ChatID)
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"ok":true}`))
+}
+
+func (r *Runtime) invalidateCaches(chatID int64) {
+	if chatID == 0 {
+		r.store.InvalidateAll()
+		r.messageControlCache.Clear()
+		r.keywordReplyCache.Clear()
+		r.keywordRuleCache.Clear()
+		r.spamSettingsCache.Clear()
+		r.spamRulesCache.Clear()
+		r.moderationCache.Clear()
+		return
+	}
+	r.store.InvalidateGroup(chatID)
+	r.messageControlCache.Delete(chatID)
+	r.keywordReplyCache.Delete(chatID)
+	r.keywordRuleCache.Delete(chatID)
+	r.spamSettingsCache.Delete(chatID)
+	r.spamRulesCache.Delete(chatID)
+	r.moderationCache.Delete(chatID)
+}
+
+func (r *Runtime) waitForRuntimeConfig(ctx context.Context) error {
+	for {
+		token, tokenErr := r.store.Setting(ctx, "bot_token", "")
+		site, siteErr := r.store.Setting(ctx, "site_url", "")
+		if tokenErr == nil && siteErr == nil && strings.TrimSpace(token) != "" && strings.TrimSpace(site) != "" {
+			return nil
+		}
+		r.store.InvalidateGroup(0)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
+func (r *Runtime) configureTelegram(ctx context.Context) error {
+	token, err := r.store.Setting(ctx, "bot_token", "")
+	if err != nil {
+		return err
+	}
+	site, err := r.store.Setting(ctx, "site_url", "")
+	if err != nil {
+		return err
+	}
+	webhookURL := strings.TrimRight(site, "/") + r.cfg.WebhookPath
+	if err := r.tg.Call(ctx, "setWebhook", map[string]any{
+		"url":                  webhookURL,
+		"drop_pending_updates": false,
+		"allowed_updates":      []string{"message", "edited_message", "callback_query", "chat_join_request", "chat_member", "my_chat_member"},
+	}, nil); err != nil {
+		return err
+	}
+	commands := []map[string]string{
+		{"command": "mute", "description": "禁言回复的用户"}, {"command": "warn", "description": "警告回复的用户"},
+		{"command": "ban", "description": "封禁回复的用户"}, {"command": "dban", "description": "封禁并删除用户消息"},
+		{"command": "kick", "description": "踢出回复的用户"}, {"command": "unmute", "description": "解除用户禁言"},
+		{"command": "unban", "description": "解除用户封禁"}, {"command": "unwarn", "description": "解除用户最近一次警告"},
+		{"command": "report", "description": "举报回复的消息"},
+	}
+	if err := r.tg.Call(ctx, "setMyCommands", map[string]any{"commands": commands}, nil); err != nil {
+		return err
+	}
+	r.configMu.Lock()
+	r.configuredToken = token
+	r.configuredSite = site
+	r.configMu.Unlock()
+	return nil
+}
+
+func (r *Runtime) runTasks(ctx context.Context) {
+	var workers sync.WaitGroup
+	start := func(task func(context.Context)) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			task(ctx)
+		}()
+	}
+	start(r.messageDeleteLoop)
+	start(r.verificationExpiryLoop)
+	start(r.scheduledRestrictionsLoop)
+	start(r.adminSyncLoop)
+	start(r.telegramConfigLoop)
+	workers.Wait()
+}
+
+func (r *Runtime) messageDeleteLoop(ctx context.Context) {
+	r.runInterval(ctx, 5*time.Second, "message_delete", r.processMessageDeletes)
+}
+
+func (r *Runtime) verificationExpiryLoop(ctx context.Context) {
+	r.runInterval(ctx, 5*time.Second, "verification_expiry", r.processExpiredTokens)
+}
+
+func (r *Runtime) scheduledRestrictionsLoop(ctx context.Context) {
+	r.runInterval(ctx, 30*time.Second, "scheduled_restrictions", r.processScheduledRestrictions)
+}
+
+func (r *Runtime) adminSyncLoop(ctx context.Context) {
+	r.runInterval(ctx, 10*time.Minute, "admin_sync", r.syncAdministrators)
+}
+
+func (r *Runtime) telegramConfigLoop(ctx context.Context) {
+	r.runInterval(ctx, 10*time.Second, "telegram_config", func(ctx context.Context) error {
+		token, err := r.store.Setting(ctx, "bot_token", "")
+		if err != nil {
+			return err
+		}
+		site, err := r.store.Setting(ctx, "site_url", "")
+		if err != nil {
+			return err
+		}
+		r.configMu.Lock()
+		unchanged := token == r.configuredToken && site == r.configuredSite
+		r.configMu.Unlock()
+		if unchanged || strings.TrimSpace(token) == "" || strings.TrimSpace(site) == "" {
+			return nil
+		}
+		return r.configureTelegram(ctx)
+	})
+}
+
+func (r *Runtime) runInterval(ctx context.Context, interval time.Duration, taskName string, fn func(context.Context) error) {
+	for {
+		if err := fn(ctx); err != nil {
+			slog.Warn("Go Bot background task failed", "task", taskName, "error", err)
+		}
+		timer := time.NewTimer(interval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+}
+
+func envInt(key string, fallback int) int {
+	value, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key)))
+	if err != nil || value <= 0 {
+		return fallback
+	}
+	return value
+}
+func envDuration(key string, fallback time.Duration) time.Duration {
+	value, err := time.ParseDuration(strings.TrimSpace(os.Getenv(key)))
+	if err != nil || value <= 0 {
+		return fallback
+	}
+	return value
+}
+func truthy(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+func Main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	cfg := config.Load()
+	db, err := database.Open(ctx, cfg)
+	if err != nil {
+		slog.Error("open database", "error", err)
+		os.Exit(1)
+	}
+	defer db.Close()
+	if err := migrate.Run(ctx, db.DB); err != nil {
+		slog.Error("run migrations", "error", err)
+		os.Exit(1)
+	}
+	if err := database.Bootstrap(ctx, db, cfg); err != nil {
+		slog.Error("bootstrap database", "error", err)
+		os.Exit(1)
+	}
+	runtime := NewRuntime(cfg, db, store.New(db, cfg.CacheTTL))
+	if err := runtime.Run(ctx); err != nil {
+		slog.Error("run Bot", "error", err)
+		os.Exit(1)
+	}
+}

@@ -23,6 +23,7 @@ import (
 	"telegram-verify/go-backend/internal/config"
 	"telegram-verify/go-backend/internal/database"
 	"telegram-verify/go-backend/internal/migrate"
+	"telegram-verify/go-backend/internal/safehttp"
 	"telegram-verify/go-backend/internal/store"
 	"telegram-verify/go-backend/internal/telegram"
 )
@@ -34,6 +35,7 @@ type Runtime struct {
 	tg                  *telegram.Client
 	queue               *Queue
 	http                *http.Client
+	aiHTTP              *http.Client
 	messageControlCache *cache.TTL[int64, []map[string]any]
 	keywordReplyCache   *cache.TTL[int64, []map[string]any]
 	keywordRuleCache    *cache.TTL[int64, []map[string]any]
@@ -61,6 +63,7 @@ func NewRuntime(cfg config.Config, db *database.DB, data *store.Store) *Runtime 
 		store:               data,
 		tg:                  tg,
 		http:                &http.Client{Timeout: cfg.HTTPTimeout, Transport: transport},
+		aiHTTP:              safehttp.NewClient(cfg.AIAllowedHosts, cfg.HTTPTimeout),
 		messageControlCache: cache.NewTTL[int64, []map[string]any](cfg.CacheTTL),
 		keywordReplyCache:   cache.NewTTL[int64, []map[string]any](cfg.CacheTTL),
 		keywordRuleCache:    cache.NewTTL[int64, []map[string]any](cfg.CacheTTL),
@@ -83,6 +86,11 @@ func NewRuntime(cfg config.Config, db *database.DB, data *store.Store) *Runtime 
 }
 
 func (r *Runtime) Run(ctx context.Context) error {
+	if len(r.cfg.WebhookSecret) < 32 || len(r.cfg.WebhookSecret) > 256 || strings.IndexFunc(r.cfg.WebhookSecret, func(c rune) bool {
+		return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-')
+	}) >= 0 {
+		return errors.New("a strong TELEGRAM_WEBHOOK_SECRET or JWT_SECRET is required")
+	}
 	runCtx, cancelRun := context.WithCancel(ctx)
 	defer cancelRun()
 	if err := r.waitForRuntimeConfig(runCtx); err != nil {
@@ -156,6 +164,11 @@ func (r *Runtime) handler() http.Handler {
 	mux.HandleFunc(r.cfg.WebhookPath, func(w http.ResponseWriter, req *http.Request) {
 		if req.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		provided := req.Header.Values("X-Telegram-Bot-Api-Secret-Token")
+		if r.cfg.WebhookSecret == "" || len(provided) != 1 || subtle.ConstantTimeCompare([]byte(provided[0]), []byte(r.cfg.WebhookSecret)) != 1 {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		body := make([]byte, 0, 4096)
@@ -252,6 +265,7 @@ func (r *Runtime) configureTelegram(ctx context.Context) error {
 	webhookURL := strings.TrimRight(site, "/") + r.cfg.WebhookPath
 	if err := r.tg.Call(ctx, "setWebhook", map[string]any{
 		"url":                  webhookURL,
+		"secret_token":         r.cfg.WebhookSecret,
 		"drop_pending_updates": false,
 		"allowed_updates":      []string{"message", "edited_message", "callback_query", "chat_join_request", "chat_member", "my_chat_member"},
 	}, nil); err != nil {

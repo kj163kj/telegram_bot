@@ -24,6 +24,8 @@ type Config struct {
 	APIListenAddr        string
 	BotListenAddr        string
 	WebhookPath          string
+	WebhookSecret        string
+	AIAllowedHosts       string
 	UploadDir            string
 	FrontendOrigin       string
 	InitialAdminUsername string
@@ -46,6 +48,11 @@ func Load() Config {
 		digest := sha256.Sum256([]byte("nmverify-internal:" + jwtSecret))
 		internalToken = hex.EncodeToString(digest[:])
 	}
+	webhookSecret := String("TELEGRAM_WEBHOOK_SECRET", "")
+	if webhookSecret == "" && jwtSecret != "change-me" && len(jwtSecret) >= 32 {
+		digest := sha256.Sum256([]byte("nmverify-telegram-webhook:" + jwtSecret))
+		webhookSecret = hex.EncodeToString(digest[:])
+	}
 	return Config{
 		JWTSecret:            jwtSecret,
 		MySQLHost:            String("MYSQL_HOST", "127.0.0.1"),
@@ -61,10 +68,12 @@ func Load() Config {
 		APIListenAddr:        String("API_LISTEN_ADDR", ":8000"),
 		BotListenAddr:        String("BOT_GATEWAY_LISTEN", ":8443"),
 		WebhookPath:          String("WEBHOOK_PATH", "/webhook/telegram"),
+		WebhookSecret:        webhookSecret,
+		AIAllowedHosts:       String("AI_ALLOWED_HOSTS", "api.openai.com,api.anthropic.com"),
 		UploadDir:            String("UPLOAD_DIR", "/app/data/uploads"),
 		FrontendOrigin:       strings.TrimRight(String("FRONTEND_ORIGIN", String("SITE_URL", "http://localhost:5173")), "/"),
 		InitialAdminUsername: String("INITIAL_ADMIN_USERNAME", "admin"),
-		InitialAdminPassword: String("INITIAL_ADMIN_PASSWORD", "123456"),
+		InitialAdminPassword: String("INITIAL_ADMIN_PASSWORD", ""),
 		CacheTTL:             Duration("CONFIG_CACHE_TTL", 3*time.Second),
 		HTTPTimeout:          Duration("OUTBOUND_HTTP_TIMEOUT", 20*time.Second),
 		TelegramAPIBaseURL:   strings.TrimRight(String("TELEGRAM_API_BASE_URL", "https://api.telegram.org"), "/"),

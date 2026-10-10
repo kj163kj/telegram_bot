@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"telegram-verify/go-backend/internal/safehttp"
 	webutil "telegram-verify/go-backend/internal/web"
 )
 
@@ -323,7 +324,7 @@ type aiModelInput struct {
 	Active        int    `json:"active"`
 }
 
-func normalizeAIModel(payload *aiModelInput) error {
+func normalizeAIModel(payload *aiModelInput, hosts string) error {
 	payload.Name = strings.TrimSpace(payload.Name)
 	payload.Model = strings.TrimSpace(payload.Model)
 	payload.BaseURL = strings.TrimRight(strings.TrimSpace(payload.BaseURL), "/")
@@ -336,6 +337,9 @@ func normalizeAIModel(payload *aiModelInput) error {
 	}
 	if payload.APIFormat != "openai_responses" && payload.APIFormat != "openai_chat_completions" && payload.APIFormat != "anthropic" {
 		return errors.New("invalid api_format")
+	}
+	if payload.BaseURL != "" {
+		return safehttp.ValidateURL(payload.BaseURL, hosts)
 	}
 	return nil
 }
@@ -360,7 +364,7 @@ func (s *Server) createAIModel(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &payload) {
 		return
 	}
-	if err := normalizeAIModel(&payload); err != nil {
+	if err := normalizeAIModel(&payload, s.cfg.AIAllowedHosts); err != nil {
 		webutil.Detail(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -396,7 +400,7 @@ func (s *Server) updateAIModel(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &payload) {
 		return
 	}
-	if err := normalizeAIModel(&payload); err != nil {
+	if err := normalizeAIModel(&payload, s.cfg.AIAllowedHosts); err != nil {
 		webutil.Detail(w, http.StatusBadRequest, err.Error())
 		return
 	}

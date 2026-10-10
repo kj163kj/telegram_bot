@@ -551,11 +551,14 @@ func (r *Runtime) callAI(ctx context.Context, text string, rules any) (map[strin
 		headers = map[string]string{"content-type": "application/json", "x-api-key": stringValue(item["api_key"]), "anthropic-version": "2023-06-01"}
 	}
 	body := mustJSON(payload)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("invalid AI endpoint: %w", err)
+	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := r.http.Do(req)
+	resp, err := r.aiHTTP.Do(req)
 	if err != nil {
 		return nil, err
 	}

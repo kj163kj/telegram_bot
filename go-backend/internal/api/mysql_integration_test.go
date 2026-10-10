@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"telegram-verify/go-backend/internal/auth"
 	"telegram-verify/go-backend/internal/config"
 	"telegram-verify/go-backend/internal/database"
 	"telegram-verify/go-backend/internal/migrate"
@@ -29,6 +30,8 @@ func TestMySQLLoginContract(t *testing.T) {
 	}
 	ctx := context.Background()
 	cfg := config.Load()
+	cfg.InitialAdminUsername = "integration_admin"
+	cfg.InitialAdminPassword = "integration-test-password-9876"
 	db, err := database.Open(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +44,7 @@ func TestMySQLLoginContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := New(cfg, store.New(db, time.Second)).Handler()
-	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "123456"})
+	body, _ := json.Marshal(map[string]string{"username": cfg.InitialAdminUsername, "password": cfg.InitialAdminPassword})
 	request := httptest.NewRequest(http.MethodPost, "/api/admin/login", bytes.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
@@ -63,6 +66,37 @@ func TestMySQLLoginContract(t *testing.T) {
 	server.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
 		t.Fatalf("settings status=%d body=%s", response.Code, response.Body.String())
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodGet} {
+		request = httptest.NewRequest(method, "/api/admin/groups/0/message-control", strings.NewReader(`{"long_text_reply":"test reply","rate_limit_reply":"rate reply"}`))
+		request.Header.Set("Authorization", "Bearer "+token)
+		response = httptest.NewRecorder()
+		server.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("message-control %s status=%d body=%s", method, response.Code, response.Body.String())
+		}
+	}
+	legacyHash, err := auth.HashPassword("123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.ExecContext(ctx, "INSERT INTO admins (username,password_hash,role,active,first_login_completed) VALUES ('admin',?,'super_admin',1,1) ON DUPLICATE KEY UPDATE password_hash=VALUES(password_hash),active=1", legacyHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Bootstrap(ctx, db, cfg); err != nil {
+		t.Fatal(err)
+	}
+	var active int
+	if err := db.QueryRowContext(ctx, "SELECT active FROM admins WHERE username='admin'").Scan(&active); err != nil || active != 0 {
+		t.Fatalf("legacy admin not disabled: active=%d err=%v", active, err)
+	}
+	request = httptest.NewRequest(http.MethodGet, "/api/admin/admin-users", nil)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	server.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"username":"admin"`) {
+		t.Fatalf("legacy admin absent from audit list: %d %s", response.Code, response.Body.String())
 	}
 }
 

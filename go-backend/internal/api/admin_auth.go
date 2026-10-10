@@ -32,6 +32,15 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &payload) {
 		return
 	}
+	if !s.allowPasswordLogin(r, payload.Username) {
+		w.Header().Set("Retry-After", "60")
+		webutil.Detail(w, http.StatusTooManyRequests, "Too many login attempts")
+		return
+	}
+	if strings.EqualFold(strings.TrimSpace(payload.Username), "admin") && payload.Password == "123456" {
+		webutil.Detail(w, http.StatusUnauthorized, "Invalid username or password")
+		return
+	}
 	admin, err := s.store.AdminByUsername(r.Context(), payload.Username)
 	if err != nil {
 		internalError(w, err)

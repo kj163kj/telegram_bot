@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 
 	"telegram-verify/go-backend/internal/auth"
@@ -101,6 +102,9 @@ func Bootstrap(ctx context.Context, db *DB, cfg config.Config) error {
 			return err
 		}
 		if count == 0 {
+			if len(cfg.InitialAdminPassword) < 16 || len(cfg.InitialAdminPassword) > 72 || strings.TrimSpace(cfg.InitialAdminUsername) == "" {
+				return errors.New("empty admin database: set INITIAL_ADMIN_USERNAME and INITIAL_ADMIN_PASSWORD (16-72 bytes) explicitly")
+			}
 			hash, err := auth.HashPassword(cfg.InitialAdminPassword)
 			if err != nil {
 				return err
@@ -109,6 +113,17 @@ func Bootstrap(ctx context.Context, db *DB, cfg config.Config) error {
 INSERT INTO admins (username, password_hash, role, display_name, active, first_login_completed)
 VALUES (?, ?, 'super_admin', '超级管理员', 1, 1)`, strings.TrimSpace(cfg.InitialAdminUsername), hash)
 			if err != nil {
+				return err
+			}
+		}
+		var legacyID int64
+		var legacyHash string
+		err := tx.QueryRowContext(ctx, "SELECT id,password_hash FROM admins WHERE username='admin'").Scan(&legacyID, &legacyHash)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err == nil && auth.VerifyPassword("123456", legacyHash) {
+			if _, err := tx.ExecContext(ctx, "UPDATE admins SET active=0 WHERE id=?", legacyID); err != nil {
 				return err
 			}
 		}

@@ -37,11 +37,17 @@ ONEPANEL_NETWORK=1panel-network
 Bot Token、站点 URL、Captcha 参数和 AI Key 不写在 `.env`，首次登录后台后直接配置。空数据库首次启动会创建所有表和迁移记录，并初始化：
 
 ```text
-用户名：admin
-密码：123456
+INITIAL_ADMIN_USERNAME=admin
+INITIAL_ADMIN_PASSWORD=自行生成的随机密码（16-72 字节）
 ```
 
-首次登录后应立即修改用户名和密码。
+空数据库必须显式配置以上环境变量后才能启动，不再提供默认密码。已有数据库启动时会自动禁用仍使用 `admin / 123456` 的旧账号；管理员列表保留该账号供审计。
+
+密码登录按账号及连接来源限制为每分钟 10 次尝试。生产更新时建议轮换 `JWT_SECRET`，使旧后台会话失效。
+
+AI 出站请求只允许 HTTPS 443 端口，拒绝内网、保留地址、重定向及带查询参数的 URL。默认允许 `api.openai.com,api.anthropic.com`；使用自定义服务时在 `.env` 的 `AI_ALLOWED_HOSTS` 中填写逗号分隔的完整主机名（不支持通配符）。现有数据库内的模型也受出站校验保护。
+
+Telegram webhook 使用官方 `secret_token` / `X-Telegram-Bot-Api-Secret-Token` 认证。`TELEGRAM_WEBHOOK_SECRET` 可配置为 32-256 位随机字母数字及 `_`、`-`；留空时从至少 32 字节的 `JWT_SECRET` 派生独立密钥。未认证请求在解析和入队前即被拒绝。
 
 启动服务：
 

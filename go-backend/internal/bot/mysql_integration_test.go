@@ -20,7 +20,15 @@ func TestMySQLModerationCommand(t *testing.T) {
 	if os.Getenv("NMVERIFY_RUN_MYSQL_TESTS") != "1" {
 		t.Skip("set NMVERIFY_RUN_MYSQL_TESTS=1 with an isolated MySQL database")
 	}
+	var registeredSecret string
 	fakeTelegram := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if strings.HasSuffix(request.URL.Path, "/setWebhook") {
+			var payload map[string]any
+			if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+				t.Error(err)
+			}
+			registeredSecret, _ = payload["secret_token"].(string)
+		}
 		result := any(true)
 		switch {
 		case strings.HasSuffix(request.URL.Path, "/getChatMember"):
@@ -33,6 +41,7 @@ func TestMySQLModerationCommand(t *testing.T) {
 	defer fakeTelegram.Close()
 	ctx := context.Background()
 	cfg := config.Load()
+	cfg.WebhookSecret = "0123456789abcdef0123456789abcdef"
 	cfg.TelegramAPIBaseURL = fakeTelegram.URL
 	db, err := database.Open(ctx, cfg)
 	if err != nil {
@@ -50,6 +59,34 @@ func TestMySQLModerationCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	runtime := NewRuntime(cfg, db, data)
+	if err := runtime.configureTelegram(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if registeredSecret != cfg.WebhookSecret {
+		t.Fatal("setWebhook did not register the authentication secret")
+	}
+	const updateID = 919999
+	_, _ = db.ExecContext(ctx, "DELETE FROM telegram_update_queue WHERE update_id=?", updateID)
+	for _, signed := range []bool{false, true} {
+		request := httptest.NewRequest(http.MethodPost, cfg.WebhookPath, strings.NewReader(`{"update_id":919999}`))
+		if signed {
+			request.Header.Set("X-Telegram-Bot-Api-Secret-Token", cfg.WebhookSecret)
+		}
+		response := httptest.NewRecorder()
+		runtime.handler().ServeHTTP(response, request)
+		want := http.StatusUnauthorized
+		if signed {
+			want = http.StatusOK
+		}
+		if response.Code != want {
+			t.Fatalf("signed=%v webhook status=%d want=%d", signed, response.Code, want)
+		}
+		var queued int
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM telegram_update_queue WHERE update_id=?", updateID).Scan(&queued); err != nil || (signed && queued != 1) || (!signed && queued != 0) {
+			t.Fatalf("signed=%v queued=%d err=%v", signed, queued, err)
+		}
+	}
+	_, _ = db.ExecContext(ctx, "DELETE FROM telegram_update_queue WHERE update_id=?", updateID)
 	chatID := int64(-910001)
 	_, _ = db.ExecContext(ctx, "DELETE FROM moderation_warnings WHERE chat_id=?", chatID)
 	message := &Message{MessageID: 100, Chat: Chat{ID: chatID, Type: "supergroup", Title: "Integration"}, From: &User{ID: 910001, FirstName: "Admin"}, Text: "/warn spam", ReplyToMessage: &Message{MessageID: 99, Chat: Chat{ID: chatID, Type: "supergroup"}, From: &User{ID: 910002, FirstName: "Target"}, Text: "spam"}}

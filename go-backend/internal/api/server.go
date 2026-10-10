@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -34,6 +35,8 @@ type Server struct {
 	http          *http.Client
 	captchaSeen   *cache.TTL[string, bool]
 	captchaChecks atomic.Uint64
+	loginMu       sync.Mutex
+	loginAttempts map[string]loginWindow
 }
 
 func New(cfg config.Config, data *store.Store) *Server {

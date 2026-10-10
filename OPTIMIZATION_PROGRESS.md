@@ -10,7 +10,7 @@ requires final integration, race and browser regression before release.
 | Plan item | Current state | Remaining work |
 | --- | --- | --- |
 | 1 | Implemented | Final snapshot regression |
-| 2 | Partial | Review management UI and notifications recovery |
+| 2 | Implemented | Low-confidence/uncertain results retain messages, persist review tickets, notify admins and support once-only Dashboard resolution |
 | 3 | Implemented | Disabled Telegram account regression |
 | 4 | Implemented | Message version checks for asynchronous AI |
 | 5 | Implemented | Preserve order when AI moves to separate workers |
@@ -47,7 +47,7 @@ requires final integration, race and browser regression before release.
 | 36 | Pending | Business health/metrics, CI and recovery runbook |
 | 37 | Pending | Raid alerts and manual protection |
 | 38 | Pending | Observation period and repeated advertisement observation |
-| 39 | Pending | Persistent reports/appeals and once-only decisions |
+| 39 | Partial | Persistent AI review tickets and once-only resolution added; user report evidence/appeals remain |
 | 40 | Partial | Migration, topic rules and capability-aware commands |
 
 ## Verification

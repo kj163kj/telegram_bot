@@ -36,17 +36,20 @@ export default function Dashboard({ chatId = 0, group }) {
   const [selectedAiStatus, setSelectedAiStatus] = useState('violation')
   const [stats, setStats] = useState(null)
   const [pending, setPending] = useState([])
+  const [reviews, setReviews] = useState([])
   const [error, setError] = useState('')
 
   async function load() {
     setError('')
     try {
-      const [statsData, pendingData] = await Promise.all([
+      const [statsData, pendingData, reviewData] = await Promise.all([
         adminApi.stats(chatId),
-        adminApi.pending()
+        adminApi.pending(),
+        adminApi.reviews(chatId)
       ])
       setStats(statsData)
       setPending(pendingData.items || [])
+      setReviews(reviewData.items || [])
     } catch (err) {
       setError(err.message)
     }
@@ -66,6 +69,13 @@ export default function Dashboard({ chatId = 0, group }) {
     setPending((items) => items.filter((row) => row.token !== item.token))
   }
 
+  async function resolveReview(item, status) {
+    try {
+      await adminApi.resolveReview(item.id, status, status === 'rejected' ? '管理员驳回' : '管理员确认')
+      setReviews((items) => items.filter((row) => row.id !== item.id))
+    } catch (err) { setError(err.message) }
+  }
+
   const currentChatId = Number(chatId)
   const visiblePending = currentChatId === 0
     ? pending
@@ -82,6 +92,7 @@ export default function Dashboard({ chatId = 0, group }) {
   return (
     <div className="admin-page dashboard-page">
       <p className="nm-section-description">统计范围：{stats?.date_from ? new Date(stats.date_from).toLocaleDateString('zh-CN') : '最近 7 天'} 至 {stats?.date_to ? new Date(stats.date_to).toLocaleDateString('zh-CN') : '现在'}</p>
+      {!!reviews.length && <section className="question-card nm-question-item"><header><strong>AI 待复核</strong><span className="badge warn">{reviews.length}</span></header>{reviews.slice(0,8).map((item) => <div className="table-row" key={item.id}><span>{item.evidence}</span><button className="secondary-button compact" type="button" onClick={() => resolveReview(item,'rejected')}>保留</button><button className="primary-button compact" type="button" onClick={() => resolveReview(item,'resolved')}>确认处置</button></div>)}</section>}
       <header className="nm-manager-toolbar">
         <div className="nm-manager-title">
           <span className="nm-manager-mini-icon"><BarChart3 size={16} /></span>

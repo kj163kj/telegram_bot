@@ -161,6 +161,7 @@ func (s *Server) protectedAdminRoutes(router chi.Router) {
 	router.Patch("/groups/{chatID}/status", s.setGroupStatus)
 	s.registerQuestionRoutes(router)
 	s.registerRuleRoutes(router)
+	s.reviewRoutes(router)
 	s.registerManagementRoutes(router)
 	router.Get("/logs", s.logs)
 	router.Get("/stats", s.stats)

@@ -79,6 +79,8 @@ PUT /api/admin/scheduled-restrictions/{taskID}
 PATCH /api/admin/scheduled-restrictions/{taskID}/toggle
 DELETE /api/admin/scheduled-restrictions/{taskID}
 GET /api/admin/logs
+GET /api/admin/reviews
+POST /api/admin/reviews/{reviewID}/resolve
 GET /api/admin/stats
 GET /api/admin/pending
 POST /api/admin/approve/{userID}

@@ -253,6 +253,8 @@ export const adminApi = {
   saveSettings: (values) => saveSettings('/api/admin/settings', values),
   groupGuard: () => request('/api/admin/group-guard', { headers: authHeaders() }),
   keywordPreview: (payload) => request('/api/admin/keyword-preview', {method:'POST', headers:authHeaders(), body:JSON.stringify(payload)}),
+  reviews: (chatId = 0) => request(`/api/admin/reviews?chat_id=${encodeURIComponent(chatId)}`, {headers:authHeaders()}),
+  resolveReview: (id, status, resolution='') => request(`/api/admin/reviews/${id}/resolve`, {method:'POST',headers:authHeaders(),body:JSON.stringify({status,resolution})}),
   saveGroupGuardMode: (mode, expected_version) => request('/api/admin/group-guard/mode', {
     method: 'PUT',
     headers: authHeaders(),

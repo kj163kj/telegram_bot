@@ -183,7 +183,7 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 	calls.Lock()
 	methods := strings.Join(calls.methods, ",")
 	calls.Unlock()
-	for _, required := range []string{"restrictChatMember", "banChatMember", "unbanChatMember", "deleteMessages", "sendMessage"} {
+	for _, required := range []string{"restrictChatMember", "banChatMember", "unbanChatMember", "deleteMessage", "sendMessage"} {
 		if !strings.Contains(methods, required) {
 			t.Fatalf("Telegram method %s was not called: %s", required, methods)
 		}

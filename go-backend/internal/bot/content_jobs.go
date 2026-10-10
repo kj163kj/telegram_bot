@@ -90,6 +90,10 @@ func (r *Runtime) contentWorker(ctx context.Context) {
 }
 
 func (r *Runtime) processNextContentJob(ctx context.Context) error {
+	return r.processNextContentJobForChat(ctx, 0)
+}
+
+func (r *Runtime) processNextContentJobForChat(ctx context.Context, chatID int64) error {
 	var id int64
 	var attempts int
 	var key string
@@ -97,9 +101,10 @@ func (r *Runtime) processNextContentJob(ctx context.Context) error {
 	err := r.db.InTx(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `SELECT j.id,j.event_key,j.payload_json,j.attempts FROM content_jobs j
             WHERE j.status IN ('pending','processing') AND j.available_at<=UTC_TIMESTAMP()
+            AND (?=0 OR j.chat_id=?)
             AND (j.lease_until IS NULL OR j.lease_until<UTC_TIMESTAMP())
             AND NOT EXISTS (SELECT 1 FROM content_jobs p WHERE p.chat_id=j.chat_id AND p.id<j.id AND p.status IN ('pending','processing'))
-            ORDER BY j.available_at,j.id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id, &key, &raw, &attempts); err != nil {
+            ORDER BY j.available_at,j.id LIMIT 1 FOR UPDATE SKIP LOCKED`, chatID, chatID).Scan(&id, &key, &raw, &attempts); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, "UPDATE content_jobs SET status='processing',lease_owner=?,lease_until=UTC_TIMESTAMP()+INTERVAL 90 SECOND WHERE id=?", r.queue.owner, id)

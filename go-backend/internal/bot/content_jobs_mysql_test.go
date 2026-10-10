@@ -87,7 +87,7 @@ func TestMySQLSlowAIEditAndPersistedResultBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	finished := make(chan error, 1)
-	go func() { finished <- runtime.processNextContentJob(ctx) }()
+	go func() { finished <- runtime.processNextContentJobForChat(ctx, chatID) }()
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):

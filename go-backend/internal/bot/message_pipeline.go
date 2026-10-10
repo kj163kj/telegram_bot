@@ -106,6 +106,14 @@ func (r *Runtime) keywordReply(ctx context.Context, message *Message, text strin
 		if !matched {
 			continue
 		}
+		fresh, err := r.queryMaps(ctx, "SELECT * FROM keyword_replies WHERE id=? AND chat_id=? AND active=1", row["id"], message.Chat.ID)
+		if err != nil {
+			return false, err
+		}
+		if len(fresh) != 1 || mustJSON(fresh[0]) != mustJSON(row) {
+			r.keywordReplyCache.Delete(message.Chat.ID)
+			return false, nil
+		}
 		cooldown := intValue(row["cooldown_seconds"], 0)
 		allowed, release, coolErr := r.claimReplyCooldown(ctx, message, telegram.Int64(row["id"]), cooldown)
 		if coolErr != nil {
@@ -170,6 +178,14 @@ func (r *Runtime) keywordRule(ctx context.Context, message *Message, text string
 		}
 		if !matched {
 			continue
+		}
+		fresh, err := r.queryMaps(ctx, "SELECT * FROM keyword_rules WHERE id=? AND chat_id=? AND active=1", row["id"], message.Chat.ID)
+		if err != nil {
+			return false, err
+		}
+		if len(fresh) != 1 || mustJSON(fresh[0]) != mustJSON(row) {
+			r.keywordRuleCache.Delete(message.Chat.ID)
+			return false, nil
 		}
 		if err := r.checkMessageCurrent(ctx); err != nil {
 			return false, err
@@ -514,6 +530,23 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 		return true, r.createAIReview(ctx, message, text, result)
 	}
 	if status == "violation" && rule != nil && confidence >= 0.90 {
+		r.spamSettingsCache.Delete(message.Chat.ID)
+		r.spamRulesCache.Delete(message.Chat.ID)
+		freshSettings, err := r.spamSettings(ctx, message.Chat.ID)
+		if err != nil {
+			return true, err
+		}
+		freshRules, err := r.spamRules(ctx, message.Chat.ID)
+		if err != nil {
+			return true, err
+		}
+		if mustJSON(freshSettings) != mustJSON(settings) || mustJSON(freshRules) != mustJSON(bundle) {
+			result["reason"] = "审核期间策略已变化"
+			return true, r.createAIReview(ctx, message, text, result)
+		}
+		if enabled, err := r.groupEnabled(ctx, message.Chat.ID); err != nil || !enabled {
+			return true, err
+		}
 		if !r.mayPunish(ctx, message.Chat.ID, message.From.ID) {
 			return true, r.createAIReview(ctx, message, text, result)
 		}

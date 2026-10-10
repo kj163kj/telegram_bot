@@ -4,10 +4,11 @@ Original baseline: `0df7963886b7080f6e21d04864ab452eb0cada57`.
 Implementation branch: `feat/group-moderation-reliability`.
 Delivery: verified phase commits, direct merge/push to `main`, no PR.
 
-Updated: 2026-10-10. This table describes implemented code, not production
-acceptance. Production services have not been updated. The owner deferred real
-Telegram testing because no test group is available. Deployment, backup/restore
-rehearsal and the 24-hour observation gate remain outstanding.
+Updated: 2026-10-11. Application commit `d03cdc9` is deployed to production.
+The owner explicitly authorized immediate deployment while deferring real
+Telegram group testing and the 24-hour observation. Database backup restoration,
+all 33 migrations, service readiness and public security checks passed. These
+checks do not replace real-group acceptance. See `docs/PRODUCTION_RELEASE.md`.
 
 | Item | Implementation | Local Evidence / Boundary |
 | --- | --- | --- |
@@ -46,7 +47,7 @@ rehearsal and the 24-hour observation gate remain outstanding.
 | 33 | Explicit time-range database aggregates and unified actions/results/reversals | More-than-200-row statistics and review authorization MySQL tests |
 | 34 | Secret status, blank preserves keys, content-checked uploads and response headers | Upload/secret/setup tests; SSRF and Webhook protection retained |
 | 35 | Batched retention, durable cooldowns, bounded caches and retained unfinished dependencies | Retention test and isolated 100000-row EXPLAIN ANALYZE; production load deferred |
-| 36 | DB/worker/Webhook readiness, queue/429/AI/review metrics, CI and recovery runbook | Health/panic/metrics tests; CI runs on push; production restore drill outstanding |
+| 36 | DB/worker/Webhook readiness, queue/429/AI/review metrics, CI and recovery runbook | Health/panic/metrics tests; CI passed; production backup restore and readiness passed |
 | 37 | Opt-in raid alerts (20 requests/60 seconds), manual 10-minute protection | Threshold/default/version tests and safety UI; no bulk auto-kick |
 | 38 | Opt-in 10-minute observation and duplicate-link observation | Defaults/threshold/rate/message-ID dedupe tests; policies off by default |
 | 39 | Persistent reports/evidence/claims/decisions, penalty history and appeals | Concurrent claims, 429/restart, stale evidence, revoked actor and targeted reversal tests |
@@ -73,12 +74,14 @@ rehearsal and the 24-hour observation gate remain outstanding.
 
 ## Release Gate
 
-The owner deferred real Telegram testing. Keep production unchanged until that
-gate is resumed. Before deployment, back up DB/config/uploads/old images,
-validate a restore, test one group and observe it for 24 hours. Keep one Bot
-instance. Additive migrations stay during code rollback; use `git revert` for
-code and stopped writes plus a verified backup for database rollback. Never
-purge unfinished tasks or mark unknown actions successful blindly.
+The owner deferred real Telegram testing and subsequently authorized direct
+production deployment. The release on 2026-10-11 retained one Bot instance,
+backed up DB/config/uploads/old images and verified the final database restore
+with identical row counts for every existing table. Real-group acceptance and
+24-hour observation were explicitly waived for this release. Additive migrations
+stay during code rollback; use `git revert` for code and stopped writes plus a
+verified backup for database rollback. Never purge unfinished tasks or mark
+unknown actions successful blindly.
 
 Group upgrades with active restoration, unresolved external outcomes or
 conflicting destination configuration pause both groups and create a review.

@@ -1,9 +1,11 @@
 # Release and Recovery
 
 Keep one Bot process until multi-instance leases have been verified.
-Production releases require a test group and 24 hours of single-group observation.
-The owner deferred that acceptance on 2026-10-10; current production services
-remain unchanged while code is delivered to main.
+The standard release workflow includes a test group and 24 hours of single-group
+observation. The owner explicitly authorized direct production deployment on
+2026-10-11 while deferring those checks. Commit `d03cdc9` is deployed; backup
+restoration, migrations and production smoke checks passed. See
+`PRODUCTION_RELEASE.md` for evidence, rollback paths and legacy-state warnings.
 
 ## Preflight
 
@@ -67,4 +69,4 @@ Run `PERFORMANCE_CHECKS.sql` against isolated data and inspect slow-query digest
 rows to compare indexed scans with table scans; it does not modify application
 records. Local message history: about 0.07 ms indexed versus 45 ms unindexed,
 safety rate count about 0.05 ms. Production distribution and concurrency still
-need measurement after release acceptance is resumed.
+need measurement against representative traffic.

@@ -29,7 +29,7 @@ requires final integration, race and browser regression before release.
 | 18 | Partial | Show cleanup success/failure/skipped counts |
 | 19 | Implemented | Failure queue interface and lease regression |
 | 20 | Implemented | Shared leave transition event keys, active-to-left checks and disabled-group regression passed |
-| 21 | Pending | Shared group approval service and policy version |
+| 21 | Implemented | Shared transactional service, request generations, versioned policy changes, durable leave state and visible failures; concurrency/429 regression passed |
 | 22 | Implemented | Provider/hostname/action/time/replay regression |
 | 23 | Partial | Validate required channel permissions before enabling |
 | 24 | Partial | Refresh pending state and network/browser regression |

@@ -22,6 +22,7 @@ import (
 	"telegram-verify/go-backend/internal/cache"
 	"telegram-verify/go-backend/internal/config"
 	"telegram-verify/go-backend/internal/database"
+	"telegram-verify/go-backend/internal/groupguard"
 	"telegram-verify/go-backend/internal/migrate"
 	"telegram-verify/go-backend/internal/safehttp"
 	"telegram-verify/go-backend/internal/store"
@@ -304,6 +305,20 @@ func (r *Runtime) runTasks(ctx context.Context) {
 	start(r.scheduledRestrictionsLoop)
 	start(r.adminSyncLoop)
 	start(r.telegramConfigLoop)
+	start(func(ctx context.Context) {
+		r.runInterval(ctx, 5*time.Second, "guard_leave", func(ctx context.Context) error {
+			items, err := r.queryMaps(ctx, "SELECT chat_id FROM group_join_requests WHERE leave_status='pending' AND (leave_retry_at IS NULL OR leave_retry_at<=UTC_TIMESTAMP()) ORDER BY updated_at LIMIT 25")
+			if err != nil {
+				return err
+			}
+			for _, item := range items {
+				if err := groupguard.RecoverLeave(ctx, r.db, r.tg, telegram.Int64(item["chat_id"])); err != nil {
+					slog.Warn("group leave recovery failed", "chat_id", item["chat_id"], "error", err)
+				}
+			}
+			return nil
+		})
+	})
 	workers.Wait()
 }
 

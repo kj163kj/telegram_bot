@@ -252,18 +252,18 @@ export const adminApi = {
   settings: (signal) => loadSettings('/api/admin/settings', signal),
   saveSettings: (values) => saveSettings('/api/admin/settings', values),
   groupGuard: () => request('/api/admin/group-guard', { headers: authHeaders() }),
-  saveGroupGuardMode: (mode) => request('/api/admin/group-guard/mode', {
+  saveGroupGuardMode: (mode, expected_version) => request('/api/admin/group-guard/mode', {
     method: 'PUT',
     headers: authHeaders(),
-    body: JSON.stringify({ mode })
+    body: JSON.stringify({ mode, expected_version })
   }),
-  approveGroupGuardRequest: (id) => request(`/api/admin/group-guard/requests/${id}/approve`, {
+  approveGroupGuardRequest: (id, expected_version) => request(`/api/admin/group-guard/requests/${id}/approve`, {
     method: 'POST',
-    headers: authHeaders()
+    headers: authHeaders(), body: JSON.stringify({ expected_version })
   }),
-  denyGroupGuardRequest: (id) => request(`/api/admin/group-guard/requests/${id}/deny`, {
+  denyGroupGuardRequest: (id, expected_version) => request(`/api/admin/group-guard/requests/${id}/deny`, {
     method: 'POST',
-    headers: authHeaders()
+    headers: authHeaders(), body: JSON.stringify({ expected_version })
   }),
   uploadAppearance: (assetType, file) => {
     const form = new FormData()

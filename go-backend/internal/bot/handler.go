@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"telegram-verify/go-backend/internal/actions"
+	"telegram-verify/go-backend/internal/groupguard"
 
 	"telegram-verify/go-backend/internal/telegram"
 	"telegram-verify/go-backend/internal/verification"
@@ -156,30 +157,23 @@ func (r *Runtime) handleBotMembership(ctx context.Context, event *ChatMemberEven
 			}
 		}
 	}
-	if _, err := r.db.ExecContext(ctx,
-		"INSERT INTO `groups` (chat_id,title,username,enabled) VALUES (?,?,?,?) "+
-			"ON DUPLICATE KEY UPDATE title=VALUES(title),username=VALUES(username),enabled=VALUES(enabled),last_seen_at=UTC_TIMESTAMP()",
-		event.Chat.ID, event.Chat.Title, nullString(event.Chat.Username), boolInt(status == "approved")); err != nil {
-		return err
-	}
-	_, err := r.db.ExecContext(ctx, `
-INSERT INTO group_join_requests (chat_id,group_title,group_username,inviter_user_id,inviter_username,inviter_display_name,status,decision_source,decided_at)
-VALUES (?,?,?,?,?,?,?,?,CASE WHEN ?='approved' THEN UTC_TIMESTAMP() ELSE NULL END)
-ON DUPLICATE KEY UPDATE group_title=VALUES(group_title),group_username=VALUES(group_username),inviter_user_id=VALUES(inviter_user_id),inviter_username=VALUES(inviter_username),inviter_display_name=VALUES(inviter_display_name),status=VALUES(status),decision_source=VALUES(decision_source),decided_at=VALUES(decided_at),updated_at=UTC_TIMESTAMP()`,
-		event.Chat.ID, event.Chat.Title, nullString(event.Chat.Username), event.From.ID, nullString(event.From.Username), event.From.Name(), status, nullString(decision), status)
+	version, status, err := groupguard.Register(ctx, r.db, groupguard.Request{ChatID: event.Chat.ID,
+		Title: event.Chat.Title, Username: event.Chat.Username, InviterID: event.From.ID,
+		InviterUsername: event.From.Username, InviterName: event.From.Name(), Status: status, Source: decision, EventKey: actions.Event(ctx)})
 	if err != nil {
 		return err
 	}
+	r.store.InvalidateGroup(event.Chat.ID)
 	if status == "denied" {
-		return r.call(ctx, "leaveChat", map[string]any{"chat_id": event.Chat.ID})
+		return groupguard.RecoverLeave(ctx, r.db, r.tg, event.Chat.ID)
 	}
 	if status == "pending" {
-		return r.notifyGroupGuard(ctx, event)
+		return r.notifyGroupGuard(ctx, event, version)
 	}
 	return r.syncChatAdmins(ctx, event.Chat.ID)
 }
 
-func (r *Runtime) notifyGroupGuard(ctx context.Context, event *ChatMemberEvent) error {
+func (r *Runtime) notifyGroupGuard(ctx context.Context, event *ChatMemberEvent, version int64) error {
 	rows, err := r.db.QueryContext(ctx, "SELECT telegram_user_id FROM admins WHERE role='super_admin' AND active=1 AND telegram_user_id IS NOT NULL")
 	if err != nil {
 		return err
@@ -187,13 +181,17 @@ func (r *Runtime) notifyGroupGuard(ctx context.Context, event *ChatMemberEvent) 
 	defer rows.Close()
 	text := fmt.Sprintf("检测到 Bot 被加入新群\n\n群组：%s\nChat ID：%d\n邀请人：%s\n用户 ID：%s\n状态：等待超级管理员审批", html.EscapeString(firstNonEmpty(event.Chat.Title, strconv.FormatInt(event.Chat.ID, 10))), event.Chat.ID, mentionHTML(event.From), idHTML(event.From.ID))
 	markup := map[string]any{"inline_keyboard": [][]map[string]string{{
-		{"text": "通过", "callback_data": "group_guard:approve:" + strconv.FormatInt(event.Chat.ID, 10)},
-		{"text": "拒绝", "callback_data": "group_guard:deny:" + strconv.FormatInt(event.Chat.ID, 10)},
+		{"text": "通过", "callback_data": fmt.Sprintf("group_guard:approve:%d:%d", event.Chat.ID, version)},
+		{"text": "拒绝", "callback_data": fmt.Sprintf("group_guard:deny:%d:%d", event.Chat.ID, version)},
 	}}}
 	for rows.Next() {
 		var id int64
 		if rows.Scan(&id) == nil {
-			_, _ = r.send(ctx, id, text, map[string]any{"parse_mode": "HTML", "reply_markup": markup})
+			payload := map[string]any{"chat_id": id, "text": text, "parse_mode": "HTML", "reply_markup": markup}
+			key := fmt.Sprintf("guard-notice:%d:%d:%d", event.Chat.ID, version, id)
+			if _, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO notification_outbox (event_key,payload_json) VALUES (?,?)", key, mustJSON(payload)); err != nil {
+				return err
+			}
 		}
 	}
 	return rows.Err()
@@ -421,8 +419,8 @@ func (r *Runtime) handleCallback(ctx context.Context, callback *CallbackQuery) e
 		})
 	case len(parts) == 2 && parts[0] == "reject_verify":
 		return r.handleVerificationReject(ctx, callback, parts[1])
-	case len(parts) == 3 && parts[0] == "group_guard":
-		return r.handleGroupGuardCallback(ctx, callback, parts[1], parts[2])
+	case len(parts) == 4 && parts[0] == "group_guard":
+		return r.handleGroupGuardCallback(ctx, callback, parts[1], parts[2], parts[3])
 	case len(parts) >= 2 && parts[0] == "command_close":
 		if callback.Message != nil && callback.From.ID == parseInt64(parts[1]) {
 			_ = r.tg.DeleteMessage(ctx, callback.Message.Chat.ID, callback.Message.MessageID)
@@ -472,7 +470,10 @@ FROM quiz_tokens WHERE token=? AND used=0`, token).Scan(&userID, &chatID, &priva
 	})
 }
 
-func (r *Runtime) handleGroupGuardCallback(ctx context.Context, callback *CallbackQuery, action, rawChat string) error {
+func (r *Runtime) handleGroupGuardCallback(ctx context.Context, callback *CallbackQuery, action, rawChat, rawVersion string) error {
+	if action != "approve" && action != "deny" {
+		return nil
+	}
 	var adminID int64
 	if err := r.db.QueryRowContext(ctx, "SELECT id FROM admins WHERE role='super_admin' AND active=1 AND telegram_user_id=?", callback.From.ID).Scan(&adminID); err != nil {
 		_ = r.tg.AnswerCallback(ctx, callback.ID, "仅超级管理员可处理", true)
@@ -483,22 +484,10 @@ func (r *Runtime) handleGroupGuardCallback(ctx context.Context, callback *Callba
 	if action == "deny" {
 		status = "denied"
 	}
-	result, err := r.db.ExecContext(ctx, "UPDATE group_join_requests SET status=?,decision_source='telegram',decided_by_admin_id=?,decided_at=UTC_TIMESTAMP() WHERE chat_id=? AND status='pending'", status, adminID, chatID)
-	if err != nil {
-		return err
+	if err := groupguard.Decide(ctx, r.db, chatID, parseInt64(rawVersion), adminID, status == "approved", "telegram"); err != nil {
+		return r.tg.AnswerCallback(ctx, callback.ID, "申请已处理、已替换或当前策略禁止此操作", true)
 	}
-	changed, _ := result.RowsAffected()
-	if changed == 0 {
-		_ = r.tg.AnswerCallback(ctx, callback.ID, "该申请已处理", true)
-		return nil
-	}
-	_, err = r.db.ExecContext(ctx, "UPDATE `groups` SET enabled=? WHERE chat_id=?", boolInt(status == "approved"), chatID)
-	if err != nil {
-		return err
-	}
-	if status == "denied" {
-		_ = r.call(ctx, "leaveChat", map[string]any{"chat_id": chatID})
-	}
+	r.store.InvalidateGroup(chatID)
 	if callback.Message != nil {
 		label := "已拒绝"
 		if status == "approved" {

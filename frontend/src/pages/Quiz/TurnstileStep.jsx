@@ -80,7 +80,7 @@ export default function TurnstileStep({
       {!siteKey ? (
         <p className="error-text">后台尚未配置 {providerName} Site Key</p>
       ) : provider === 'turnstile' ? (
-        <Turnstile siteKey={siteKey} onSuccess={handleSuccess} />
+        <Turnstile siteKey={siteKey} options={{ action: 'telegram_join_verify' }} onSuccess={handleSuccess} />
       ) : provider === 'recaptcha_v3' ? (
         <button className="primary-button" disabled={!scriptReady || loading} onClick={runRecaptcha}>
           {loading ? '验证中...' : '开始验证'}

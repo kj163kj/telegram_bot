@@ -7,19 +7,53 @@ export const defaultAppearance = {
   site_font_url: ''
 }
 
-async function request(path, options = {}) {
+const mutations = new Map()
+let pendingRequests = 0
+
+function request(path, options = {}) {
+  const mutation = !['GET', 'HEAD'].includes(options.method || 'GET')
+  const key = `${options.method || 'GET'}:${path}`
+  if (mutation && mutations.has(key)) return mutations.get(key)
+  pendingRequests += 1
+  window.dispatchEvent(new CustomEvent('api-pending', { detail: pendingRequests }))
+  const operation = performRequest(path, options).finally(() => {
+    if (mutation) mutations.delete(key)
+    pendingRequests -= 1
+    window.dispatchEvent(new CustomEvent('api-pending', { detail: pendingRequests }))
+  })
+  if (mutation) mutations.set(key, operation)
+  return operation
+}
+
+async function performRequest(path, options = {}) {
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
   const headers = {
+    ...(path.startsWith('/api/quiz/') && window.Telegram?.WebApp?.initData ? { 'X-Telegram-Init-Data': window.Telegram.WebApp.initData } : {}),
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers || {})
   }
-  const response = await fetch(`${API_BASE}${path}`, {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(new Error('请求超时，请重试')), 25000)
+  const abort = () => controller.abort(options.signal?.reason)
+  options.signal?.addEventListener('abort', abort, { once: true })
+  if (options.signal?.aborted) abort()
+  let response
+  try { response = await fetch(`${API_BASE}${path}`, {
     ...options,
-    headers
-  })
+    headers,
+    signal: controller.signal
+  }) } finally { clearTimeout(timer); options.signal?.removeEventListener('abort', abort) }
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
-    throw new Error(data.detail || `请求失败 (${response.status})`)
+    const error = new Error(data.detail || `请求失败 (${response.status})`)
+    error.status = response.status
+    error.code = data.code
+    error.requestId = data.request_id || response.headers.get('X-Request-ID')
+    if (response.status === 401 && path.startsWith('/api/admin/') && options.headers?.Authorization) {
+      localStorage.removeItem('admin_token')
+      window.dispatchEvent(new Event('admin-session-expired'))
+    }
+    throw error
   }
   return data
 }
@@ -30,6 +64,7 @@ function authHeaders() {
 }
 
 export const quizApi = {
+  status: (token) => request(`/api/quiz/status?token=${encodeURIComponent(token)}`),
   appearance: () => request('/api/quiz/appearance'),
   config: (token) => request(`/api/quiz/config?token=${encodeURIComponent(token)}`),
   validateToken: (token, initData) => request('/api/quiz/validate-token', {
@@ -52,6 +87,8 @@ export const quizApi = {
 }
 
 export const adminApi = {
+  logout: () => request('/api/admin/logout', { method: 'POST', headers: authHeaders() }),
+  reauthenticate: (password) => request('/api/admin/reauthenticate', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ password }) }),
   login: (username, password) => request('/api/admin/login', {
     method: 'POST',
     body: JSON.stringify({ username, password })
@@ -128,7 +165,9 @@ export const adminApi = {
     headers: authHeaders(),
     body: JSON.stringify({ enabled })
   }),
-  questions: (chatId = 0) => request(`/api/admin/questions?page_size=100&chat_id=${encodeURIComponent(chatId)}`, { headers: authHeaders() }),
+  questions: (chatId = 0, page = 1, q = '', signal) => request(`/api/admin/questions?page_size=50&page=${page}&q=${encodeURIComponent(q)}&chat_id=${encodeURIComponent(chatId)}`, { headers: authHeaders(), signal }),
+  exportQuestions: (chatId) => request(`/api/admin/questions/export?chat_id=${encodeURIComponent(chatId)}`, { headers: authHeaders() }),
+  importQuestions: (chatId, items, dryRun = true) => request('/api/admin/questions/import', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ chat_id: chatId, items, dry_run: dryRun }) }),
   createQuestion: (payload) => request('/api/admin/questions', {
     method: 'POST',
     headers: authHeaders(),

@@ -151,7 +151,7 @@ const sectionCopy = {
   },
   ai_models: {
     title: 'AI模型',
-    subtitle: '仅保存模型配置，当前不会参与业务调用。'
+    subtitle: '管理群组审核使用的模型。'
   }
 }
 
@@ -263,7 +263,7 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
             icon={fields.bot_token.icon}
             title={fields.bot_token.title}
             description={fields.bot_token.description}
-            value={displayValue(values.bot_token, fields.bot_token)}
+            value={values.has_secret?.bot_token ? '已配置' : displayValue(values.bot_token, fields.bot_token)}
             onClick={() => setEditor({ key: 'bot_token', ...fields.bot_token })}
           />
           <SettingRow

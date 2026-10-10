@@ -156,7 +156,8 @@ export default function Admin({ appearance, onAppearanceChange }) {
     )
   }
 
-  function logout() {
+  async function logout() {
+    try { await adminApi.logout() } catch (err) { if (err.status !== 401) { window.alert(err.message); return } }
     localStorage.removeItem('admin_token')
     setToken(null)
     setCurrentUser(null)
@@ -494,17 +495,18 @@ export default function Admin({ appearance, onAppearanceChange }) {
           <div className="admin-stage">
             {rootSection === 'settings' && <Settings key={`settings-${feature}`} section={feature} onAppearanceChange={onAppearanceChange} />}
             {rootSection === 'groups' && feature === 'dashboard' && <Dashboard chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'questions' && <QuestionManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'keywords' && <KeywordManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'commands' && <CommandManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'scheduled_restrictions' && <ScheduledRestrictionManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'message_control' && <MessageControlManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'logs' && <LogManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'spam_filter' && <SpamFilterManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'bot_admins' && <GroupBotAdminsManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'leave_settings' && <LeaveSettingsManager chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'questions' && <QuestionManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'keywords' && <KeywordManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'commands' && <CommandManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'scheduled_restrictions' && <ScheduledRestrictionManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'message_control' && <MessageControlManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'logs' && <LogManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'spam_filter' && <SpamFilterManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'bot_admins' && <GroupBotAdminsManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'leave_settings' && <LeaveSettingsManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'rules' && (
               <GroupManager
+                key={chatId}
                 chatId={chatId || 0}
                 group={selectedGroup}
                 onGroupUpdate={(nextGroup) => {

@@ -59,8 +59,9 @@ export default function ProfileManager({ user, onSessionChange }) {
     event.preventDefault()
     setError('')
     setFeedback(null)
-    if (passwords.next.length < 6) {
-      setError('新密码至少需要 6 个字符')
+    const passwordBytes = new TextEncoder().encode(passwords.next).length
+    if (passwordBytes < 16 || passwordBytes > 72) {
+      setError('新密码需要 16 至 72 字节')
       return
     }
     if (passwords.next !== passwords.confirm) {
@@ -71,7 +72,8 @@ export default function ProfileManager({ user, onSessionChange }) {
     try {
       await adminApi.changePassword(passwords.current, passwords.next)
       setPasswords({ current: '', next: '', confirm: '' })
-      setFeedback({ title: '登录密码已更新', detail: '下次账号密码登录时请使用新密码' })
+      localStorage.removeItem('admin_token')
+      window.location.assign('/admin/login')
     } catch (err) {
       setError(err.message)
     } finally {

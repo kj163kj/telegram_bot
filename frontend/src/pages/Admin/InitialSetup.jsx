@@ -155,7 +155,7 @@ export default function InitialSetup({ user, values, onComplete }) {
           {saving ? <Check size={18} /> : <Save size={18} />}
           {saving ? '保存中...' : '保存并进入后台'}
         </button>
-        <p className="setup-note"><KeyRound size={14} />首次登录默认账号为 admin，默认密码为 123456。</p>
+        <p className="setup-note"><KeyRound size={14} />使用部署时配置的初始管理员账号登录。</p>
       </form>
     </main>
   )

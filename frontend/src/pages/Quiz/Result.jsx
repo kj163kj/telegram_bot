@@ -12,15 +12,16 @@ export default function Result({ result }) {
 
   if (!result) return null
 
-  const awaitingChannel = result.passed && result.awaiting_channel_join && !result.approved
+  const awaitingChannel = result.passed && !result.approved
   const percent = Math.round(result.score * 100)
   const hasQuestions = result.total > 0
   if (awaitingChannel) {
     return (
       <div className="quiz-step center-panel result-pending">
         <RadioTower size={56} />
-        <h1>身份验证已完成</h1>
+        <h1>等待入群批准</h1>
         <p>请返回机器人私聊。</p>
+        <button className="secondary-button" onClick={() => window.Telegram?.WebApp?.close?.()}>返回 Telegram</button>
       </div>
     )
   }
@@ -28,7 +29,7 @@ export default function Result({ result }) {
   return (
     <div className={result.passed ? 'quiz-step center-panel result-pass' : 'quiz-step center-panel result-fail'}>
       {result.passed ? <CheckCircle2 size={56} /> : <XCircle size={56} />}
-      <h1>{result.passed ? '验证通过' : '验证未通过'}</h1>
+      <h1>{result.approved ? '入群申请已批准' : '验证未通过'}</h1>
       {hasQuestions ? (
         <p>答对 {result.correct} / {result.total} 题，得分 {percent}%</p>
       ) : (
@@ -39,6 +40,7 @@ export default function Result({ result }) {
       ) : (
         <p>请等待 {formatTime(seconds)} 后重新申请。</p>
       )}
+      <button className="secondary-button" onClick={() => window.Telegram?.WebApp?.close?.()}>返回 Telegram</button>
     </div>
   )
 }

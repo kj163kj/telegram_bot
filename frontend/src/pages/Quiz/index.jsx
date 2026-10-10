@@ -14,8 +14,13 @@ export default function Quiz({ appearance }) {
   const [config, setConfig] = useState(null)
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
+  const [retry, setRetry] = useState(0)
+  const [pollError, setPollError] = useState('')
 
   useEffect(() => {
+    let active = true
+    setError('')
+    setStep('loading')
     window.Telegram?.WebApp?.ready?.()
     if (!token) {
       setError('验证链接缺少 token')
@@ -23,17 +28,24 @@ export default function Quiz({ appearance }) {
     }
     Promise.all([quizApi.config(token), quizApi.validateToken(token, initData)])
       .then(([configData, data]) => {
+        if (!active) return
         setConfig(configData)
         setProfile(data)
-        if (configData.requires_channel_join && data.human_verification_completed && !data.channel_join_verified) {
+        if (data.approved) {
+          setResult({ passed: true, approved: true, total: 0, score: 1 })
+          setStep('result')
+        } else if (data.expired || ['declined', 'superseded', 'legacy_completed'].includes(data.status)) {
+          setError('该申请已结束，请返回 Telegram 重新申请')
+        } else if (data.human_verification_completed) {
           setResult(pendingChannelResult())
           setStep('result')
         } else {
           setStep(firstHumanStep(configData))
         }
       })
-      .catch((err) => setError(err.message))
-  }, [token, initData])
+      .catch((err) => { if (active) setError(err.message) })
+    return () => { active = false }
+  }, [token, initData, retry])
 
   async function finishWithoutQuestions() {
     try {
@@ -66,8 +78,14 @@ export default function Quiz({ appearance }) {
         if (active && data.approved) {
           setResult({ passed: true, approved: true, total: 0, score: 1, cooldown_seconds: 0 })
         }
-      } catch {
-        // The private reminder remains available while membership status propagates.
+        if (active) setPollError('')
+      } catch (err) {
+        if (!active) return
+        setPollError(err.message)
+        if ([401, 403, 404, 409].includes(err.status)) {
+          active = false
+          setError(err.message)
+        }
       } finally {
         checking = false
       }
@@ -88,8 +106,10 @@ export default function Quiz({ appearance }) {
     return (
       <main className="verify-shell">
         <section className="panel center-panel verify-message-panel">
-          <h1>链接不可用</h1>
+          <h1>验证暂不可用</h1>
           <p>{error}</p>
+          <button className="secondary-button" onClick={() => setRetry((value) => value + 1)}>重试</button>
+          <button className="secondary-button" onClick={() => window.Telegram?.WebApp?.close?.()}>返回 Telegram</button>
         </section>
       </main>
     )
@@ -166,6 +186,7 @@ export default function Quiz({ appearance }) {
             onError={setError}
           />
         )}
+        {pollError && <p className="error-text">{pollError}</p>}
         {step === 'result' && <Result result={result} />}
       </section>
     </main>

@@ -36,7 +36,7 @@ requires final integration, race and browser regression before release.
 | 25 | Partial | Abort stale loads and disable unloaded forms |
 | 26 | Partial | Settings versioning/incremental writes implemented; remaining specialized table forms need versions |
 | 27 | Implemented | Pagination/import/export browser regression |
-| 28 | Partial | AI matching confidence and context TTL added; explicit priority, preview and cooldown remain |
+| 28 | Implemented | Explicit priority, server preview, per-user reply cooldown, normalized matching and bounded compiled regex cache |
 | 29 | Implemented | Internal connection test, timeout, daily budget, circuit breaker, persisted result reuse and context TTL |
 | 30 | Partial | Settings whitelist/types/cross-field constraints and inheritance implemented; batch preview pending |
 | 31 | Implemented | Last super administrator and password regression |

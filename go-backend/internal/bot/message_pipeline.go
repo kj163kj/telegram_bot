@@ -8,11 +8,11 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
 
+	"telegram-verify/go-backend/internal/matching"
 	"telegram-verify/go-backend/internal/telegram"
 )
 
@@ -83,7 +83,7 @@ func (r *Runtime) recordGroupMessage(ctx context.Context, message *Message) erro
 
 func (r *Runtime) keywordReply(ctx context.Context, message *Message, text string) (bool, error) {
 	rows, err := r.keywordReplyCache.Load(message.Chat.ID, func() ([]map[string]any, error) {
-		return r.queryMaps(ctx, "SELECT * FROM keyword_replies WHERE chat_id=? AND active=1 ORDER BY id DESC", message.Chat.ID)
+		return r.queryMaps(ctx, "SELECT * FROM keyword_replies WHERE chat_id=? AND active=1 ORDER BY priority DESC,id DESC", message.Chat.ID)
 	})
 	if err != nil {
 		return false, err
@@ -106,6 +106,15 @@ func (r *Runtime) keywordReply(ctx context.Context, message *Message, text strin
 		if !matched {
 			continue
 		}
+		cooldown := intValue(row["cooldown_seconds"], 0)
+		allowed, release, coolErr := r.claimReplyCooldown(ctx, message, telegram.Int64(row["id"]), cooldown)
+		if coolErr != nil {
+			return false, coolErr
+		}
+		if !allowed {
+			continue
+		}
+		defer release()
 		if err := r.checkMessageCurrent(ctx); err != nil {
 			return false, err
 		}
@@ -137,7 +146,7 @@ func normalizedParseMode(value string) string {
 
 func (r *Runtime) keywordRule(ctx context.Context, message *Message, text string) (bool, error) {
 	rows, err := r.keywordRuleCache.Load(message.Chat.ID, func() ([]map[string]any, error) {
-		return r.queryMaps(ctx, "SELECT * FROM keyword_rules WHERE chat_id=? AND active=1 ORDER BY id DESC", message.Chat.ID)
+		return r.queryMaps(ctx, "SELECT * FROM keyword_rules WHERE chat_id=? AND active=1 ORDER BY priority DESC,id DESC", message.Chat.ID)
 	})
 	if err != nil {
 		return false, err
@@ -772,14 +781,8 @@ func matchRule(text string, row map[string]any) bool {
 	if pattern == "" {
 		return false
 	}
-	if stringValue(row["match_type"]) == "regex" {
-		matched, _ := regexp.MatchString("(?i)"+pattern, text)
-		return matched
-	}
-	if stringValue(row["match_mode"]) == "exact" {
-		return strings.EqualFold(strings.TrimSpace(text), strings.TrimSpace(pattern))
-	}
-	return strings.Contains(strings.ToLower(text), strings.ToLower(pattern))
+	matched, _ := matching.Match(text, pattern, stringValue(row["match_type"]), stringValue(row["match_mode"]))
+	return matched
 }
 func buttonMarkup(value any) map[string]any {
 	var buttons []map[string]string

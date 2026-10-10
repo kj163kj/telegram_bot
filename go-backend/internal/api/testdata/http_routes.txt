@@ -12,6 +12,7 @@ GET /api/quiz/status
 POST /api/quiz/submit
 POST /api/quiz/channel-membership
 POST /api/admin/login
+POST /api/admin/keyword-preview
 POST /api/admin/ai-models/{modelID}/test
 POST /api/admin/logout
 POST /api/admin/telegram-login

@@ -252,6 +252,7 @@ export const adminApi = {
   settings: (signal) => loadSettings('/api/admin/settings', signal),
   saveSettings: (values) => saveSettings('/api/admin/settings', values),
   groupGuard: () => request('/api/admin/group-guard', { headers: authHeaders() }),
+  keywordPreview: (payload) => request('/api/admin/keyword-preview', {method:'POST', headers:authHeaders(), body:JSON.stringify(payload)}),
   saveGroupGuardMode: (mode, expected_version) => request('/api/admin/group-guard/mode', {
     method: 'PUT',
     headers: authHeaders(),

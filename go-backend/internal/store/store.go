@@ -132,22 +132,7 @@ func (s *Store) Settings(ctx context.Context) (map[string]string, error) {
 }
 
 func (s *Store) UpdateSettings(ctx context.Context, values map[string]string) error {
-	err := s.db.InTx(ctx, func(tx *sql.Tx) error {
-		for key, value := range values {
-			if _, err := tx.ExecContext(ctx, `
-INSERT INTO settings (`+"`key`"+`, value) VALUES (?, ?)
-ON DUPLICATE KEY UPDATE value = VALUES(value)`, key, value); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err == nil {
-		for key := range values {
-			s.settings.Delete(key)
-		}
-		s.groupSettings.Clear()
-	}
+	_,err:=s.UpdateSettingsAtVersion(ctx,values,nil)
 	return err
 }
 
@@ -156,7 +141,7 @@ func (s *Store) GroupSettings(ctx context.Context, chatID int64) (map[string]str
 		if err := s.SeedGroupSettings(ctx, chatID); err != nil {
 			return nil, err
 		}
-		rows, err := s.db.Query(ctx, "SELECT `key`, value FROM group_settings WHERE chat_id = ? ORDER BY `key`", chatID)
+		rows, err := s.db.Query(ctx, "SELECT g.`key`,CASE WHEN g.is_override=1 THEN g.value ELSE COALESCE(s.value,g.value) END FROM group_settings g LEFT JOIN settings s ON s.`key`=g.`key` WHERE g.chat_id = ? ORDER BY g.`key`", chatID)
 		if err != nil {
 			return nil, err
 		}
@@ -204,19 +189,7 @@ ON DUPLICATE KEY UPDATE chat_id = chat_id`, arguments...)
 }
 
 func (s *Store) UpdateGroupSettings(ctx context.Context, chatID int64, values map[string]string) error {
-	err := s.db.InTx(ctx, func(tx *sql.Tx) error {
-		for key, value := range values {
-			if _, err := tx.ExecContext(ctx, `
-INSERT INTO group_settings (chat_id, `+"`key`"+`, value) VALUES (?, ?, ?)
-ON DUPLICATE KEY UPDATE value = VALUES(value)`, chatID, key, value); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err == nil {
-		s.groupSettings.Delete(chatID)
-	}
+	_,err:=s.UpdateGroupSettingsAtVersion(ctx,chatID,values,nil,nil)
 	return err
 }
 

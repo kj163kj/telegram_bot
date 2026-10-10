@@ -130,7 +130,7 @@ func (c *Client) call(ctx context.Context, method string, payload any, result an
 	req.Header.Set("Content-Type", "application/json")
 	response, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return redactedTransportError{cause:err,text:strings.ReplaceAll(err.Error(),token,"[redacted]")}
 	}
 	defer response.Body.Close()
 	responseBody, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
@@ -162,6 +162,10 @@ func (c *Client) call(ctx context.Context, method string, payload any, result an
 	}
 	return nil
 }
+
+type redactedTransportError struct{cause error;text string}
+func(e redactedTransportError)Error()string{return e.text}
+func(e redactedTransportError)Unwrap()error{return e.cause}
 
 func (c *Client) SendMessage(ctx context.Context, chatID any, text string, extra map[string]any) (map[string]any, error) {
 	payload := map[string]any{"chat_id": chatID, "text": text}

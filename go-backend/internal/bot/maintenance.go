@@ -13,6 +13,10 @@ import (
 
 func (r *Runtime) retentionMaintenance(ctx context.Context) error {
 	queries := []string{
+		"DELETE FROM safety_join_events WHERE created_at<UTC_TIMESTAMP()-INTERVAL 1 DAY LIMIT 1000",
+		"DELETE FROM safety_message_events WHERE created_at<UTC_TIMESTAMP()-INTERVAL 48 HOUR LIMIT 1000",
+		"DELETE FROM member_observation WHERE joined_at<UTC_TIMESTAMP()-INTERVAL 1 DAY LIMIT 1000",
+		"DELETE FROM moderation_penalties WHERE created_at<UTC_TIMESTAMP()-INTERVAL 90 DAY AND NOT EXISTS (SELECT 1 FROM moderation_reviews r WHERE r.source='appeal' AND JSON_UNQUOTE(JSON_EXTRACT(r.result_json,'$.penalty_id'))=moderation_penalties.id AND r.status IN ('pending','in_progress')) LIMIT 1000",
 		"DELETE FROM moderation_message_log WHERE created_at<UTC_TIMESTAMP()-INTERVAL 48 HOUR LIMIT 1000",
 		"DELETE FROM bot_result_messages WHERE created_at<UTC_TIMESTAMP()-INTERVAL 48 HOUR LIMIT 1000",
 		"DELETE FROM message_processing WHERE status='done' AND created_at<UTC_TIMESTAMP()-INTERVAL 48 HOUR LIMIT 1000",

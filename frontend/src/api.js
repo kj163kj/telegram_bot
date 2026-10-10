@@ -150,6 +150,8 @@ export const quizApi = {
 }
 
 export const adminApi = {
+  protection: (chatId, signal) => request(`/api/admin/groups/${chatId}/protection`, { headers: authHeaders(), signal }),
+  setProtection: (chatId, active, version, minutes = 10) => request(`/api/admin/groups/${chatId}/protection`, { method: 'PUT', headers: { ...authHeaders(), 'X-Expected-Version': String(version) }, body: JSON.stringify({ active, minutes, expected_version: version }) }),
   failedTasks: (chatId = 0) => request(`/api/admin/failed-tasks?chat_id=${encodeURIComponent(chatId)}`, { headers: authHeaders() }),
   retryFailedTask: (item) => request(`/api/admin/failed-tasks/${item.kind}/${encodeURIComponent(item.id)}/retry`, { method: 'POST', headers: authHeaders() }),
   reconcileAction: (item) => request('/api/admin/actions/reconcile', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ event_key: item.id, step_key: item.step_key }) }),
@@ -291,8 +293,11 @@ export const adminApi = {
   saveSettings: (values) => saveSettings('/api/admin/settings', values),
   groupGuard: () => request('/api/admin/group-guard', { headers: authHeaders() }),
   keywordPreview: (payload) => request('/api/admin/keyword-preview', {method:'POST', headers:authHeaders(), body:JSON.stringify(payload)}),
-  reviews: (chatId = 0) => request(`/api/admin/reviews?chat_id=${encodeURIComponent(chatId)}`, {headers:authHeaders()}),
-  resolveReview: (id, status, resolution='') => request(`/api/admin/reviews/${id}/resolve`, {method:'POST',headers:authHeaders(),body:JSON.stringify({status,resolution})}),
+  reviews: (chatId = 0, status = 'pending', signal) => request(`/api/admin/reviews?chat_id=${encodeURIComponent(chatId)}&status=${encodeURIComponent(status)}`, { headers: authHeaders(), signal }),
+  claimReview: (id) => request(`/api/admin/reviews/${id}/claim`, { method: 'POST', headers: authHeaders() }),
+  releaseReview: (id) => request(`/api/admin/reviews/${id}/release`, { method: 'POST', headers: authHeaders() }),
+  retryReview: (id) => request(`/api/admin/reviews/${id}/retry`, { method: 'POST', headers: authHeaders() }),
+  resolveReview: (id, status, resolution = '', action = 'none', minutes = 0) => request(`/api/admin/reviews/${id}/resolve`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ status, resolution, action, minutes }) }),
   saveGroupGuardMode: (mode, expected_version) => request('/api/admin/group-guard/mode', {
     method: 'PUT',
     headers: authHeaders(),

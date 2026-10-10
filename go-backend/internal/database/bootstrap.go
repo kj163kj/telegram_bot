@@ -11,6 +11,9 @@ import (
 )
 
 var defaultSettings = map[string]string{
+	"raid_alert_enabled":"0","raid_window_seconds":"60","raid_threshold":"20",
+	"observation_enabled":"0","observation_minutes":"10","observation_link_enabled":"1","observation_rate_per_minute":"5","observation_action":"observe","observation_mute_minutes":"10",
+	"duplicate_ad_enabled":"0","duplicate_ad_threshold":"3","duplicate_ad_action":"observe",
 	"quiz_count":                           "10",
 	"required_correct_count":               "9",
 	"pass_rate":                            "0.9",
@@ -68,6 +71,7 @@ var defaultSettings = map[string]string{
 }
 
 var groupDefaultKeys = []string{
+	"raid_alert_enabled","raid_window_seconds","raid_threshold","observation_enabled","observation_minutes","observation_link_enabled","observation_rate_per_minute","observation_action","observation_mute_minutes","duplicate_ad_enabled","duplicate_ad_threshold","duplicate_ad_action",
 	"quiz_count", "required_correct_count", "pass_rate", "cooldown_minutes", "quiz_expires_minutes",
 	"welcome_message", "group_welcome_message", "group_cooldown_message", "leave_notice_enabled",
 	"leave_notice_template", "leave_ban_enabled", "leave_ban_duration_minutes", "notice_content",

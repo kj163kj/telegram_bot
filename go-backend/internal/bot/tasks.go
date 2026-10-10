@@ -495,6 +495,9 @@ func (r *Runtime) applyContentAction(ctx context.Context, chatID, userID int64, 
 		if action == "" || action == "none" {
 			return
 		}
+		if err == nil {
+			err = r.recordPenalty(ctx, chatID, userID, action, reason)
+		}
 		result := "success"
 		if err != nil {
 			result = "failed"

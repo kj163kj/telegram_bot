@@ -168,6 +168,8 @@ func (s *Server) protectedAdminRoutes(router chi.Router) {
 	router.Get("/groups/{chatID}/settings", s.getGroupSettings)
 	router.Put("/groups/{chatID}/settings", s.saveGroupSettings)
 	router.Patch("/groups/{chatID}/status", s.setGroupStatus)
+	router.Get("/groups/{chatID}/protection",s.getProtection)
+	router.Put("/groups/{chatID}/protection",s.setProtection)
 	s.registerQuestionRoutes(router)
 	s.registerRuleRoutes(router)
 	s.reviewRoutes(router)

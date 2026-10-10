@@ -54,6 +54,10 @@ func ValidatePatch(values map[string]string, group bool) error {
 }
 
 func Validate(values map[string]string) error {
+	for key,bounds:=range map[string][2]int64{"raid_window_seconds":{10,3600},"raid_threshold":{2,1000},"observation_minutes":{1,1440},"observation_rate_per_minute":{1,1000},"observation_mute_minutes":{1,43200},"duplicate_ad_threshold":{2,100}}{
+		if raw,ok:=values[key];ok{n,err:=strconv.ParseInt(raw,10,64);if err!=nil||n<bounds[0]||n>bounds[1]{return fmt.Errorf("invalid %s",key)}}
+	}
+	for _,key:=range []string{"observation_action","duplicate_ad_action"}{if value,ok:=values[key];ok&&value!="observe"&&value!="warn"&&value!="temp_mute"{return fmt.Errorf("invalid %s",key)}}
 	ranges := map[string][2]int64{"quiz_count": {1, 100}, "required_correct_count": {1, 100}, "cooldown_minutes": {1, 43200}, "quiz_expires_minutes": {1, 1440}, "leave_ban_duration_minutes": {0, 43200}, "self_delete_minutes": {1, 2880}}
 	for key, bounds := range ranges {
 		if value, ok := values[key]; ok {

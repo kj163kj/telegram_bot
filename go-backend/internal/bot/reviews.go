@@ -16,7 +16,7 @@ func (r *Runtime) createAIReview(ctx context.Context, message *Message, text str
 		return err
 	}
 	err = r.db.InTx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "INSERT IGNORE INTO moderation_reviews (event_key,chat_id,user_id,message_id,evidence,result_json) VALUES (?,?,?,?,?,?)", key, message.Chat.ID, message.From.ID, message.MessageID, truncate(text, 16000), mustJSON(result)); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT IGNORE INTO moderation_reviews (event_key,chat_id,user_id,message_id,evidence,result_json,evidence_version) VALUES (?,?,?,?,?,?,?)", key, message.Chat.ID, message.From.ID, message.MessageID, truncate(text, 16000), mustJSON(result), messageEventKey(message)); err != nil {
 			return err
 		}
 		for _, admin := range admins {

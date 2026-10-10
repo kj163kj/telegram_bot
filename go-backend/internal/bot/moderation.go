@@ -165,6 +165,11 @@ func (r *Runtime) executeModerationText(ctx context.Context, message *Message, c
 		r.logCommand(ctx, message, command, targetID, reason, "failed", err.Error())
 		return "", err
 	}
+	if command == "mute" || command == "ban" || command == "dban" || command == "kick" || command == "warn" {
+		if err := r.recordPenalty(ctx, message.Chat.ID, targetID, command, reason); err != nil {
+			return "", err
+		}
+	}
 	text := commandSuccess(command, targetName, targetID, reason, duration, warningCount, settings)
 	if command == "dban" {
 		if cleanup != nil {
@@ -193,6 +198,11 @@ func (r *Runtime) report(ctx context.Context, message *Message, settings map[str
 		TargetID: target.ID, ReporterID: message.From.ID, Reason: reason,
 		ChatTitle: message.Chat.Title, Reporter: *message.From, Target: *target,
 	}
+	caseID, err := r.persistReport(ctx, reported, message.ReplyToMessage.Content(), messageEventKey(message.ReplyToMessage))
+	if err != nil {
+		return err
+	}
+	reported.CaseID = caseID
 	text := fmt.Sprintf("已举报用户 %s\nID: %s\n原因：%s", mentionHTML(*target), idHTML(target.ID), html.EscapeString(reason))
 	markup := map[string]any{"inline_keyboard": reportButtons(reported, role == "member", message.From.ID)}
 	adminCount, err := r.notifyReport(ctx, reported, settings["report_notify_mode"])
@@ -208,6 +218,7 @@ func (r *Runtime) report(ctx context.Context, message *Message, settings map[str
 }
 
 type reportState struct {
+	CaseID                                  int64
 	ChatID, MessageID, TargetID, ReporterID int64
 	Reason                                  string
 	ChatTitle                               string
@@ -224,11 +235,11 @@ func parseReportReason(text string) string {
 
 func reportButtons(state reportState, member bool, closeUser int64) [][]map[string]string {
 	data := func(action int) string {
-		return fmt.Sprintf("r:%d:%d:%d:%d", action, state.ChatID, state.MessageID, state.TargetID)
+		return fmt.Sprintf("rc:%d:%d", state.CaseID, action)
 	}
 	rows := [][]map[string]string{
 		{{"text": "删除此消息并踢出", "callback_data": data(1)}},
-		{{"text": "删除该用户的所有消息并踢出", "callback_data": data(2)}},
+		{{"text": "警告用户", "callback_data": data(2)}},
 		{{"text": "仅删除此消息", "callback_data": data(3)}},
 	}
 	if member {
@@ -241,96 +252,16 @@ func reportButtons(state reportState, member bool, closeUser int64) [][]map[stri
 }
 
 func (r *Runtime) handleReportCallback(ctx context.Context, callback *CallbackQuery) error {
+	if strings.HasPrefix(callback.Data, "rc:") {
+		return r.handlePersistentReportCallback(ctx, callback)
+	}
+	if strings.HasPrefix(callback.Data, "r:") {
+		return r.tg.AnswerCallback(ctx, callback.ID, "旧举报按钮已失效，请重新举报", true)
+	}
 	if strings.HasPrefix(callback.Data, "mc:") {
 		return r.handleCommandConfirm(ctx, callback)
 	}
-	if !strings.HasPrefix(callback.Data, "r:") {
-		return nil
-	}
-	parts := strings.Split(callback.Data, ":")
-	if len(parts) != 5 {
-		return r.tg.AnswerCallback(ctx, callback.ID, "无效举报操作", true)
-	}
-	action, _ := strconv.Atoi(parts[1])
-	state := reportState{
-		ChatID: parseInt64(parts[2]), MessageID: parseInt64(parts[3]), TargetID: parseInt64(parts[4]),
-		ReporterID: callback.From.ID, Reason: "按钮举报", Reporter: callback.From,
-		Target: User{ID: parseInt64(parts[4]), FirstName: "用户"},
-	}
-	if action < 1 || action > 4 || state.ChatID == 0 || state.MessageID <= 0 || state.TargetID <= 0 {
-		return r.tg.AnswerCallback(ctx, callback.ID, "无效举报操作", true)
-	}
-	role := r.operatorRole(ctx, state.ChatID, &Message{Chat: Chat{ID: state.ChatID}, From: &callback.From})
-	if action == 4 {
-		if role != "member" {
-			return r.tg.AnswerCallback(ctx, callback.ID, "仅普通成员可以再次举报", true)
-		}
-		if callback.Message == nil || callback.Message.Chat.ID != state.ChatID || (callback.Message.Chat.Type != "group" && callback.Message.Chat.Type != "supergroup") {
-			return r.tg.AnswerCallback(ctx, callback.ID, "请在原群内使用此按钮", true)
-		}
-		settings, err := r.moderationSettings(ctx, state.ChatID)
-		if err != nil {
-			return err
-		}
-		if !truthy(settings["report_enabled"]) || !roleAllowed(settings, "report", "member") {
-			return r.tg.AnswerCallback(ctx, callback.ID, "举报功能未对普通成员开放", true)
-		}
-		state.ChatTitle = callback.Message.Chat.Title
-		if _, err := r.notifyReport(ctx, state, settings["report_notify_mode"]); err != nil {
-			return err
-		}
-		_ = r.logReportAction(ctx, callback, state, "report_again", "success")
-		return r.tg.AnswerCallback(ctx, callback.ID, "已举报，感谢你的反馈", false)
-	}
-	if role != "super_admin" && role != "admin" {
-		return r.tg.AnswerCallback(ctx, callback.ID, "仅管理员可以处理举报", true)
-	}
-	if !r.mayPunish(ctx, state.ChatID, state.TargetID) {
-		return r.tg.AnswerCallback(ctx, callback.ID, "目标权限无法确认或是管理员，已暂停操作", true)
-	}
-	var err error
-	resultText := "已处理"
-	actionName := map[int]string{1: "delete_kick", 2: "delete_all_kick", 3: "delete_only"}[action]
-	switch action {
-	case 3:
-		err = r.deleteMessageErr(ctx, state.ChatID, state.MessageID)
-		resultText = "已删除被举报消息"
-	case 1:
-		err = r.deleteMessageErr(ctx, state.ChatID, state.MessageID)
-		if err == nil {
-			err = r.tg.BanChatMember(ctx, state.ChatID, state.TargetID, false)
-			if err == nil {
-				err = r.tg.UnbanChatMember(ctx, state.ChatID, state.TargetID)
-			}
-		}
-		resultText = "已删除消息并踢出用户"
-	case 2:
-		err = r.tg.BanChatMember(ctx, state.ChatID, state.TargetID, true)
-		if err == nil {
-			err = r.tg.UnbanChatMember(ctx, state.ChatID, state.TargetID)
-		}
-		resultText = "已删除该用户所有消息并踢出用户"
-	}
-	if err != nil {
-		_ = r.logReportAction(ctx, callback, state, actionName, "failed")
-		return err
-	}
-	_ = r.logReportAction(ctx, callback, state, actionName, "success")
-	if callback.Message != nil {
-		_ = r.tg.Call(ctx, "editMessageReplyMarkup", map[string]any{
-			"chat_id": callback.Message.Chat.ID, "message_id": callback.Message.MessageID,
-			"reply_markup": map[string]any{"inline_keyboard": [][]map[string]string{}},
-		}, nil)
-	}
-	return r.tg.AnswerCallback(ctx, callback.ID, resultText, false)
-}
-
-func (r *Runtime) logReportAction(ctx context.Context, callback *CallbackQuery, state reportState, action, result string) error {
-	return r.logValues(ctx, "command", "report_action_clicked", state.ChatID, &callback.From, map[string]any{
-		"actor_user_id": callback.From.ID, "target_user_id": state.TargetID, "command": "/report",
-		"action": action, "result": result,
-		"details": map[string]any{"message_id": state.MessageID, "callback_user_id": callback.From.ID},
-	})
+	return nil
 }
 
 func (r *Runtime) handleCommandConfirm(ctx context.Context, callback *CallbackQuery) error {
@@ -971,8 +902,9 @@ func (r *Runtime) notifyReport(ctx context.Context, state reportState, mode stri
 	if mode == "private" || mode == "both" {
 		markup := map[string]any{"inline_keyboard": reportButtons(state, false, 0)}
 		for _, admin := range admins {
-			if _, sendErr := r.send(ctx, admin.ID, text, map[string]any{"parse_mode": "HTML", "reply_markup": markup}); sendErr != nil {
-				continue
+			payload := map[string]any{"chat_id": admin.ID, "text": text, "parse_mode": "HTML", "reply_markup": markup}
+			if _, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO notification_outbox (event_key,payload_json) VALUES (?,?)", fmt.Sprintf("report-notice:%d:%d", state.CaseID, admin.ID), mustJSON(payload)); err != nil {
+				return 0, err
 			}
 		}
 	}

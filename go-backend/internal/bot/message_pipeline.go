@@ -65,6 +65,7 @@ func (r *Runtime) processContent(ctx context.Context, message *Message) error {
 		_, err := r.keywordReply(ctx, message, text)
 		return err
 	}
+	if handled,err:=r.observeContent(ctx,message);err!=nil||handled{return err}
 	if handled, err := r.keywordRule(ctx, message, text); err != nil || handled {
 		return err
 	}
@@ -512,6 +513,7 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 	result, err := r.callAI(ctx, text, aiInput)
 	if err != nil {
 		_ = r.logAI(ctx, message, text, map[string]any{"status": "error", "error": err.Error()})
+		_ = r.createSafetyReview(ctx,fmt.Sprintf("ai-error:%d:%d",message.Chat.ID,time.Now().Unix()/300),message.Chat.ID,0,0,"system","AI 审核暂不可用："+err.Error(),"")
 		return false, nil
 	}
 	status := stringValue(result["status"])

@@ -40,6 +40,7 @@ var pendingCommands = struct {
 }{values: map[string]pendingCommand{}}
 
 func (r *Runtime) handleModerationCommand(ctx context.Context, message *Message, command string) error {
+	r.moderationCache.Delete(message.Chat.ID)
 	settings, err := r.moderationSettings(ctx, message.Chat.ID)
 	if err != nil {
 		return err
@@ -106,10 +107,14 @@ func (r *Runtime) confirmCommand(ctx context.Context, message *Message, command 
 }
 
 func (r *Runtime) executeModeration(ctx context.Context, message *Message, command string, targetID int64, targetName, reason string, duration int, settings map[string]string) error {
-	return r.commandReply(ctx, message, r.executeModerationText(ctx, message, command, targetID, targetName, reason, duration, settings))
+	text, err := r.executeModerationText(ctx, message, command, targetID, targetName, reason, duration, settings)
+	if err != nil {
+		return err
+	}
+	return r.commandReply(ctx, message, text)
 }
 
-func (r *Runtime) executeModerationText(ctx context.Context, message *Message, command string, targetID int64, targetName, reason string, duration int, settings map[string]string) string {
+func (r *Runtime) executeModerationText(ctx context.Context, message *Message, command string, targetID int64, targetName, reason string, duration int, settings map[string]string) (string, error) {
 	var err error
 	result := "success"
 	var warningCount int
@@ -138,7 +143,7 @@ func (r *Runtime) executeModerationText(ctx context.Context, message *Message, c
 		var remaining *int
 		remaining, err = r.removeWarning(ctx, message.Chat.ID, targetID)
 		if err == nil && remaining == nil {
-			return fmt.Sprintf("用户 %s 当前没有可解除的警告\nID: %s", targetName, idHTML(targetID))
+			return fmt.Sprintf("用户 %s 当前没有可解除的警告\nID: %s", targetName, idHTML(targetID)), nil
 		}
 	}
 	if err != nil {
@@ -146,11 +151,11 @@ func (r *Runtime) executeModerationText(ctx context.Context, message *Message, c
 	}
 	if err != nil {
 		r.logCommand(ctx, message, command, targetID, reason, "failed", err.Error())
-		return commandFailure(command)
+		return "", err
 	}
 	text := commandSuccess(command, targetName, targetID, reason, duration, warningCount, settings)
 	r.logCommand(ctx, message, command, targetID, reason, result, "")
-	return text
+	return text, nil
 }
 
 func (r *Runtime) report(ctx context.Context, message *Message, settings map[string]string, role string) error {
@@ -260,8 +265,8 @@ func (r *Runtime) handleReportCallback(ctx context.Context, callback *CallbackQu
 	if role != "super_admin" && role != "admin" {
 		return r.tg.AnswerCallback(ctx, callback.ID, "仅管理员可以处理举报", true)
 	}
-	if (action == 1 || action == 2) && isChatAdmin(ctx, r.tg, state.ChatID, state.TargetID) {
-		return r.tg.AnswerCallback(ctx, callback.ID, "目标用户是群管理员，已拒绝此操作", true)
+	if !r.mayPunish(ctx, state.ChatID, state.TargetID) {
+		return r.tg.AnswerCallback(ctx, callback.ID, "目标权限无法确认或是管理员，已暂停操作", true)
 	}
 	var err error
 	resultText := "已处理"
@@ -341,6 +346,7 @@ func (r *Runtime) handleCommandConfirm(ctx context.Context, callback *CallbackQu
 		return r.tg.AnswerCallback(ctx, callback.ID, "已取消", false)
 	}
 	message := &Message{MessageID: pending.ConfirmationMessageID, Chat: Chat{ID: pending.ChatID}, From: &callback.From}
+	r.moderationCache.Delete(pending.ChatID)
 	settings, err := r.moderationSettings(ctx, pending.ChatID)
 	if err != nil {
 		return err
@@ -348,11 +354,14 @@ func (r *Runtime) handleCommandConfirm(ctx context.Context, callback *CallbackQu
 	if !truthy(settings[pending.Command+"_enabled"]) || !roleAllowed(settings, pending.Command, r.operatorRole(ctx, pending.ChatID, message)) || !r.mayPunish(ctx, pending.ChatID, pending.TargetID) {
 		return r.tg.AnswerCallback(ctx, callback.ID, "当前策略或目标权限已变化，操作暂停", true)
 	}
-	resultText := r.executeModerationText(ctx, message, pending.Command, pending.TargetID, pending.TargetName, pending.Reason, pending.DurationSeconds, settings)
-	deletePending(parts[1])
+	resultText, err := r.executeModerationText(ctx, message, pending.Command, pending.TargetID, pending.TargetName, pending.Reason, pending.DurationSeconds, settings)
+	if err != nil {
+		return err
+	}
 	if err := r.editCommandConfirmation(ctx, pending, resultText); err != nil {
 		return err
 	}
+	deletePending(parts[1])
 	return r.tg.AnswerCallback(ctx, callback.ID, "已执行", false)
 }
 
@@ -398,13 +407,19 @@ func (r *Runtime) operatorRole(ctx context.Context, chatID int64, message *Messa
 		return "member"
 	}
 	var role string
-	if r.db.QueryRowContext(ctx, "SELECT role FROM admins WHERE telegram_user_id=? AND active=1 LIMIT 1", message.From.ID).Scan(&role) == nil {
+	lookupErr := r.db.QueryRowContext(ctx, "SELECT role FROM admins WHERE telegram_user_id=? AND active=1 LIMIT 1", message.From.ID).Scan(&role)
+	if lookupErr != nil && lookupErr != sql.ErrNoRows {
+		return "unknown"
+	}
+	if lookupErr == nil {
 		if role == "super_admin" {
 			return "super_admin"
 		}
 	}
 	var count int
-	_ = r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM group_bot_admins WHERE chat_id=? AND user_id=? AND active=1 AND management_authorized=1", chatID, message.From.ID).Scan(&count)
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM group_bot_admins WHERE chat_id=? AND user_id=? AND active=1 AND management_authorized=1 AND source='manual'", chatID, message.From.ID).Scan(&count); err != nil {
+		return "unknown"
+	}
 	if count > 0 {
 		return "admin"
 	}
@@ -691,6 +706,11 @@ func (r *Runtime) applyWarnAction(ctx context.Context, chatID, userID int64, set
 	return nil
 }
 func (r *Runtime) restrict(ctx context.Context, chatID, userID int64, until *time.Time) error {
+	release, err := r.db.AcquireLock(ctx, database.ScopedLockName("restriction", fmt.Sprintf("%d:%d", chatID, userID)), 5*time.Second)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if !r.mayPunish(ctx, chatID, userID) {
 		return fmt.Errorf("target permissions unknown or protected")
 	}
@@ -720,6 +740,22 @@ func (r *Runtime) restrict(ctx context.Context, chatID, userID int64, until *tim
 	return r.tg.RestrictChatMember(ctx, chatID, userID, permissions, until)
 }
 func (r *Runtime) unrestrict(ctx context.Context, chatID, userID int64) error {
+	release, err := r.db.AcquireLock(ctx, database.ScopedLockName("restriction", fmt.Sprintf("%d:%d", chatID, userID)), 5*time.Second)
+	if err != nil {
+		return err
+	}
+	defer release()
+	member, err := r.tg.GetChatMember(ctx, chatID, userID)
+	if err != nil {
+		return err
+	}
+	if stringValue(member["status"]) != "restricted" {
+		if stringValue(member["status"]) == "member" || stringValue(member["status"]) == "left" {
+			_, err := r.db.ExecContext(ctx, "DELETE FROM member_restriction_snapshots WHERE chat_id=? AND user_id=?", chatID, userID)
+			return err
+		}
+		return fmt.Errorf("member state does not permit restoration")
+	}
 	var raw, appliedRaw string
 	var priorUntil int64
 	if err := r.db.QueryRowContext(ctx, "SELECT permissions_json,applied_permissions_json,prior_until FROM member_restriction_snapshots WHERE chat_id=? AND user_id=?", chatID, userID).Scan(&raw, &appliedRaw, &priorUntil); err != nil {
@@ -733,24 +769,27 @@ func (r *Runtime) unrestrict(ctx context.Context, chatID, userID int64) error {
 	if !ok {
 		return fmt.Errorf("group permissions unavailable")
 	}
-	member, err := r.tg.GetChatMember(ctx, chatID, userID)
-	if err != nil {
-		return err
-	}
 	var prior, applied map[string]any
 	if json.Unmarshal([]byte(raw), &prior) != nil || json.Unmarshal([]byte(appliedRaw), &applied) != nil {
 		return fmt.Errorf("invalid restriction snapshot")
 	}
-	if stringValue(member["status"]) == "restricted" {
-		for _, field := range permissionFields {
-			if boolValue(member[field]) != boolValue(applied[field]) {
-				return fmt.Errorf("member restrictions changed; manual review required")
-			}
-		}
+	if priorUntil > 0 && priorUntil <= time.Now().Unix() {
+		prior = baseline
+		priorUntil = 0
+	}
+	if priorUntil > time.Now().Unix() && priorUntil < time.Now().Unix()+60 {
+		return fmt.Errorf("previous restriction expires shortly; restoration deferred")
 	}
 	permissions := fullPermissions(false)
 	for _, field := range permissionFields {
 		permissions[field] = boolValue(prior[field]) && boolValue(baseline[field])
+	}
+	if !permissionsEqual(member, applied) {
+		if permissionsEqual(member, permissions) && telegram.Int64(member["until_date"]) == priorUntil {
+			_, err := r.db.ExecContext(ctx, "DELETE FROM member_restriction_snapshots WHERE chat_id=? AND user_id=?", chatID, userID)
+			return err
+		}
+		return fmt.Errorf("member restrictions changed; manual review required")
 	}
 	var until *time.Time
 	if priorUntil > time.Now().Unix()+60 {

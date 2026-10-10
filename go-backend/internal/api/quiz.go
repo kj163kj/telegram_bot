@@ -529,6 +529,10 @@ func (s *Server) grade(ctx context.Context, token *quizToken, submitted map[int6
 	channelRequired := false
 	channelVerified := false
 	cooldownSeconds := 0
+	initialOutcome := map[string]any{"passed": passed, "approved": false, "human_verification_completed": passed, "correct": correctCount, "total": total, "required_correct_count": required, "score": math.Round(float64(correctCount)/float64(total)*10000) / 10000}
+	if _, err := s.store.DB().Exec(ctx, "UPDATE quiz_tokens SET outcome_json=? WHERE token=?", mustJSON(initialOutcome), token.Token); err != nil {
+		return nil, err
+	}
 	if passed {
 		if _, err := s.store.DB().Exec(ctx, "UPDATE quiz_tokens SET human_verification_completed=1 WHERE token=? AND used=0", token.Token); err != nil {
 			return nil, err
@@ -548,14 +552,9 @@ func (s *Server) grade(ctx context.Context, token *quizToken, submitted map[int6
 			minutes = 0
 		}
 		cooldownSeconds = minutes * 60
-		s.deleteVerificationMessage(ctx, token)
-		if err := s.resolveJoin(ctx, token, "decline"); err != nil {
+		if err := s.resolveJoin(verification.WithCompletion(ctx, "failure", cooldownSeconds), token, "decline"); err != nil {
 			return nil, err
 		}
-		if err := s.banVerificationFailure(ctx, token, cooldownSeconds); err != nil {
-			return nil, err
-		}
-		_, _ = s.sendVerificationNotifications(ctx, token, "failure", cooldownSeconds)
 	}
 	score := math.Round(float64(correctCount)/float64(total)*10000) / 10000
 	_ = s.logEvent(ctx, "verification", "quiz_submit", token, map[string]any{"result": func() string {
@@ -585,6 +584,9 @@ func (s *Server) passWithoutQuestions(ctx context.Context, token *quizToken) (ma
 		return nil, err
 	}
 	token.HumanVerificationCompleted = true
+	if _, err := s.store.DB().Exec(ctx, "UPDATE quiz_tokens SET outcome_json=? WHERE token=?", mustJSON(map[string]any{"passed": true, "approved": false, "human_verification_completed": true, "correct": 0, "total": 0, "score": 1, "cooldown_seconds": 0}), token.Token); err != nil {
+		return nil, err
+	}
 	completion, err := s.finalize(ctx, token)
 	if err != nil {
 		return nil, err
@@ -623,9 +625,7 @@ func (s *Server) finalize(ctx context.Context, token *quizToken) (completion, er
 	if err := s.resolveJoin(ctx, token, "approve"); err != nil {
 		return completion{}, err
 	}
-	deleted := s.deleteVerificationMessage(ctx, token)
-	_, _ = s.sendVerificationNotifications(ctx, token, "success", 0)
-	return completion{Approved: true, ChannelRequired: required, ChannelVerified: verified, MessageDeleted: deleted}, nil
+	return completion{Approved: true, ChannelRequired: required, ChannelVerified: verified}, nil
 }
 
 func verificationReady(humanCompleted, channelRequired, channelVerified bool) bool {

@@ -16,15 +16,15 @@ requires final integration, race and browser regression before release.
 | 5 | Implemented | Preserve order when AI moves to separate workers |
 | 6 | Implemented | Unknown/foreign command browser and bot regression |
 | 7 | Implemented | Superseded attempt regression |
-| 8 | Partial | Recover terminal cleanup steps |
+| 8 | Partial | Frozen completion jobs implemented and recovery tested; final member decision checks pending |
 | 9 | Partial | Validate every configuration duration at write time |
-| 10 | Partial | Restriction snapshot concurrency and restore regression |
-| 11 | Partial | Crash recovery for scheduled permission transitions |
+| 10 | Partial | Member concurrency locks/expired snapshot handling implemented; broader restore regression pending |
+| 11 | Implemented | Persisted intents, current state reconciliation and conflict regression passed |
 | 12 | Partial | Atomic warning revocation and escalation recovery |
-| 13 | Partial | Recheck callback and backend Telegram permissions |
+| 13 | Partial | Fresh callback/operator lookups implemented; backend Telegram grants pending |
 | 14 | Partial | Expose separate notification/management/backend grants |
 | 15 | Partial | Persist trusted result targets and callback policy checks |
-| 16 | Partial | Reconcile unknown outcomes and notification recovery |
+| 16 | Partial | Verification completion, join event dedupe and known-state mutation reconciliation implemented; general action recovery pending |
 | 17 | Partial | AI workers, task heartbeats and lease tests |
 | 18 | Partial | Show cleanup success/failure/skipped counts |
 | 19 | Implemented | Failure queue interface and lease regression |
@@ -57,6 +57,8 @@ requires final integration, race and browser regression before release.
 - Isolated MySQL tests passed for verification, moderation, expiry,
   snapshot immutability, concurrent decisions and queue fairness.
 - Frontend production build passed before the latest question manager edits.
+- MySQL completion retry and scheduled permission crash/conflict tests passed.
+- Remote SSH closed connections during tests; local isolated MySQL 8.4 now used.
 - Final race tests, browser tests, deployment and 24-hour observation pending.
 
 ## Release Gate

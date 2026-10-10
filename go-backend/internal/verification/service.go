@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"telegram-verify/go-backend/internal/actions"
@@ -37,12 +38,18 @@ func Decide(ctx context.Context, db *database.DB, tg *telegram.Client, token, de
 	}
 	if used {
 		if prior == decision && status == decision+"d" {
+			if err := Complete(ctx, db, tg, token); err != nil {
+				slog.Warn("verification completion pending recovery", "token", token, "error", err)
+			}
 			return nil
 		}
 		return ErrStale
 	}
 	if prior != "" && prior != decision {
 		return ErrStale
+	}
+	if err := prepareCompletion(ctx, db, token, decision); err != nil {
+		return err
 	}
 	if _, err := db.ExecContext(ctx, "UPDATE quiz_tokens SET decision=?,status='deciding' WHERE token=? AND used=0", decision, token); err != nil {
 		return err
@@ -57,7 +64,7 @@ func Decide(ctx context.Context, db *database.DB, tg *telegram.Client, token, de
 		member, lookupErr := tg.GetChatMember(ctx, chatID, userID)
 		state, _ := member["status"].(string)
 		if lookupErr == nil && decision == "approve" && (state == "member" || state == "administrator" || state == "creator" || state == "restricted" && member["is_member"] == true) {
-			err = nil
+			err = actions.Confirm(actionCtx, method, map[string]any{"chat_id": chatID, "user_id": userID}, true)
 		}
 	}
 	if err != nil {
@@ -65,5 +72,10 @@ func Decide(ctx context.Context, db *database.DB, tg *telegram.Client, token, de
 		return err
 	}
 	_, err = db.ExecContext(ctx, "UPDATE quiz_tokens SET used=1,status=?,last_error=NULL,retry_at=NULL WHERE token=? AND used=0", decision+"d", token)
+	if err == nil {
+		if completionErr := Complete(ctx, db, tg, token); completionErr != nil {
+			slog.Warn("verification completion pending recovery", "token", token, "error", completionErr)
+		}
+	}
 	return err
 }

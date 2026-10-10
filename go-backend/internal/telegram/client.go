@@ -60,7 +60,58 @@ func (c *Client) Call(ctx context.Context, method string, payload any, result an
 	if strings.HasPrefix(method, "get") || method == "answerCallbackQuery" || method == "setWebhook" || method == "deleteWebhook" {
 		return c.call(ctx, method, payload, result)
 	}
-	return actions.Execute(ctx, method, payload, result, func(frozen json.RawMessage, target any) error { return c.call(ctx, method, frozen, target) }, func(err error) bool { var apiErr *APIError; return errors.As(err, &apiErr) })
+	err := actions.Execute(ctx, method, payload, result, func(frozen json.RawMessage, target any) error { return c.call(ctx, method, frozen, target) }, func(err error) bool { var apiErr *APIError; return errors.As(err, &apiErr) })
+	if errors.Is(err, actions.ErrUnknown) {
+		frozen, loadErr := actions.FrozenPayload(ctx, method, payload)
+		if loadErr != nil {
+			return err
+		}
+		confirmed, lookupErr := c.reconcileMutation(ctx, method, frozen)
+		if lookupErr == nil && confirmed {
+			return actions.Confirm(ctx, method, payload, true)
+		}
+	}
+	return err
+}
+
+func (c *Client) reconcileMutation(ctx context.Context, method string, payload any) (bool, error) {
+	if method != "banChatMember" && method != "unbanChatMember" && method != "restrictChatMember" {
+		return false, nil
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return false, err
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return false, err
+	}
+	member, err := c.GetChatMember(ctx, fields["chat_id"], Int64(fields["user_id"]))
+	if err != nil {
+		return false, err
+	}
+	state, _ := member["status"].(string)
+	switch method {
+	case "banChatMember":
+		if fields["revoke_messages"] == true {
+			return false, nil
+		}
+		return state == "kicked" && Int64(member["until_date"]) == Int64(fields["until_date"]), nil
+	case "unbanChatMember":
+		return state == "left", nil
+	case "restrictChatMember":
+		permissions, ok := fields["permissions"].(map[string]any)
+		if !ok || state != "restricted" || Int64(member["until_date"]) != Int64(fields["until_date"]) {
+			return false, nil
+		}
+		for field, wanted := range permissions {
+			if current, ok := member[field].(bool); !ok || current != wanted {
+				return false, nil
+			}
+		}
+		return true, nil
+	}
+	return false, nil
 }
 
 func (c *Client) call(ctx context.Context, method string, payload any, result any) error {

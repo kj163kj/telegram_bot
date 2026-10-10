@@ -322,10 +322,6 @@ func (s *Server) manualResolve(w http.ResponseWriter, r *http.Request, action st
 		internalError(w, err)
 		return
 	}
-	if action == "approve" {
-		_, _ = s.store.DB().Exec(r.Context(), "DELETE FROM verification_cooldowns WHERE user_id=? AND chat_id=?", userID, payload.ChatID)
-	}
-	_ = s.deleteVerificationMessage(r.Context(), &token)
 	_ = s.logEvent(r.Context(), "verification", "manual_"+action, &token, map[string]any{"action": action, "result": action + "d"})
 	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
 }

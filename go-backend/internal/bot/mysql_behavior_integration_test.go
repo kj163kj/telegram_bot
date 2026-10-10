@@ -212,6 +212,8 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 	calls.payloads = nil
 	calls.Unlock()
 	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_tokens WHERE token=?", expiredToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM verification_completions WHERE token=?", expiredToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM action_ledger WHERE event_key IN (?,?)", "verify:"+expiredToken, "verify:"+expiredToken+":completion")
 	_, err = db.ExecContext(ctx, `INSERT INTO quiz_tokens (token,user_id,chat_id,tg_user_chat_id,group_message_id,private_message_id,username,first_name,verification_mode,expires_at,used) VALUES (?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP()-INTERVAL 1 MINUTE,0)`, expiredToken, memberID, chatID, memberID, 8123, 8124, "fixture_reporter", "Reporter", "full_quiz")
 	_, _ = db.ExecContext(ctx, `INSERT INTO verification_current (chat_id,user_id,token) VALUES (?,?,?) ON DUPLICATE KEY UPDATE token=VALUES(token)`, chatID, memberID, expiredToken)
 	if err != nil {
@@ -231,7 +233,7 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 	expiryMethods := append([]string(nil), calls.methods...)
 	expiryPayloads := append([]map[string]any(nil), calls.payloads...)
 	calls.Unlock()
-	wantOrder := []string{"getChatMember", "declineChatJoinRequest", "getChatMember", "banChatMember", "deleteMessage", "deleteMessage", "sendMessage", "sendMessage"}
+	wantOrder := []string{"getChatMember", "declineChatJoinRequest", "getChatMember", "banChatMember", "sendMessage", "sendMessage"}
 	if len(expiryMethods) < len(wantOrder) {
 		t.Fatalf("verification expiry calls=%v, want prefix %v", expiryMethods, wantOrder)
 	}
@@ -240,8 +242,9 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 			t.Fatalf("verification expiry calls=%v, want prefix %v", expiryMethods, wantOrder)
 		}
 	}
-	if int64(expiryPayloads[4]["message_id"].(float64)) != 8123 || int64(expiryPayloads[5]["message_id"].(float64)) != 8124 {
-		t.Fatalf("verification messages were not deleted first: %#v", expiryPayloads[:2])
+	var queued int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM bot_message_delete_queue WHERE chat_id IN (?,?) AND message_id IN (8123,8124)", chatID, memberID).Scan(&queued); err != nil || queued != 2 {
+		t.Fatalf("cleanup not persisted: %d %v", queued, err)
 	}
 	banUntil, ok := expiryPayloads[3]["until_date"].(float64)
 	if !ok || int64(banUntil) <= time.Now().Unix() {

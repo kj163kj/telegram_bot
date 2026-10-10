@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"telegram-verify/go-backend/internal/actions"
@@ -252,10 +251,19 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 		return err
 	}
 	err = r.db.InTx(ctx, func(tx *sql.Tx) error {
+		var existing string
+		lookupErr := tx.QueryRowContext(ctx, "SELECT token FROM quiz_tokens WHERE request_event_key=?", actions.Event(ctx)).Scan(&existing)
+		if lookupErr == nil {
+			token = existing
+			return nil
+		}
+		if lookupErr != sql.ErrNoRows {
+			return lookupErr
+		}
 		if _, err := tx.ExecContext(ctx, "UPDATE quiz_tokens SET used=1,status='superseded' WHERE chat_id=? AND user_id=? AND used=0", event.Chat.ID, event.From.ID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO quiz_tokens (token,user_id,chat_id,tg_user_chat_id,username,first_name,verification_mode,expires_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP()+INTERVAL ? MINUTE)`, token, event.From.ID, event.Chat.ID, firstNonZero(event.UserChatID, event.From.ID), nullString(event.From.Username), nullString(event.From.FirstName), mode, expires); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO quiz_tokens (token,user_id,chat_id,tg_user_chat_id,username,first_name,verification_mode,expires_at,request_event_key) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP()+INTERVAL ? MINUTE,?)`, token, event.From.ID, event.Chat.ID, firstNonZero(event.UserChatID, event.From.ID), nullString(event.From.Username), nullString(event.From.FirstName), mode, expires, nullString(actions.Event(ctx))); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO verification_current (chat_id,user_id,token) VALUES (?,?,?) ON DUPLICATE KEY UPDATE token=VALUES(token)`, event.Chat.ID, event.From.ID, token)
@@ -263,6 +271,14 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 	})
 	if err != nil {
 		return err
+	}
+	var currentToken string
+	var tokenUsed bool
+	if err := r.db.QueryRowContext(ctx, "SELECT q.used,c.token FROM quiz_tokens q JOIN verification_current c ON c.chat_id=q.chat_id AND c.user_id=q.user_id WHERE q.token=?", token).Scan(&tokenUsed, &currentToken); err != nil {
+		return err
+	}
+	if tokenUsed || currentToken != token {
+		return nil
 	}
 	site, _ := r.store.Setting(ctx, "site_url", "")
 	verifyURL := strings.TrimRight(site, "/") + "/quiz?token=" + token
@@ -399,8 +415,6 @@ func (r *Runtime) handleCallback(ctx context.Context, callback *CallbackQuery) e
 		if err := verification.Decide(ctx, r.db, r.tg, token, "approve"); err != nil {
 			return err
 		}
-		_, _ = r.db.ExecContext(ctx, "DELETE FROM verification_cooldowns WHERE user_id=? AND chat_id=?", userID, chatID)
-		r.deleteVerificationMessages(ctx, callback.Message.Chat.ID, privateChatID, callback.Message.MessageID, privateMessageID)
 		_ = r.tg.AnswerCallback(ctx, callback.ID, "已通过该用户的入群申请", false)
 		return r.logValues(ctx, "verification", "skip_verify", chatID, &callback.From, map[string]any{
 			"actor_user_id": callback.From.ID, "target_user_id": userID, "action": "approve", "result": "approved",
@@ -448,10 +462,6 @@ FROM quiz_tokens WHERE token=? AND used=0`, token).Scan(&userID, &chatID, &priva
 	if err := verification.Decide(ctx, r.db, r.tg, token, "decline"); err != nil {
 		return err
 	}
-	if groupMessageID == 0 {
-		groupMessageID = callback.Message.MessageID
-	}
-	r.deleteVerificationMessages(ctx, chatID, privateChatID, groupMessageID, privateMessageID)
 	_ = r.tg.AnswerCallback(ctx, callback.ID, "已拒绝该用户的入群申请", false)
 	return r.logValues(ctx, "verification", "manual_decline", chatID, &callback.From, map[string]any{
 		"actor_user_id":  callback.From.ID,
@@ -843,39 +853,11 @@ func boolValue(value any) bool {
 	}
 }
 
-var adminStatusCache = struct {
-	sync.Mutex
-	values map[[2]int64]cachedAdminStatus
-}{values: map[[2]int64]cachedAdminStatus{}}
-
-type cachedAdminStatus struct {
-	admin bool
-	at    time.Time
-}
-
 func isChatAdmin(ctx context.Context, tg *telegram.Client, chatID, userID int64) bool {
-	key := [2]int64{chatID, userID}
-	adminStatusCache.Lock()
-	if cached, ok := adminStatusCache.values[key]; ok && time.Since(cached.at) < time.Minute {
-		adminStatusCache.Unlock()
-		return cached.admin
-	}
-	if len(adminStatusCache.values) >= 4096 {
-		for cachedKey, cached := range adminStatusCache.values {
-			if time.Since(cached.at) >= time.Minute || len(adminStatusCache.values) > 3072 {
-				delete(adminStatusCache.values, cachedKey)
-			}
-		}
-	}
-	adminStatusCache.Unlock()
 	member, err := tg.GetChatMember(ctx, chatID, userID)
 	if err != nil {
 		return false
 	}
 	status := stringValue(member["status"])
-	admin := status == "creator" || status == "administrator"
-	adminStatusCache.Lock()
-	adminStatusCache.values[key] = cachedAdminStatus{admin: admin, at: time.Now()}
-	adminStatusCache.Unlock()
-	return admin
+	return status == "creator" || status == "administrator"
 }

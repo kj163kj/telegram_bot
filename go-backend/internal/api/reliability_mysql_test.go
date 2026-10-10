@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -26,9 +27,15 @@ func TestMySQLSnapshotAndDecisionRace(t *testing.T) {
 	cfg := config.Load()
 	var decisions atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		decisions.Add(1)
+		if strings.HasSuffix(r.URL.Path, "ChatJoinRequest") {
+			decisions.Add(1)
+		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"ok":true,"result":true}`)
+		if strings.HasSuffix(r.URL.Path, "sendMessage") {
+			fmt.Fprint(w, `{"ok":true,"result":{"message_id":12345}}`)
+		} else {
+			fmt.Fprint(w, `{"ok":true,"result":true}`)
+		}
 	}))
 	defer upstream.Close()
 	cfg.TelegramAPIBaseURL = upstream.URL

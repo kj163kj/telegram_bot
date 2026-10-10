@@ -174,6 +174,8 @@ func TestMySQLQuizFlow(t *testing.T) {
 	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_tokens WHERE token=?", token)
 	_, _ = db.ExecContext(ctx, "DELETE FROM action_ledger WHERE event_key=?", "verify:"+token)
 	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_logs WHERE verification_token=?", token)
+	_, _ = db.ExecContext(ctx, "DELETE FROM verification_completions WHERE token=?", token)
+	_, _ = db.ExecContext(ctx, "DELETE FROM action_ledger WHERE event_key=?", "verify:"+token+":completion")
 	_, err = db.ExecContext(ctx, `INSERT INTO quiz_tokens (token,user_id,chat_id,tg_user_chat_id,group_message_id,username,first_name,verification_mode,expires_at) VALUES (?,?,?,?,?,?,?,?,UTC_TIMESTAMP()+INTERVAL 10 MINUTE)`, token, userID, chatID, userID, 880000, "quiz_user", "Quiz", "full_quiz")
 	_, _ = db.ExecContext(ctx, `INSERT INTO verification_current (chat_id,user_id,token) VALUES (?,?,?) ON DUPLICATE KEY UPDATE token=VALUES(token)`, chatID, userID, token)
 	if err != nil {
@@ -218,6 +220,8 @@ func TestMySQLQuizFlow(t *testing.T) {
 	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_tokens WHERE token=?", channelToken)
 	_, _ = db.ExecContext(ctx, "DELETE FROM action_ledger WHERE event_key=?", "verify:"+channelToken)
 	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_logs WHERE verification_token=?", channelToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM verification_completions WHERE token=?", channelToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM action_ledger WHERE event_key=?", "verify:"+channelToken+":completion")
 	_, err = db.ExecContext(ctx, `INSERT INTO quiz_tokens (token,user_id,chat_id,tg_user_chat_id,group_message_id,private_message_id,username,first_name,verification_mode,expires_at) VALUES (?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP()+INTERVAL 10 MINUTE)`, channelToken, userID, chatID, userID, 880020, 880021, "quiz_user", "Quiz", "full_quiz")
 	_, _ = db.ExecContext(ctx, `UPDATE verification_current SET token=? WHERE chat_id=? AND user_id=?`, channelToken, chatID, userID)
 	if err != nil {
@@ -270,6 +274,8 @@ func TestMySQLQuizFlow(t *testing.T) {
 	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_tokens WHERE token=?", failedToken)
 	_, _ = db.ExecContext(ctx, "DELETE FROM action_ledger WHERE event_key=?", "verify:"+failedToken)
 	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_logs WHERE verification_token=?", failedToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM verification_completions WHERE token=?", failedToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM action_ledger WHERE event_key=?", "verify:"+failedToken+":completion")
 	_, err = db.ExecContext(ctx, `INSERT INTO quiz_tokens (token,user_id,chat_id,tg_user_chat_id,group_message_id,private_message_id,username,first_name,verification_mode,expires_at) VALUES (?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP()+INTERVAL 10 MINUTE)`, failedToken, userID, chatID, userID, 880010, 880011, "quiz_user", "Quiz", "full_quiz")
 	_, _ = db.ExecContext(ctx, `UPDATE verification_current SET token=? WHERE chat_id=? AND user_id=?`, failedToken, chatID, userID)
 	if err != nil {
@@ -288,7 +294,7 @@ func TestMySQLQuizFlow(t *testing.T) {
 	failureMethods := append([]string(nil), calls.methods...)
 	failurePayloads := append([]map[string]any(nil), calls.payloads...)
 	calls.Unlock()
-	wantOrder := []string{"deleteMessage", "deleteMessage", "declineChatJoinRequest", "getChatMember", "banChatMember", "sendMessage", "sendMessage"}
+	wantOrder := []string{"declineChatJoinRequest", "getChatMember", "banChatMember", "sendMessage", "sendMessage"}
 	if len(failureMethods) < len(wantOrder) {
 		t.Fatalf("verification failure calls=%v, want prefix %v", failureMethods, wantOrder)
 	}
@@ -297,10 +303,11 @@ func TestMySQLQuizFlow(t *testing.T) {
 			t.Fatalf("verification failure calls=%v, want prefix %v", failureMethods, wantOrder)
 		}
 	}
-	if int64(failurePayloads[0]["message_id"].(float64)) != 880010 || int64(failurePayloads[1]["message_id"].(float64)) != 880011 {
-		t.Fatalf("verification messages were not deleted first: %#v", failurePayloads[:2])
+	var queued int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM bot_message_delete_queue WHERE chat_id IN (?,?) AND message_id IN (880010,880011)", chatID, userID).Scan(&queued); err != nil || queued != 2 {
+		t.Fatalf("cleanup was not persisted: %d %v", queued, err)
 	}
-	banUntil, ok := failurePayloads[4]["until_date"].(float64)
+	banUntil, ok := failurePayloads[2]["until_date"].(float64)
 	if !ok || int64(banUntil) <= time.Now().Unix() {
 		t.Fatalf("verification failure did not use a temporary ban: %#v", failurePayloads[3])
 	}

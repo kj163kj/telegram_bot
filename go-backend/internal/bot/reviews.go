@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+
+	"telegram-verify/go-backend/internal/actions"
 )
 
 func (r *Runtime) createAIReview(ctx context.Context, message *Message, text string, result map[string]any) error {
@@ -50,6 +52,10 @@ func (r *Runtime) mayPunish(ctx context.Context, chatID, userID int64) bool {
 	switch stringValue(member["status"]) {
 	case "member", "restricted", "left":
 		return true
+	case "kicked":
+		var count int
+		err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM action_ledger WHERE event_key=? AND method='banChatMember' AND status IN ('succeeded','unknown','running') AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.chat_id'))=? AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.user_id'))=?`, actions.Event(ctx), fmt.Sprint(chatID), fmt.Sprint(userID)).Scan(&count)
+		return err == nil && count > 0
 	default:
 		return false
 	}

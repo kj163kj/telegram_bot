@@ -98,6 +98,9 @@ func (r *Runtime) processMessageDeletes(ctx context.Context) error {
 }
 
 func (r *Runtime) processExpiredTokens(ctx context.Context) error {
+	if err := r.processVerificationCompletions(ctx); err != nil {
+		return err
+	}
 	items, err := r.queryMaps(ctx, "SELECT token FROM quiz_tokens WHERE used=0 AND expires_at<=UTC_TIMESTAMP() AND (retry_at IS NULL OR retry_at<=UTC_TIMESTAMP()) ORDER BY expires_at LIMIT 100")
 	if err != nil {
 		return err
@@ -130,39 +133,25 @@ func (r *Runtime) expireToken(ctx context.Context, token string) error {
 	if err != nil {
 		return err
 	}
-	if activeMemberStatus(stringValue(member["status"]), boolValue(member["is_member"])) {
+	if activeMemberStatus(stringValue(member["status"]), boolValue(member["is_member"])) && stringValue(item["decision"]) != "approve" {
 		_, err = r.db.ExecContext(ctx, "UPDATE quiz_tokens SET used=1,status='already_member' WHERE token=?", token)
 		return err
 	}
 	decision := firstNonEmpty(stringValue(item["decision"]), "decline")
-	if err := verification.Decide(ctx, r.db, r.tg, token, decision); err != nil {
-		return err
-	}
 	settings, err := r.groupSettings(ctx, chatID)
 	if err != nil {
 		return err
 	}
+	if err := verification.Decide(verification.WithCompletion(ctx, "timeout", intSetting(settings, "cooldown_minutes", 10)*60), r.db, r.tg, token, decision); err != nil {
+		return err
+	}
 	if decision == "decline" {
-		if err := r.banVerificationFailure(ctx, chatID, userID, intSetting(settings, "cooldown_minutes", 10)); err != nil {
-			return err
-		}
-		_, err = r.db.ExecContext(ctx, "INSERT INTO quiz_logs (user_id,chat_id,username,first_name,total,correct,passed) VALUES (?,?,?,?,0,0,0)", userID, chatID, item["username"], item["first_name"])
+		_, err = r.db.ExecContext(ctx, "INSERT IGNORE INTO quiz_logs (verification_token,user_id,chat_id,username,first_name,total,correct,passed) VALUES (?,?,?,?,?,0,0,0)", token, userID, chatID, item["username"], item["first_name"])
 		if err != nil {
 			return err
 		}
 	}
-	privateChatID := firstNonZero(telegram.Int64(item["tg_user_chat_id"]), userID)
-	_ = r.deleteVerificationMessages(ctx, chatID, privateChatID, telegram.Int64(item["group_message_id"]), telegram.Int64(item["private_message_id"]))
 	user := User{ID: userID, Username: stringValue(item["username"]), FirstName: stringValue(item["first_name"])}
-	for _, scope := range []string{"group", "private"} {
-		if truthy(settings["verification_timeout_"+scope+"_enabled"]) {
-			target := chatID
-			if scope == "private" {
-				target = privateChatID
-			}
-			r.sendTemporary(ctx, target, render(settings["verification_timeout_"+scope+"_message"], templateValues(user, r.chatTitle(ctx, chatID), nil)), settings["verification_timeout_"+scope+"_buttons"], 30*time.Second)
-		}
-	}
 	return r.log(ctx, "verification", "verification_timeout", chatID, user, map[string]any{"result": decision + "d", "action": decision})
 }
 
@@ -179,7 +168,7 @@ func (r *Runtime) processScheduledRestrictions(ctx context.Context) error {
 		return err
 	}
 	defer release()
-	rows, err := r.queryMaps(ctx, `SELECT DISTINCT chat_id FROM scheduled_restriction_tasks WHERE chat_id<>0 AND active=1 UNION SELECT chat_id FROM scheduled_restriction_states WHERE COALESCE(active_signature,'')<>''`)
+	rows, err := r.queryMaps(ctx, `SELECT DISTINCT chat_id FROM scheduled_restriction_tasks WHERE chat_id<>0 AND active=1 UNION SELECT chat_id FROM scheduled_restriction_states WHERE COALESCE(active_signature,'')<>'' OR intent_json IS NOT NULL`)
 	if err != nil {
 		return err
 	}
@@ -193,6 +182,9 @@ func (r *Runtime) processScheduledRestrictions(ctx context.Context) error {
 
 func (r *Runtime) applyScheduledChat(ctx context.Context, chatID int64) error {
 	if enabled, err := r.groupEnabled(ctx, chatID); err != nil || !enabled {
+		return err
+	}
+	if err := r.recoverScheduledIntent(ctx, chatID); err != nil {
 		return err
 	}
 	tasks, err := r.queryMaps(ctx, "SELECT * FROM scheduled_restriction_tasks WHERE chat_id=? ORDER BY id", chatID)
@@ -266,38 +258,42 @@ func (r *Runtime) applyScheduledChat(ctx context.Context, chatID int64) error {
 		for _, field := range permissionFields {
 			merged[field] = boolValue(merged[field]) && boolValue(baseline[field])
 		}
-		if previous == "" {
-			if _, err := r.db.ExecContext(ctx, `INSERT INTO scheduled_restriction_states (chat_id,active_signature,restore_permissions_json,applied_permissions_json) VALUES (?,'',?,?) ON DUPLICATE KEY UPDATE restore_permissions_json=VALUES(restore_permissions_json),applied_permissions_json=VALUES(applied_permissions_json)`, chatID, mustJSON(baseline), mustJSON(current)); err != nil {
-				return err
+	} else if previous != "" {
+		merged = baseline
+	}
+	intentID, err := newToken()
+	if err != nil {
+		return err
+	}
+	intent := scheduledIntent{ID: intentID, Signature: signature, Before: current, After: merged, Baseline: baseline}
+	for _, task := range tasks {
+		kind := ""
+		id := stringValue(task["id"])
+		if startedIDs[id] {
+			kind = "trigger_message"
+		}
+		if endedIDs[id] {
+			kind = "release_message"
+		}
+		if kind != "" {
+			if text := scheduledMessage(task, kind); text != "" {
+				intent.Notices = append(intent.Notices, scheduledNotice{Key: "schedule:" + intentID + ":" + id + ":" + kind, Text: text})
 			}
 		}
-		if err := r.tg.SetChatPermissions(ctx, chatID, merged, nil); err != nil {
-			return err
-		}
-		_, err = r.db.ExecContext(ctx, `INSERT INTO scheduled_restriction_states (chat_id,active_signature,restore_permissions_json,applied_permissions_json,last_error) VALUES (?,?,?,?,NULL) ON DUPLICATE KEY UPDATE active_signature=VALUES(active_signature),restore_permissions_json=VALUES(restore_permissions_json),applied_permissions_json=VALUES(applied_permissions_json),last_error=NULL`, chatID, signature, mustJSON(baseline), mustJSON(merged))
-		if err != nil {
-			return err
-		}
-	} else if previous != "" {
-		permissions := baseline
-		if err := r.tg.SetChatPermissions(ctx, chatID, permissions, nil); err != nil {
-			return err
-		}
-		_, _ = r.db.ExecContext(ctx, "DELETE FROM scheduled_restriction_states WHERE chat_id=?", chatID)
+	}
+	if _, err := r.db.ExecContext(ctx, `INSERT INTO scheduled_restriction_states (chat_id,active_signature,restore_permissions_json,applied_permissions_json,intent_json) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE intent_json=VALUES(intent_json)`, chatID, previous, mustJSON(baseline), mustJSON(current), mustJSON(intent)); err != nil {
+		return err
+	}
+	if err := r.recoverScheduledIntent(ctx, chatID); err != nil {
+		return err
 	}
 	for _, task := range tasks {
 		id := stringValue(task["id"])
 		if startedIDs[id] {
 			_, _ = r.db.ExecContext(ctx, "UPDATE scheduled_restriction_tasks SET last_state='active',last_applied_at=UTC_TIMESTAMP(),last_error=NULL WHERE id=?", task["id"])
-			if text := scheduledMessage(task, "trigger_message"); text != "" {
-				_, _ = r.send(ctx, chatID, text, map[string]any{"parse_mode": "HTML"})
-			}
 		}
 		if endedIDs[id] {
 			_, _ = r.db.ExecContext(ctx, "UPDATE scheduled_restriction_tasks SET last_state='idle',last_error=NULL WHERE id=?", task["id"])
-			if text := scheduledMessage(task, "release_message"); text != "" {
-				_, _ = r.send(ctx, chatID, text, map[string]any{"parse_mode": "HTML"})
-			}
 		}
 	}
 	return nil
@@ -343,18 +339,28 @@ func (r *Runtime) finalizeChannelToken(ctx context.Context, token string) error 
 	if err := verification.Decide(ctx, r.db, r.tg, token, "approve"); err != nil {
 		return err
 	}
-	privateID := firstNonZero(telegram.Int64(item["tg_user_chat_id"]), userID)
-	r.deleteVerificationMessages(ctx, chatID, privateID, telegram.Int64(item["group_message_id"]), telegram.Int64(item["private_message_id"]))
 	user := User{ID: userID, Username: stringValue(item["username"]), FirstName: stringValue(item["first_name"])}
-	settings, _ := r.groupSettings(ctx, chatID)
-	groupTitle := r.chatTitle(ctx, chatID)
-	if truthy(settings["verification_success_group_enabled"]) {
-		r.sendTemporary(ctx, chatID, render(settings["verification_success_group_message"], templateValues(user, groupTitle, nil)), settings["verification_success_group_buttons"], 30*time.Second)
-	}
-	if truthy(settings["verification_success_private_enabled"]) {
-		r.sendTemporary(ctx, privateID, render(settings["verification_success_private_message"], templateValues(user, groupTitle, nil)), settings["verification_success_private_buttons"], 30*time.Second)
-	}
 	return r.log(ctx, "verification", "all_requirements_completed", chatID, user, map[string]any{"result": "approved", "action": "approve", "details": map[string]any{"token": token, "source": "channel_member_update"}})
+}
+
+func (r *Runtime) processVerificationCompletions(ctx context.Context) error {
+	items, err := r.queryMaps(ctx, `SELECT c.token FROM verification_completions c JOIN quiz_tokens q ON q.token=c.token WHERE c.status='pending' AND q.used=1 AND q.status IN ('approved','declined') AND (c.retry_at IS NULL OR c.retry_at<=UTC_TIMESTAMP()) ORDER BY c.created_at LIMIT 50`)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		token := stringValue(item["token"])
+		release, lockErr := verification.LockToken(ctx, r.db, token)
+		if lockErr != nil {
+			continue
+		}
+		err := verification.Complete(ctx, r.db, r.tg, token)
+		release()
+		if err != nil {
+			slog.Warn("verification completion retry failed", "token", token, "error", err)
+		}
+	}
+	return nil
 }
 
 func (r *Runtime) banVerificationFailure(ctx context.Context, chatID, userID int64, cooldownMinutes int) error {

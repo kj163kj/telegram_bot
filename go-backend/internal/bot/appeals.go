@@ -94,7 +94,7 @@ func (r *Runtime) notifyReviewAdmins(ctx context.Context, id, chatID int64, titl
 	}
 	for _, admin := range admins {
 		payload := map[string]any{"chat_id": admin.ID, "text": fmt.Sprintf("%s #%d\n群：%d\n%s", title, id, chatID, truncate(evidence, 2000))}
-		if _, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO notification_outbox (event_key,payload_json) VALUES (?,?)", fmt.Sprintf("review-notice:%d:%d", id, admin.ID), mustJSON(payload)); err != nil {
+		if _, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO notification_outbox (event_key,chat_id,payload_json) VALUES (?,?,?)", fmt.Sprintf("review-notice:%d:%d", id, admin.ID), chatID, mustJSON(payload)); err != nil {
 			return err
 		}
 	}

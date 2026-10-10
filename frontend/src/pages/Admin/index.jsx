@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, ClipboardList, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Terminal, Trash2, UserCog, UserRound, Users } from 'lucide-react'
-import { adminApi } from '../../api.js'
+import { adminApi, cancelAdminReads } from '../../api.js'
 import Login from './Login.jsx'
 import Dashboard from './Dashboard.jsx'
 import QuestionManager from './QuestionManager.jsx'
@@ -17,6 +17,8 @@ import ProfileManager from './ProfileManager.jsx'
 import LeaveSettingsManager from './LeaveSettingsManager.jsx'
 import MessageControlManager from './MessageControlManager.jsx'
 import SafetyManager from './SafetyManager.jsx'
+import BulkSettings from './BulkSettings.jsx'
+import useDraftProtection from './useDraftProtection.js'
 import InitialSetup from './InitialSetup.jsx'
 
 function navigateAdmin(path) {
@@ -46,6 +48,7 @@ const rootSections = [
 ]
 
 const settingsFeatures = [
+  { key: 'bulk', label: '批量配置', description: '逐群预览与恢复默认值', icon: ListChecks },
   { key: 'appearance', label: '个性化', description: 'Logo / 名称 / 字体', icon: Palette },
   { key: 'system', label: '系统密钥', description: 'Telegram Bot Token', icon: KeyRound },
   { key: 'self_delete', label: '自删功能', description: '机器人消息定时删除', icon: Trash2 },
@@ -58,6 +61,8 @@ const GROUP_ORDER_KEY = 'admin_group_order_v1'
 const PINNED_GROUPS_KEY = 'admin_pinned_groups_v1'
 
 export default function Admin({ appearance, onAppearanceChange }) {
+  useDraftProtection()
+  const [pendingRequests, setPendingRequests] = useState(0)
   const [token, setToken] = useState(localStorage.getItem('admin_token'))
   const [showLogin, setShowLogin] = useState(() => (
     !localStorage.getItem('admin_token') || window.location.pathname === '/admin/login'
@@ -74,14 +79,18 @@ export default function Admin({ appearance, onAppearanceChange }) {
   const [draggedGroupId, setDraggedGroupId] = useState(null)
   const [error, setError] = useState('')
 
+  useLayoutEffect(() => () => cancelAdminReads(), [rootSection, feature, chatId])
+
   const isSuperAdmin = currentUser?.role === 'super_admin'
   const visibleRootSections = isSuperAdmin ? rootSections : rootSections.filter((item) => !['settings', 'users'].includes(item.key))
   const visibleSettingsFeatures = isSuperAdmin ? settingsFeatures : []
 
   useEffect(() => {
     const report = (event) => setError(event.detail.message)
+    const pending = (event) => setPendingRequests(event.detail)
     window.addEventListener('api-error', report)
-    return () => window.removeEventListener('api-error', report)
+    window.addEventListener('api-pending', pending)
+    return () => { window.removeEventListener('api-error', report); window.removeEventListener('api-pending', pending) }
   }, [])
 
   useEffect(() => {
@@ -500,9 +509,10 @@ export default function Admin({ appearance, onAppearanceChange }) {
         </section>
 
         <div className="feature-stage-wrap">
-          <div className="admin-stage">
-            {rootSection === 'settings' && <Settings key={`settings-${feature}`} section={feature} onAppearanceChange={onAppearanceChange} />}
-            {rootSection === 'groups' && feature === 'dashboard' && <Dashboard key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+          <fieldset className="admin-stage" disabled={pendingRequests > 0} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }} aria-busy={pendingRequests > 0}>
+            {rootSection === 'settings' && feature === 'bulk' && <BulkSettings groups={groups} />}
+            {rootSection === 'settings' && feature !== 'bulk' && <Settings key={`settings-${feature}`} section={feature} onAppearanceChange={onAppearanceChange} />}
+            {rootSection === 'groups' && feature === 'dashboard' && <Dashboard key={chatId} chatId={chatId || 0} group={selectedGroup} currentUser={currentUser} />}
             {rootSection === 'groups' && feature === 'safety' && <SafetyManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'questions' && <QuestionManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'keywords' && <KeywordManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
@@ -523,8 +533,8 @@ export default function Admin({ appearance, onAppearanceChange }) {
                 }}
               />
             )}
-          </div>
-          <div className="feature-modal-root" id="admin-feature-modal-root" />
+          </fieldset>
+          <fieldset className="feature-modal-root" id="admin-feature-modal-root" disabled={pendingRequests > 0} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }} />
         </div>
       </section>}
       {!hasFeaturePane && <div className="feature-modal-root" id="admin-feature-modal-root" />}

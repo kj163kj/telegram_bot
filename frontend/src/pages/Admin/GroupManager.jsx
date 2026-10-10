@@ -55,8 +55,7 @@ export default function GroupManager({ chatId = 0, group, onGroupUpdate }) {
   async function toggleGroup() {
     if (!group || Number(chatId) === 0) return
     const nextGroup = { ...group, enabled: group.enabled ? 0 : 1 }
-    await adminApi.setGroupStatus(chatId, !group.enabled)
-    onGroupUpdate?.(nextGroup)
+    try { await adminApi.setGroupStatus(chatId, !group.enabled); onGroupUpdate?.(nextGroup) } catch (err) { setError(err.message) }
   }
 
   async function toggleChannelJoin() {

@@ -16,11 +16,17 @@ import (
 	"time"
 )
 
+var errReviewBlocked = errors.New("review requires a new authorized decision")
+
 func (r *Runtime) persistReport(ctx context.Context, state reportState, evidence, version string) (int64, error) {
 	key := fmt.Sprintf("report:%d:%d:%x", state.ChatID, state.MessageID, sha256.Sum256([]byte(evidence)))
 	var id int64
 	err := r.db.InTx(ctx, func(tx *sql.Tx) error {
-		if version!=""{if _,err:=tx.ExecContext(ctx,"INSERT IGNORE INTO message_versions (chat_id,message_id,update_id,event_key) VALUES (?,?,0,?)",state.ChatID,state.MessageID,version);err!=nil{return err}}
+		if version != "" {
+			if _, err := tx.ExecContext(ctx, "INSERT IGNORE INTO message_versions (chat_id,message_id,update_id,event_key) VALUES (?,?,0,?)", state.ChatID, state.MessageID, version); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, "INSERT IGNORE INTO moderation_reviews (event_key,chat_id,user_id,message_id,evidence,result_json,evidence_version,source) VALUES (?,?,?,?,?,'{}',?,'report')", key, state.ChatID, state.TargetID, state.MessageID, truncate(evidence, 16000), version); err != nil {
 			return err
 		}
@@ -171,25 +177,32 @@ func (r *Runtime) executeReviewDecision(ctx context.Context, id int64) error {
 	}
 	ctx = actions.WithEvent(ctx, r.db, fmt.Sprintf("review:%d", id))
 	chatID, userID := telegram.Int64(row["chat_id"]), telegram.Int64(row["user_id"])
+	ctx, memberRelease, err := r.lockMemberOperation(ctx, chatID, userID)
+	if err != nil {
+		return err
+	}
+	defer memberRelease()
 	enabled, err := r.groupEnabled(ctx, chatID)
 	if err == nil && !enabled {
-		err = fmt.Errorf("群功能已停用")
+		err = fmt.Errorf("%w: 群功能已停用", errReviewBlocked)
 	}
 	if err == nil {
 		allowed, checkErr := r.reviewActorAllowed(ctx, row)
 		err = checkErr
 		if err == nil && !allowed {
-			err = fmt.Errorf("操作者授权已撤销或无法确认")
+			err = fmt.Errorf("%w: 操作者授权已撤销或无法确认", errReviewBlocked)
 		}
 	}
-	if err == nil && (decision.Action=="unmute" || decision.Action=="unban" || decision.Action=="unwarn") {err=r.checkAppealReversal(ctx,row,decision.Action)}
-	if err == nil && decision.Action != "unmute" && decision.Action != "unban" && decision.Action!="unwarn" {
+	if err == nil && (decision.Action == "unmute" || decision.Action == "unban" || decision.Action == "unwarn") {
+		err = r.checkAppealReversal(ctx, row, decision.Action)
+	}
+	if err == nil && decision.Action != "unmute" && decision.Action != "unban" && decision.Action != "unwarn" {
 		if version := stringValue(row["evidence_version"]); version != "" && telegram.Int64(row["message_id"]) > 0 {
 			ctx = context.WithValue(ctx, messageGuardKey{}, messageGuard{chatID, telegram.Int64(row["message_id"]), version})
 			err = r.checkMessageCurrent(ctx)
 		}
 		if err == nil && !r.mayPunish(ctx, chatID, userID) {
-			err = fmt.Errorf("目标权限无法确认或目标是管理员")
+			err = fmt.Errorf("%w: 目标权限无法确认或目标是管理员", errReviewBlocked)
 		}
 	}
 	if err == nil {
@@ -206,8 +219,26 @@ func (r *Runtime) executeReviewDecision(ctx context.Context, id int64) error {
 		case "unmute":
 			err = r.unrestrict(ctx, chatID, userID)
 		case "unban":
-			member,checkErr:=r.tg.GetChatMember(ctx,chatID,userID);err=checkErr;if err==nil && member["status"]!="kicked" && member["status"]!="left"{err=fmt.Errorf("成员状态已变化，请人工核对")};if err==nil{err = r.tg.UnbanChatMember(ctx, chatID, userID)}
-		case "unwarn":_,err=r.removeWarning(ctx,chatID,userID)
+			member, checkErr := r.tg.GetChatMember(ctx, chatID, userID)
+			err = checkErr
+			if err == nil && member["status"] != "kicked" && member["status"] != "left" {
+				err = fmt.Errorf("成员状态已变化，请人工核对")
+			}
+			if err == nil {
+				err = r.tg.UnbanChatMember(ctx, chatID, userID)
+			}
+		case "unwarn":
+			var data struct {
+				PenaltyID int64 `json:"penalty_id"`
+			}
+			err = json.Unmarshal([]byte(stringValue(row["result_json"])), &data)
+			var originalEvent string
+			if err == nil {
+				err = r.db.QueryRowContext(ctx, "SELECT event_key FROM moderation_penalties WHERE id=?", data.PenaltyID).Scan(&originalEvent)
+			}
+			if err == nil {
+				_, err = r.removeSpecificWarning(ctx, chatID, userID, originalEvent)
+			}
 		default:
 			_, err = r.applyContentAction(ctx, chatID, userID, decision.Action, decision.Minutes, decision.Resolution)
 		}
@@ -218,7 +249,7 @@ func (r *Runtime) executeReviewDecision(ctx context.Context, id int64) error {
 		state := "pending"
 		if errors.Is(err, actions.ErrUnknown) {
 			state = "needs_review"
-		} else if !retryable(err) || intValue(row["decision_attempts"], 0) >= 7 || errors.Is(err, errStaleMessage) {
+		} else if !retryable(err) || intValue(row["decision_attempts"], 0) >= 7 || errors.Is(err, errStaleMessage) || errors.Is(err, errReviewBlocked) {
 			state = "failed"
 		}
 		delay := retryAfter(err)
@@ -232,47 +263,38 @@ func (r *Runtime) executeReviewDecision(ctx context.Context, id int64) error {
 		if _, err := tx.ExecContext(finishCtx, "UPDATE moderation_reviews SET status=?,decision_status='done',decision_error=NULL WHERE id=?", decision.Status, id); err != nil {
 			return err
 		}
-		if stringValue(row["source"]) == "appeal" && (decision.Action == "unmute" || decision.Action == "unban" || decision.Action=="unwarn") {
+		if stringValue(row["source"]) == "appeal" && (decision.Action == "unmute" || decision.Action == "unban" || decision.Action == "unwarn") {
 			if _, err := tx.ExecContext(finishCtx, "UPDATE moderation_penalties SET reversed_at=UTC_TIMESTAMP() WHERE id=CAST(JSON_UNQUOTE(JSON_EXTRACT(?, '$.penalty_id')) AS UNSIGNED) AND chat_id=? AND user_id=?", row["result_json"], chatID, userID); err != nil {
 				return err
 			}
 		}
-		reporters, err := tx.QueryContext(finishCtx, "SELECT user_id FROM review_reporters WHERE review_id=?", id)
-		if err != nil {
-			return err
-		}
-		var users []int64
-		for reporters.Next() {
-			var user int64
-			if err := reporters.Scan(&user); err != nil {
-				reporters.Close()
-				return err
-			}
-			users = append(users, user)
-		}
-		err = reporters.Err()
-		reporters.Close()
-		if err != nil {
-			return err
-		}
-		for _, user := range users {
-			payload := map[string]any{"chat_id": user, "text": fmt.Sprintf("工单 #%d 已处理：%s", id, decision.Resolution)}
-			if _, err := tx.ExecContext(finishCtx, "INSERT IGNORE INTO notification_outbox (event_key,payload_json) VALUES (?,?)", fmt.Sprintf("review:%d:reporter:%d", id, user), mustJSON(payload)); err != nil {
-				return err
-			}
-		}
-		return nil
+		return reviewcase.NotifyReporters(finishCtx, tx, id, decision.Resolution)
 	})
 }
 
-func(r *Runtime)checkAppealReversal(ctx context.Context,row map[string]any,action string)error{
- if stringValue(row["source"])!="appeal"{return fmt.Errorf("解除限制只能通过对应处罚的申诉工单执行")}
- var data struct{PenaltyID int64 `json:"penalty_id"`};if err:=json.Unmarshal([]byte(stringValue(row["result_json"])),&data);err!=nil{return err}
- family:=map[string]string{"unmute":"'mute','temp_mute','perm_mute'","unban":"'ban','dban','ban_delete_all'","unwarn":"'warn'"}[action]
- var valid,newer int
- if err:=r.db.QueryRowContext(ctx,"SELECT COUNT(*) FROM moderation_penalties WHERE id=? AND chat_id=? AND user_id=? AND action IN ("+family+") AND reversed_at IS NULL",data.PenaltyID,row["chat_id"],row["user_id"]).Scan(&valid);err!=nil{return err}
- if valid!=1{return fmt.Errorf("处罚已撤销或解除动作不匹配")}
- if err:=r.db.QueryRowContext(ctx,"SELECT COUNT(*) FROM moderation_penalties WHERE id>? AND chat_id=? AND user_id=? AND action IN ("+family+") AND reversed_at IS NULL",data.PenaltyID,row["chat_id"],row["user_id"]).Scan(&newer);err!=nil{return err}
- if newer>0{return fmt.Errorf("存在更新的限制，已暂停解除并保留限制")}
- return nil
+func (r *Runtime) checkAppealReversal(ctx context.Context, row map[string]any, action string) error {
+	if stringValue(row["source"]) != "appeal" {
+		return fmt.Errorf("解除限制只能通过对应处罚的申诉工单执行")
+	}
+	var data struct {
+		PenaltyID int64 `json:"penalty_id"`
+	}
+	if err := json.Unmarshal([]byte(stringValue(row["result_json"])), &data); err != nil {
+		return err
+	}
+	family := map[string]string{"unmute": "'mute','temp_mute','perm_mute'", "unban": "'ban','dban','ban_delete_all'", "unwarn": "'warn'"}[action]
+	var valid, newer int
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM moderation_penalties WHERE id=? AND chat_id=? AND user_id=? AND action IN ("+family+") AND reversed_at IS NULL", data.PenaltyID, row["chat_id"], row["user_id"]).Scan(&valid); err != nil {
+		return err
+	}
+	if valid != 1 {
+		return fmt.Errorf("处罚已撤销或解除动作不匹配")
+	}
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM moderation_penalties WHERE id>? AND chat_id=? AND user_id=? AND action IN ("+family+") AND reversed_at IS NULL", data.PenaltyID, row["chat_id"], row["user_id"]).Scan(&newer); err != nil {
+		return err
+	}
+	if newer > 0 {
+		return fmt.Errorf("存在更新的限制，已暂停解除并保留限制")
+	}
+	return nil
 }

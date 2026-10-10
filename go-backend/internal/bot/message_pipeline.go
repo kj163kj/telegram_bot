@@ -65,7 +65,9 @@ func (r *Runtime) processContent(ctx context.Context, message *Message) error {
 		_, err := r.keywordReply(ctx, message, text)
 		return err
 	}
-	if handled,err:=r.observeContent(ctx,message);err!=nil||handled{return err}
+	if handled, err := r.observeContent(ctx, message); err != nil || handled {
+		return err
+	}
 	if handled, err := r.keywordRule(ctx, message, text); err != nil || handled {
 		return err
 	}
@@ -94,6 +96,9 @@ func (r *Runtime) keywordReply(ctx context.Context, message *Message, text strin
 	}
 	admin := isChatAdmin(ctx, r.tg, message.Chat.ID, message.From.ID)
 	for _, row := range rows {
+		if !topicMatches(row, message.MessageThreadID) {
+			continue
+		}
 		if admin && boolValue(row["ignore_admins"]) {
 			continue
 		}
@@ -165,6 +170,9 @@ func (r *Runtime) keywordRule(ctx context.Context, message *Message, text string
 	}
 	admin := isChatAdmin(ctx, r.tg, message.Chat.ID, message.From.ID)
 	for _, row := range rows {
+		if !topicMatches(row, message.MessageThreadID) {
+			continue
+		}
 		if admin && boolValue(row["ignore_admins"]) {
 			continue
 		}
@@ -496,6 +504,10 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 	if err != nil {
 		return false, err
 	}
+	bundle = topicRules(bundle, message.MessageThreadID)
+	if len(bundle) == 0 {
+		return false, nil
+	}
 	contexts.mu.Lock()
 	if time.Since(contexts.updated[message.Chat.ID]) > 5*time.Minute {
 		delete(contexts.values, message.Chat.ID)
@@ -513,7 +525,7 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 	result, err := r.callAI(ctx, text, aiInput)
 	if err != nil {
 		_ = r.logAI(ctx, message, text, map[string]any{"status": "error", "error": err.Error()})
-		_ = r.createSafetyReview(ctx,fmt.Sprintf("ai-error:%d:%d",message.Chat.ID,time.Now().Unix()/300),message.Chat.ID,0,0,"system","AI 审核暂不可用："+err.Error(),"")
+		_ = r.createSafetyReview(ctx, fmt.Sprintf("ai-error:%d:%d", message.Chat.ID, time.Now().Unix()/300), message.Chat.ID, 0, 0, "system", "AI 审核暂不可用："+err.Error(), "")
 		return false, nil
 	}
 	status := stringValue(result["status"])
@@ -542,6 +554,7 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 		if err != nil {
 			return true, err
 		}
+		freshRules = topicRules(freshRules, message.MessageThreadID)
 		if mustJSON(freshSettings) != mustJSON(settings) || mustJSON(freshRules) != mustJSON(bundle) {
 			result["reason"] = "审核期间策略已变化"
 			return true, r.createAIReview(ctx, message, text, result)

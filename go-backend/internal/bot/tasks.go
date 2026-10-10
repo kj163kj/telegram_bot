@@ -491,6 +491,11 @@ func (r *Runtime) deleteMessageErr(ctx context.Context, chatID, messageID int64)
 	return r.tg.DeleteMessage(ctx, chatID, messageID)
 }
 func (r *Runtime) applyContentAction(ctx context.Context, chatID, userID int64, action string, minutes int, reason string) (count int, err error) {
+	ctx, release, err := r.lockMemberOperation(ctx, chatID, userID)
+	if err != nil {
+		return 0, err
+	}
+	defer release()
 	defer func() {
 		if action == "" || action == "none" {
 			return

@@ -122,21 +122,27 @@ func (r *Runtime) businessMetrics(w http.ResponseWriter, req *http.Request) {
 	ctx, cancel := context.WithTimeout(req.Context(), 3*time.Second)
 	defer cancel()
 	queries := map[string]string{
-		"telegram_pending":    "SELECT COUNT(*) FROM telegram_update_queue WHERE status='pending'",
-		"telegram_failed":     "SELECT COUNT(*) FROM telegram_update_queue WHERE status='failed'",
-		"content_pending":     "SELECT COUNT(*) FROM content_jobs WHERE status IN ('pending','processing')",
-		"content_failed":      "SELECT COUNT(*) FROM content_jobs WHERE status='failed'",
-		"reviews_pending":     "SELECT COUNT(*) FROM moderation_reviews WHERE status IN ('pending','in_progress')",
-		"actions_unknown":     "SELECT COUNT(*) FROM action_ledger WHERE status IN ('running','unknown')",
-		"deletion_failed":     "SELECT COUNT(*) FROM bot_message_delete_queue WHERE status='failed'",
-		"ai_calls_today":      "SELECT COALESCE(SUM(call_count),0) FROM ai_model_usage WHERE usage_day=UTC_DATE()",
-		"ai_failures_today":   "SELECT COALESCE(SUM(failure_count),0) FROM ai_model_usage WHERE usage_day=UTC_DATE()",
-		"ai_latency_ms_today": "SELECT COALESCE(SUM(latency_ms),0) FROM ai_model_usage WHERE usage_day=UTC_DATE()",
+		"telegram_pending":      "SELECT COUNT(*) FROM telegram_update_queue WHERE status='pending'",
+		"telegram_failed":       "SELECT COUNT(*) FROM telegram_update_queue WHERE status='failed'",
+		"content_pending":       "SELECT COUNT(*) FROM content_jobs WHERE status IN ('pending','processing')",
+		"content_failed":        "SELECT COUNT(*) FROM content_jobs WHERE status='failed'",
+		"reviews_pending":       "SELECT COUNT(*) FROM moderation_reviews WHERE status IN ('pending','in_progress')",
+		"actions_unknown":       "SELECT COUNT(*) FROM action_ledger WHERE status IN ('running','unknown')",
+		"deletion_failed":       "SELECT COUNT(*) FROM bot_message_delete_queue WHERE status='failed'",
+		"ai_calls_today":        "SELECT COALESCE(SUM(call_count),0) FROM ai_model_usage WHERE usage_day=UTC_DATE()",
+		"ai_failures_today":     "SELECT COALESCE(SUM(failure_count),0) FROM ai_model_usage WHERE usage_day=UTC_DATE()",
+		"ai_latency_ms_today":   "SELECT COALESCE(SUM(latency_ms),0) FROM ai_model_usage WHERE usage_day=UTC_DATE()",
+		"reviews_resolved_7d":   "SELECT COUNT(*) FROM moderation_reviews WHERE status IN ('resolved','rejected') AND updated_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY",
+		"reviews_rejected_7d":   "SELECT COUNT(*) FROM moderation_reviews WHERE status='rejected' AND updated_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY",
+		"penalties_reversed_7d": "SELECT COUNT(*) FROM moderation_penalties WHERE reversed_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY",
 	}
 	for name, query := range queries {
 		var count int64
 		if err := r.db.QueryRowContext(ctx, query).Scan(&count); err == nil {
 			fmt.Fprintf(w, "nmverify_%s %d\n", name, count)
 		}
+	}
+	for name, value := range r.tg.Metrics() {
+		fmt.Fprintf(w, "nmverify_telegram_%s %d\n", name, value)
 	}
 }

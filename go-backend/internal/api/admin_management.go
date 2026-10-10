@@ -101,7 +101,7 @@ func (s *Server) getSpamFilter(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	rules, err := s.store.QueryMaps(r.Context(), "SELECT version,id, chat_id, type_key, label, prompt, action, duration_minutes, active FROM spam_filter_rules WHERE chat_id = ? ORDER BY id ASC", chatID)
+	rules, err := s.store.QueryMaps(r.Context(), "SELECT version,id, chat_id, topic_id, type_key, label, prompt, action, duration_minutes, active FROM spam_filter_rules WHERE chat_id = ? ORDER BY id ASC", chatID)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -175,7 +175,10 @@ func (s *Server) saveSpamFilterRule(w http.ResponseWriter, r *http.Request) {
 	if action == "temp_mute" && !validateDurationField(w, payload, "duration_minutes", 1, 43200) {
 		return
 	}
-	result, err := s.rowExec(r, "spam_filter_rules", "id", id, "UPDATE spam_filter_rules SET label=?, prompt=?, action=?, duration_minutes=?, active=1 WHERE id=?", stringValue(payload["label"]), stringValue(payload["prompt"]), action, maxInt(intAny(payload["duration_minutes"], 1), 1), id)
+	if !validateDurationField(w, payload, "topic_id", 0, 2147483647) {
+		return
+	}
+	result, err := s.rowExec(r, "spam_filter_rules", "id", id, "UPDATE spam_filter_rules SET label=?, prompt=?, action=?, duration_minutes=?, active=1,topic_id=? WHERE id=?", stringValue(payload["label"]), stringValue(payload["prompt"]), action, maxInt(intAny(payload["duration_minutes"], 1), 1), intAny(payload["topic_id"], 0), id)
 	if err != nil {
 		configurationError(w, err)
 		return
@@ -321,7 +324,7 @@ func (s *Server) updateGroupBotAdmin(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		configurationError(w,err)
+		configurationError(w, err)
 		return
 	}
 	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})

@@ -284,7 +284,16 @@ func (r *Runtime) configureTelegram(ctx context.Context) error {
 		{"command": "unban", "description": "解除用户封禁"}, {"command": "unwarn", "description": "解除用户最近一次警告"},
 		{"command": "report", "description": "举报回复的消息"},
 	}
-	if err := r.tg.Call(ctx, "setMyCommands", map[string]any{"commands": commands}, nil); err != nil {
+	if err := r.tg.Call(ctx, "setMyCommands", map[string]any{"commands": commands, "scope": map[string]string{"type": "all_chat_administrators"}}, nil); err != nil {
+		return err
+	}
+	if err := r.tg.Call(ctx, "setMyCommands", map[string]any{"commands": []map[string]string{{"command": "report", "description": "举报回复的消息"}}, "scope": map[string]string{"type": "all_group_chats"}}, nil); err != nil {
+		return err
+	}
+	if err := r.tg.Call(ctx, "setMyCommands", map[string]any{"commands": []map[string]string{{"command": "penalties", "description": "查询处罚记录"}, {"command": "appeal", "description": "提交处罚申诉"}}, "scope": map[string]string{"type": "all_private_chats"}}, nil); err != nil {
+		return err
+	}
+	if err := r.tg.Call(ctx, "deleteMyCommands", map[string]any{"scope": map[string]string{"type": "default"}}, nil); err != nil {
 		return err
 	}
 	r.configMu.Lock()

@@ -8,6 +8,10 @@ PUT /api/admin/groups/{chatID}/protection
 POST /api/admin/reviews/{reviewID}/claim
 POST /api/admin/reviews/{reviewID}/release
 POST /api/admin/reviews/{reviewID}/retry
+POST /api/admin/reviews/{reviewID}/takeover
+POST /api/admin/groups/settings/apply
+POST /api/admin/groups/settings/preview
+GET /api/admin/groups/{chatID}/capabilities
 POST /api/admin/failed-tasks/{kind}/{taskID}/retry
 POST /api/admin/actions/reconcile
 GET /metrics

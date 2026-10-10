@@ -18,7 +18,8 @@ const blankDetection = {
   ai_enabled: 0,
   ignore_admins: 1,
   active: 1,
-  priority: 0
+  priority: 0,
+  topic_id: 0
 }
 
 const blankReply = {
@@ -32,7 +33,8 @@ const blankReply = {
   ignore_admins: 1,
   active: 1,
   priority: 0,
-  cooldown_seconds: 0
+  cooldown_seconds: 0,
+  topic_id: 0
 }
 
 const matchTypes = [
@@ -142,6 +144,7 @@ export default function KeywordManager({ chatId = 0, group }) {
 
     const payload = section === 'reply' ? replyPayload(form, chatId) : detectionPayload(form, chatId)
     if (editing) payload.expected_version = editing.version
+    try {
     if (editing) {
       if (section === 'reply') await adminApi.updateKeywordReply(editing.id, payload)
       else await adminApi.updateKeywordRule(editing.id, payload)
@@ -154,19 +157,24 @@ export default function KeywordManager({ chatId = 0, group }) {
     setEditing(null)
     setForm(section === 'reply' ? blankReply : blankDetection)
     await load()
+    } catch (err) { setError(err.message) }
   }
 
   async function remove(id, targetSection = section) {
     if (!window.confirm('删除这条关键词规则？')) return
+    try {
     if (targetSection === 'reply') await adminApi.deleteKeywordReply(id)
     else await adminApi.deleteKeywordRule(id)
     await load()
+    } catch (err) { setError(err.message) }
   }
 
   async function toggle(id, targetSection = section) {
+    try {
     if (targetSection === 'reply') await adminApi.toggleKeywordReply(id)
     else await adminApi.toggleKeywordRule(id)
     await load()
+    } catch (err) { setError(err.message) }
   }
 
   const activeItems = section === 'reply' ? replies : rules
@@ -293,6 +301,7 @@ function KeywordEditor({
         </header>
         <section className="nm-form-list">
           <label className="nm-form-item nm-form-item-input"><span><strong>优先级</strong><small>数值越大越先匹配</small></span><input type="number" min="-100000" max="100000" value={form.priority ?? 0} onChange={(event) => onUpdate('priority', Number(event.target.value))} /></label>
+          <label className="nm-form-item nm-form-item-input"><span><strong>话题 ID</strong><small>0 为全群</small></span><input type="number" min="0" max="2147483647" value={form.topic_id ?? 0} onChange={(event) => onUpdate('topic_id', Number(event.target.value))} /></label>
           {replyMode && <label className="nm-form-item nm-form-item-input"><span><strong>用户回复冷却（秒）</strong><small>0 表示不限制</small></span><input type="number" min="0" max="86400" value={form.cooldown_seconds ?? 0} onChange={(event) => onUpdate('cooldown_seconds', Number(event.target.value))} /></label>}
           <label className="nm-form-item nm-form-item-input">
             <span>
@@ -498,7 +507,7 @@ function normalizeForm(item, section) {
       ai_enabled: Number(item.ai_enabled ?? 0),
       ignore_admins: Number(item.ignore_admins ?? 1),
       active: Number(item.active ?? 1),
-      priority: Number(item.priority || 0), cooldown_seconds: Number(item.cooldown_seconds || 0)
+      priority: Number(item.priority || 0), cooldown_seconds: Number(item.cooldown_seconds || 0), topic_id: Number(item.topic_id || 0)
     }
   }
   return {
@@ -512,7 +521,7 @@ function normalizeForm(item, section) {
     ai_enabled: Number(item.ai_enabled ?? 0),
     ignore_admins: Number(item.ignore_admins ?? 1),
     active: Number(item.active ?? 1),
-    priority: Number(item.priority || 0)
+    priority: Number(item.priority || 0), topic_id: Number(item.topic_id || 0)
   }
 }
 

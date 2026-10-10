@@ -21,7 +21,7 @@ func (r *Runtime) createAIReview(ctx context.Context, message *Message, text str
 		}
 		for _, admin := range admins {
 			payload := map[string]any{"chat_id": admin.ID, "text": fmt.Sprintf("AI 审核待复核\n群组：%d\n消息：%d\n用户：%d\n%s", message.Chat.ID, message.MessageID, message.From.ID, truncate(text, 2000))}
-			if _, err := tx.ExecContext(ctx, "INSERT IGNORE INTO notification_outbox (event_key,payload_json) VALUES (?,?)", fmt.Sprintf("%s:notice:%d", key, admin.ID), mustJSON(payload)); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT IGNORE INTO notification_outbox (event_key,chat_id,payload_json) VALUES (?,?,?)", fmt.Sprintf("%s:notice:%d", key, admin.ID), message.Chat.ID, mustJSON(payload)); err != nil {
 				return err
 			}
 		}

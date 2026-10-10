@@ -16,10 +16,13 @@ export default function SafetyManager({ chatId, group }) {
   const [editor, setEditor] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [capabilities, setCapabilities] = useState(null)
+  const [capabilityError, setCapabilityError] = useState('')
   const guard = useRef(false)
   useEffect(() => {
     const controller = new AbortController()
     Promise.all([adminApi.groupSettings(chatId, controller.signal), adminApi.protection(chatId, controller.signal)]).then(([settings, state]) => { if (!controller.signal.aborted) { setValues(settings); setProtection(state) } }).catch((err) => { if (err.name !== 'AbortError') setError(err.message) })
+    if (chatId !== 0) adminApi.groupCapabilities(chatId, controller.signal).then(setCapabilities).catch((err) => { if (!controller.signal.aborted) setCapabilityError(err.message) })
     return () => controller.abort()
   }, [chatId])
   async function run(operation) {
@@ -37,6 +40,8 @@ export default function SafetyManager({ chatId, group }) {
   return <div className="admin-page">
     <header className="nm-manager-toolbar"><div className="nm-manager-title"><ShieldCheck size={18} /><span><h1>群安全</h1><small>{group?.title || '默认配置'}</small></span></div></header>
     {error && <p className="error-text">{error}</p>}
+    {capabilityError && <p className="error-text">{capabilityError}</p>}
+    {capabilities?.available && <section className="table-list"><strong>Bot 群权限 · {capabilities.is_forum ? '话题群' : capabilities.type}</strong>{[['can_delete_messages', '删除消息'], ['can_restrict_members', '限制成员'], ['can_invite_users', '批准入群'], ['can_manage_topics', '管理话题']].map(([key, label]) => <div className="table-row" key={key}><span>{label}</span><span className={capabilities[key] ? 'badge pass' : 'badge fail'}>{capabilities[key] ? '已授权' : '未授权'}</span></div>)}</section>}
     {!values || !protection ? <p className="muted">正在读取配置...</p> : <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {chatId !== 0 && <section className="settings-list"><SettingRow icon={ShieldAlert} title="临时答题保护" value={protection.active ? `截至 ${new Date(protection.until_at).toLocaleTimeString()}` : '未启用'} toggle active={!!protection.active} onClick={() => click(protect)} /><small>{protection.active ? '当前申请使用完整答题验证' : ''}</small></section>}
       <section className="settings-list">

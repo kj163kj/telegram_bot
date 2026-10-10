@@ -41,6 +41,7 @@ func (s *Server) registerRuleRoutes(router chi.Router) {
 }
 
 type keywordRuleInput struct {
+	TopicID         int64  `json:"topic_id"`
 	ChatID          int64  `json:"chat_id"`
 	Pattern         string `json:"pattern"`
 	MatchType       string `json:"match_type"`
@@ -56,6 +57,9 @@ type keywordRuleInput struct {
 }
 
 func normalizeRule(payload *keywordRuleInput) error {
+	if payload.TopicID < 0 || payload.TopicID > 2147483647 {
+		return errors.New("invalid topic_id")
+	}
 	payload.Pattern = strings.TrimSpace(payload.Pattern)
 	if payload.Pattern == "" {
 		return errors.New("pattern cannot be empty")
@@ -104,7 +108,7 @@ func (s *Server) listKeywordRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, err := s.store.QueryMaps(r.Context(), `
-	SELECT version,id, chat_id, pattern, match_type, match_mode, action, duration_minutes, reply_text, priority,
+	SELECT version,id, chat_id, topic_id, pattern, match_type, match_mode, action, duration_minutes, reply_text, priority,
        delete_message, ai_enabled, ignore_admins, active, created_at, updated_at
 FROM keyword_rules WHERE chat_id = ? ORDER BY active DESC, id DESC`, chatID)
 	if err != nil {
@@ -124,8 +128,8 @@ func (s *Server) createKeywordRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := s.store.DB().Exec(r.Context(), `
-INSERT INTO keyword_rules (chat_id, pattern, match_type, match_mode, action, duration_minutes, reply_text, delete_message, ai_enabled, ignore_admins, active,priority)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?)`, payload.ChatID, payload.Pattern, payload.MatchType, payload.MatchMode, payload.Action, payload.DurationMinutes, payload.ReplyText, boolInt(payload.DeleteMessage != 0), boolInt(payload.AIEnabled != 0), boolInt(payload.IgnoreAdmins != 0), boolInt(payload.Active != 0), payload.Priority)
+INSERT INTO keyword_rules (chat_id, pattern, match_type, match_mode, action, duration_minutes, reply_text, delete_message, ai_enabled, ignore_admins, active,priority,topic_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?,?)`, payload.ChatID, payload.Pattern, payload.MatchType, payload.MatchMode, payload.Action, payload.DurationMinutes, payload.ReplyText, boolInt(payload.DeleteMessage != 0), boolInt(payload.AIEnabled != 0), boolInt(payload.IgnoreAdmins != 0), boolInt(payload.Active != 0), payload.Priority, payload.TopicID)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -148,8 +152,8 @@ func (s *Server) updateKeywordRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := s.rowExec(r, "keyword_rules", "id", id, `
-UPDATE keyword_rules SET chat_id=?, pattern=?, match_type=?, match_mode=?, action=?, duration_minutes=?, reply_text=?, delete_message=?, ai_enabled=?, ignore_admins=?, active=?,priority=? WHERE id=?`,
-		payload.ChatID, payload.Pattern, payload.MatchType, payload.MatchMode, payload.Action, payload.DurationMinutes, payload.ReplyText, boolInt(payload.DeleteMessage != 0), boolInt(payload.AIEnabled != 0), boolInt(payload.IgnoreAdmins != 0), boolInt(payload.Active != 0), payload.Priority, id)
+UPDATE keyword_rules SET chat_id=?, pattern=?, match_type=?, match_mode=?, action=?, duration_minutes=?, reply_text=?, delete_message=?, ai_enabled=?, ignore_admins=?, active=?,priority=?,topic_id=? WHERE id=?`,
+		payload.ChatID, payload.Pattern, payload.MatchType, payload.MatchMode, payload.Action, payload.DurationMinutes, payload.ReplyText, boolInt(payload.DeleteMessage != 0), boolInt(payload.AIEnabled != 0), boolInt(payload.IgnoreAdmins != 0), boolInt(payload.Active != 0), payload.Priority, payload.TopicID, id)
 	if err != nil {
 		configurationError(w, err)
 		return
@@ -175,6 +179,7 @@ type keywordButton struct {
 }
 
 type keywordReplyInput struct {
+	TopicID         int64           `json:"topic_id"`
 	ChatID          int64           `json:"chat_id"`
 	Pattern         string          `json:"pattern"`
 	MatchType       string          `json:"match_type"`
@@ -190,6 +195,9 @@ type keywordReplyInput struct {
 }
 
 func normalizeReply(payload *keywordReplyInput) error {
+	if payload.TopicID < 0 || payload.TopicID > 2147483647 {
+		return errors.New("invalid topic_id")
+	}
 	payload.Pattern = strings.TrimSpace(payload.Pattern)
 	payload.ReplyText = strings.TrimSpace(payload.ReplyText)
 	if payload.Pattern == "" || payload.ReplyText == "" {
@@ -243,7 +251,7 @@ func (s *Server) listKeywordReplies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, err := s.store.QueryMaps(r.Context(), `
-	SELECT version,id, chat_id, pattern, match_type, match_mode, parse_mode, reply_text, buttons_json, ai_enabled, ignore_admins, active,priority,cooldown_seconds, created_at, updated_at
+	SELECT version,id, chat_id, topic_id, pattern, match_type, match_mode, parse_mode, reply_text, buttons_json, ai_enabled, ignore_admins, active,priority,cooldown_seconds, created_at, updated_at
 FROM keyword_replies WHERE chat_id = ? ORDER BY active DESC, id DESC`, chatID)
 	if err != nil {
 		internalError(w, err)
@@ -268,8 +276,8 @@ func (s *Server) createKeywordReply(w http.ResponseWriter, r *http.Request) {
 	}
 	buttons, _ := json.Marshal(payload.Buttons)
 	result, err := s.store.DB().Exec(r.Context(), `
-INSERT INTO keyword_replies (chat_id, pattern, match_type, match_mode, parse_mode, reply_text, buttons_json, ai_enabled, ignore_admins, active,priority,cooldown_seconds)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?,?)`, payload.ChatID, payload.Pattern, payload.MatchType, payload.MatchMode, payload.ParseMode, payload.ReplyText, string(buttons), boolInt(payload.AIEnabled != 0), boolInt(payload.IgnoreAdmins != 0), boolInt(payload.Active != 0), payload.Priority, payload.CooldownSeconds)
+INSERT INTO keyword_replies (chat_id, pattern, match_type, match_mode, parse_mode, reply_text, buttons_json, ai_enabled, ignore_admins, active,priority,cooldown_seconds,topic_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?,?,?)`, payload.ChatID, payload.Pattern, payload.MatchType, payload.MatchMode, payload.ParseMode, payload.ReplyText, string(buttons), boolInt(payload.AIEnabled != 0), boolInt(payload.IgnoreAdmins != 0), boolInt(payload.Active != 0), payload.Priority, payload.CooldownSeconds, payload.TopicID)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -293,8 +301,8 @@ func (s *Server) updateKeywordReply(w http.ResponseWriter, r *http.Request) {
 	}
 	buttons, _ := json.Marshal(payload.Buttons)
 	result, err := s.rowExec(r, "keyword_replies", "id", id, `
-UPDATE keyword_replies SET chat_id=?, pattern=?, match_type=?, match_mode=?, parse_mode=?, reply_text=?, buttons_json=?, ai_enabled=?, ignore_admins=?, active=?,priority=?,cooldown_seconds=? WHERE id=?`,
-		payload.ChatID, payload.Pattern, payload.MatchType, payload.MatchMode, payload.ParseMode, payload.ReplyText, string(buttons), boolInt(payload.AIEnabled != 0), boolInt(payload.IgnoreAdmins != 0), boolInt(payload.Active != 0), payload.Priority, payload.CooldownSeconds, id)
+UPDATE keyword_replies SET chat_id=?, pattern=?, match_type=?, match_mode=?, parse_mode=?, reply_text=?, buttons_json=?, ai_enabled=?, ignore_admins=?, active=?,priority=?,cooldown_seconds=?,topic_id=? WHERE id=?`,
+		payload.ChatID, payload.Pattern, payload.MatchType, payload.MatchMode, payload.ParseMode, payload.ReplyText, string(buttons), boolInt(payload.AIEnabled != 0), boolInt(payload.IgnoreAdmins != 0), boolInt(payload.Active != 0), payload.Priority, payload.CooldownSeconds, payload.TopicID, id)
 	if err != nil {
 		configurationError(w, err)
 		return
@@ -399,7 +407,7 @@ func (s *Server) createAIModel(w http.ResponseWriter, r *http.Request) {
 	var id int64
 	err := s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
 		if payload.Active != 0 {
-			if _, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET active = 0"); err != nil {
+			if _, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET active = 0,version=version+1 WHERE active=1"); err != nil {
 				return err
 			}
 		}

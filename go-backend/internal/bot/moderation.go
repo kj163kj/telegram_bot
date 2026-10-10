@@ -121,7 +121,11 @@ func (r *Runtime) executeModeration(ctx context.Context, message *Message, comma
 }
 
 func (r *Runtime) executeModerationText(ctx context.Context, message *Message, command string, targetID int64, targetName, reason string, duration int, settings map[string]string) (string, error) {
-	var err error
+	ctx, release, err := r.lockMemberOperation(ctx, message.Chat.ID, targetID)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	result := "success"
 	var warningCount int
 	var cleanup *cleanupResult
@@ -574,6 +578,11 @@ func (r *Runtime) commandReplyWithMarkup(ctx context.Context, message *Message, 
 	return err
 }
 func (r *Runtime) addWarning(ctx context.Context, chatID, userID int64, reason string) (int, error) {
+	ctx, memberRelease, err := r.lockMemberOperation(ctx, chatID, userID)
+	if err != nil {
+		return 0, err
+	}
+	defer memberRelease()
 	release, err := r.db.AcquireLock(ctx, database.ScopedLockName("warning", fmt.Sprintf("%d:%d", chatID, userID)), 5*time.Second)
 	if err != nil {
 		return 0, err
@@ -673,6 +682,15 @@ func (r *Runtime) addWarning(ctx context.Context, chatID, userID int64, reason s
 	return count, err
 }
 func (r *Runtime) removeWarning(ctx context.Context, chatID, userID int64) (*int, error) {
+	return r.removeSpecificWarning(ctx, chatID, userID, "")
+}
+
+func (r *Runtime) removeSpecificWarning(ctx context.Context, chatID, userID int64, originalEvent string) (*int, error) {
+	ctx, memberRelease, err := r.lockMemberOperation(ctx, chatID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer memberRelease()
 	release, err := r.db.AcquireLock(ctx, database.ScopedLockName("warning", fmt.Sprintf("%d:%d", chatID, userID)), 5*time.Second)
 	if err != nil {
 		return nil, err
@@ -703,12 +721,27 @@ func (r *Runtime) removeWarning(ctx context.Context, chatID, userID int64) (*int
 		if err != nil {
 			return err
 		}
+		if originalEvent != "" {
+			var active int
+			if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM warning_events WHERE chat_id=? AND user_id=? AND event_key=? AND revoked_at IS NULL AND consumed_at IS NULL", chatID, userID, originalEvent).Scan(&active); err != nil {
+				return err
+			}
+			if active != 1 {
+				return fmt.Errorf("原警告已撤销或已用于累计处置")
+			}
+		}
 		found = true
 		count--
 		if _, err := tx.ExecContext(ctx, "UPDATE moderation_warnings SET warn_count=? WHERE chat_id=? AND user_id=?", count, chatID, userID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE warning_events SET revoked_at=UTC_TIMESTAMP() WHERE chat_id=? AND user_id=? AND revoked_at IS NULL AND consumed_at IS NULL ORDER BY id DESC LIMIT 1", chatID, userID); err != nil {
+		query := "UPDATE warning_events SET revoked_at=UTC_TIMESTAMP() WHERE chat_id=? AND user_id=? AND revoked_at IS NULL AND consumed_at IS NULL"
+		args := []any{chatID, userID}
+		if originalEvent != "" {
+			query += " AND event_key=?"
+			args = append(args, originalEvent)
+		}
+		if _, err := tx.ExecContext(ctx, query+" ORDER BY id DESC LIMIT 1", args...); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, "INSERT INTO warning_revocations (event_key,chat_id,user_id,remaining_count) VALUES (?,?,?,?)", key, chatID, userID, count)
@@ -903,7 +936,7 @@ func (r *Runtime) notifyReport(ctx context.Context, state reportState, mode stri
 		markup := map[string]any{"inline_keyboard": reportButtons(state, false, 0)}
 		for _, admin := range admins {
 			payload := map[string]any{"chat_id": admin.ID, "text": text, "parse_mode": "HTML", "reply_markup": markup}
-			if _, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO notification_outbox (event_key,payload_json) VALUES (?,?)", fmt.Sprintf("report-notice:%d:%d", state.CaseID, admin.ID), mustJSON(payload)); err != nil {
+			if _, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO notification_outbox (event_key,chat_id,payload_json) VALUES (?,?,?)", fmt.Sprintf("report-notice:%d:%d", state.CaseID, admin.ID), state.ChatID, mustJSON(payload)); err != nil {
 				return 0, err
 			}
 		}

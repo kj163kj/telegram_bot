@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"telegram-verify/go-backend/internal/actions"
@@ -20,9 +21,13 @@ type TokenLoader interface {
 }
 
 type Client struct {
-	baseURL string
-	tokens  TokenLoader
-	http    *http.Client
+	baseURL      string
+	tokens       TokenLoader
+	http         *http.Client
+	calls        atomic.Uint64
+	failures     atomic.Uint64
+	rateLimited  atomic.Uint64
+	latencyNanos atomic.Uint64
 }
 
 // BotTokenLoader is kept deliberately small so the client can be used by both
@@ -114,7 +119,19 @@ func (c *Client) reconcileMutation(ctx context.Context, method string, payload a
 	return false, nil
 }
 
-func (c *Client) call(ctx context.Context, method string, payload any, result any) error {
+func (c *Client) call(ctx context.Context, method string, payload any, result any) (err error) {
+	started := time.Now()
+	c.calls.Add(1)
+	defer func() {
+		c.latencyNanos.Add(uint64(time.Since(started)))
+		if err != nil {
+			c.failures.Add(1)
+			var apiErr *APIError
+			if errors.As(err, &apiErr) && (apiErr.ErrorCode == 429 || apiErr.StatusCode == 429) {
+				c.rateLimited.Add(1)
+			}
+		}
+	}()
 	token, err := c.tokens.BotToken(ctx)
 	if err != nil {
 		return err
@@ -130,7 +147,7 @@ func (c *Client) call(ctx context.Context, method string, payload any, result an
 	req.Header.Set("Content-Type", "application/json")
 	response, err := c.http.Do(req)
 	if err != nil {
-		return redactedTransportError{cause:err,text:strings.ReplaceAll(err.Error(),token,"[redacted]")}
+		return redactedTransportError{cause: err, text: strings.ReplaceAll(err.Error(), token, "[redacted]")}
 	}
 	defer response.Body.Close()
 	responseBody, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
@@ -163,9 +180,17 @@ func (c *Client) call(ctx context.Context, method string, payload any, result an
 	return nil
 }
 
-type redactedTransportError struct{cause error;text string}
-func(e redactedTransportError)Error()string{return e.text}
-func(e redactedTransportError)Unwrap()error{return e.cause}
+func (c *Client) Metrics() map[string]uint64 {
+	return map[string]uint64{"calls_total": c.calls.Load(), "failures_total": c.failures.Load(), "rate_limited_total": c.rateLimited.Load(), "latency_nanoseconds_total": c.latencyNanos.Load()}
+}
+
+type redactedTransportError struct {
+	cause error
+	text  string
+}
+
+func (e redactedTransportError) Error() string { return e.text }
+func (e redactedTransportError) Unwrap() error { return e.cause }
 
 func (c *Client) SendMessage(ctx context.Context, chatID any, text string, extra map[string]any) (map[string]any, error) {
 	payload := map[string]any{"chat_id": chatID, "text": text}

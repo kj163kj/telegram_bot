@@ -12,6 +12,9 @@ const settingsSnapshot = Symbol('settingsSnapshot')
 const rowSnapshot = Symbol('rowSnapshot')
 const entityVersions = new Map()
 let pendingRequests = 0
+const adminReads = new Set()
+export function cancelAdminReads() { for (const controller of adminReads) controller.abort(); adminReads.clear() }
+export function hasPendingMutation() { return mutations.size > 0 }
 
 function request(path, options = {}) {
   const base = path.replace(/\/(toggle|activate|deactivate)$/, '')
@@ -39,6 +42,7 @@ function request(path, options = {}) {
 }
 
 async function performRequest(path, options = {}) {
+  const submittingForm = document.activeElement?.closest('form')
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
   const headers = {
     ...(path.startsWith('/api/quiz/') && window.Telegram?.WebApp?.initData ? { 'X-Telegram-Init-Data': window.Telegram.WebApp.initData } : {}),
@@ -46,6 +50,8 @@ async function performRequest(path, options = {}) {
     ...(options.headers || {})
   }
   const controller = new AbortController()
+  const adminRead = path.startsWith('/api/admin/') && !['/api/admin/me', '/api/admin/groups', '/api/admin/setup-status'].includes(path) && ['GET', 'HEAD'].includes(options.method || 'GET')
+  if (adminRead) adminReads.add(controller)
   const timer = setTimeout(() => controller.abort(new Error('请求超时，请重试')), 25000)
   const abort = () => controller.abort(options.signal?.reason)
   options.signal?.addEventListener('abort', abort, { once: true })
@@ -55,7 +61,7 @@ async function performRequest(path, options = {}) {
     ...options,
     headers,
     signal: controller.signal
-  }) } finally { clearTimeout(timer); options.signal?.removeEventListener('abort', abort) }
+  }) } finally { clearTimeout(timer); options.signal?.removeEventListener('abort', abort); adminReads.delete(controller) }
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
     const error = new Error(data.detail || `请求失败 (${response.status})`)
@@ -70,6 +76,7 @@ async function performRequest(path, options = {}) {
     throw error
   }
   rememberVersions(path, data)
+  if (!['GET', 'HEAD'].includes(options.method || 'GET') && submittingForm && !path.endsWith('/keyword-preview') && !path.endsWith('/test')) window.dispatchEvent(new CustomEvent('admin-draft-saved', { detail: { form: submittingForm } }))
   return data
 }
 
@@ -150,6 +157,10 @@ export const quizApi = {
 }
 
 export const adminApi = {
+  groupCapabilities: (chatId, signal) => request(`/api/admin/groups/${chatId}/capabilities`, { headers: authHeaders(), signal }),
+  takeoverReview: (id) => request(`/api/admin/reviews/${id}/takeover`, { method: 'POST', headers: authHeaders() }),
+  previewBulkSettings: (payload) => request('/api/admin/groups/settings/preview', { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload) }),
+  applyBulkSettings: (payload) => request('/api/admin/groups/settings/apply', { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload) }),
   protection: (chatId, signal) => request(`/api/admin/groups/${chatId}/protection`, { headers: authHeaders(), signal }),
   setProtection: (chatId, active, version, minutes = 10) => request(`/api/admin/groups/${chatId}/protection`, { method: 'PUT', headers: { ...authHeaders(), 'X-Expected-Version': String(version) }, body: JSON.stringify({ active, minutes, expected_version: version }) }),
   failedTasks: (chatId = 0) => request(`/api/admin/failed-tasks?chat_id=${encodeURIComponent(chatId)}`, { headers: authHeaders() }),

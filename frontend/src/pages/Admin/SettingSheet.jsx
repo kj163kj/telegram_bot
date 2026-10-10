@@ -10,7 +10,7 @@ export function SettingRow({ icon: Icon, title, description, value, onClick, dan
   ].filter(Boolean).join(' ')
 
   return (
-    <button className={className} type="button" onClick={onClick}>
+    <button className={className} type="button" aria-label={toggle ? `${title} ${value}` : undefined} aria-pressed={toggle ? active : undefined} onClick={onClick}>
       <span className="setting-icon">{Icon && <Icon size={18} />}</span>
       <span className="setting-copy">
         <strong>{title}</strong>

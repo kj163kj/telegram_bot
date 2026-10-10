@@ -419,10 +419,11 @@ func retryAfter(err error) time.Duration {
 }
 
 func truncate(value string, limit int) string {
-	if len(value) <= limit {
+	runes:=[]rune(value)
+	if len(runes) <= limit {
 		return value
 	}
-	return strings.TrimSpace(value[:limit])
+	return strings.TrimSpace(string(runes[:limit]))
 }
 func minInt(a, b int) int {
 	if a < b {

@@ -113,6 +113,7 @@ export default function ScheduledRestrictionManager({ chatId = 0, group }) {
   }
 
   async function deleteTask(task) {
+    if (!window.confirm('删除这条定时限制？')) return
     setError('')
     try {
       await adminApi.deleteScheduledRestriction(task.id)

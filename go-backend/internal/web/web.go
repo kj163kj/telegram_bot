@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -40,10 +41,27 @@ func Detail(w http.ResponseWriter, status int, detail string) {
 }
 
 func DecodeJSON(r *http.Request, target any) error {
-	decoder := json.NewDecoder(io.LimitReader(r.Body, 2<<20))
+	raw, err := io.ReadAll(io.LimitReader(r.Body, (2<<20)+1))
+	if err != nil || len(raw) > 2<<20 {
+		return Error{Status: 422, Detail: "Invalid request body"}
+	}
+	var metadata struct {
+		Version *int64 `json:"expected_version"`
+	}
+	if json.Unmarshal(raw, &metadata) == nil && metadata.Version != nil {
+		version := strconv.FormatInt(*metadata.Version, 10)
+		if header := r.Header.Get("X-Expected-Version"); header != "" && header != version {
+			return Error{Status: 400, Detail: "Conflicting expected_version values"}
+		}
+		r.Header.Set("X-Expected-Version", version)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
 	if err := decoder.Decode(target); err != nil {
 		return Error{Status: http.StatusUnprocessableEntity, Detail: "Invalid request body"}
+	}
+	if decoder.Decode(new(any)) != io.EOF {
+		return Error{Status: 422, Detail: "Invalid request body"}
 	}
 	return nil
 }

@@ -31,13 +31,12 @@ const aiReviewMetrics = [
   { key: 'error', label: '审查错误', description: '模型或接口异常', icon: X }
 ]
 
-export default function Dashboard({ chatId = 0, group }) {
+export default function Dashboard({ chatId = 0, group, currentUser }) {
   const [section, setSection] = useState('verification')
   const [selectedMetric, setSelectedMetric] = useState('banned')
   const [selectedAiStatus, setSelectedAiStatus] = useState('violation')
   const [stats, setStats] = useState(null)
   const [pending, setPending] = useState([])
-  const [reviews, setReviews] = useState([])
   const [tasks, setTasks] = useState([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -45,14 +44,13 @@ export default function Dashboard({ chatId = 0, group }) {
   async function load() {
     setError('')
     try {
-      const [statsData, pendingData, reviewData, taskData] = await Promise.all([
+      const [statsData, pendingData, taskData] = await Promise.all([
         adminApi.stats(chatId),
         adminApi.pending(),
-        adminApi.reviews(chatId), adminApi.failedTasks(chatId)
+        adminApi.failedTasks(chatId)
       ])
       setStats(statsData)
       setPending(pendingData.items || [])
-      setReviews(reviewData.items || [])
       setTasks(taskData.items || [])
     } catch (err) {
       setError(err.message)
@@ -81,13 +79,6 @@ export default function Dashboard({ chatId = 0, group }) {
     await act(async () => { await (item.kind === 'action' ? adminApi.reconcileAction(item) : adminApi.retryFailedTask(item)); await load() })
   }
 
-  async function resolveReview(item, status) {
-    try {
-      await adminApi.resolveReview(item.id, status, status === 'rejected' ? '管理员驳回' : '管理员确认')
-      setReviews((items) => items.filter((row) => row.id !== item.id))
-    } catch (err) { setError(err.message) }
-  }
-
   const currentChatId = Number(chatId)
   const visiblePending = currentChatId === 0
     ? pending
@@ -104,7 +95,7 @@ export default function Dashboard({ chatId = 0, group }) {
   return (
     <div className="admin-page dashboard-page">
       <p className="nm-section-description">统计范围：{stats?.date_from ? new Date(stats.date_from).toLocaleDateString('zh-CN') : '最近 7 天'} 至 {stats?.date_to ? new Date(stats.date_to).toLocaleDateString('zh-CN') : '现在'}</p>
-      <ReviewQueue chatId={chatId} />
+      <ReviewQueue chatId={chatId} currentUser={currentUser} />
       {!!tasks.length && <section className="review-queue"><header><strong>失败与待核对任务</strong><span className="badge warn">{tasks.length}</span></header>{tasks.slice(0,10).map((item) => <article className="question-card nm-question-item" key={`${item.kind}:${item.id}:${item.step_key || ''}`}><strong>{({ content: '消息审核', update: 'Telegram 更新', deletion: '消息清理', notification: '通知', action: '动作结果未知' })[item.kind]}</strong><p>{item.last_error || item.method}</p><button className="secondary-button compact" disabled={busy || item.status === 'needs_review'} onClick={() => recoverTask(item)}><RefreshCw size={14} />{item.kind === 'action' ? '查询核对' : '重试'}</button></article>)}</section>}
       <header className="nm-manager-toolbar">
         <div className="nm-manager-title">

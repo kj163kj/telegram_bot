@@ -47,6 +47,14 @@ func (r *Runtime) handle(ctx context.Context, update Update) error {
 }
 
 func (r *Runtime) handleMessage(ctx context.Context, message *Message) (err error) {
+	if message != nil && message.Chat.Type != "private" {
+		if message.MigrateToChatID != 0 {
+			return r.migrateGroup(ctx, message.Chat.ID, message.MigrateToChatID)
+		}
+		if message.MigrateFromChatID != 0 {
+			return r.migrateGroup(ctx, message.MigrateFromChatID, message.Chat.ID)
+		}
+	}
 	if message == nil || message.Chat.Type == "private" {
 		return r.handleMessageVersion(ctx, message)
 	}
@@ -98,7 +106,13 @@ func (r *Runtime) handleMessageVersion(ctx context.Context, message *Message) er
 	if enabled, err := r.groupEnabled(ctx, message.Chat.ID); err != nil || !enabled {
 		return err
 	}
-	for _,user:=range message.NewChatMembers{if !user.IsBot{if err:=r.noteJoined(ctx,message.Chat.ID,user.ID,message.Date);err!=nil{return err}}}
+	for _, user := range message.NewChatMembers {
+		if !user.IsBot {
+			if err := r.noteJoined(ctx, message.Chat.ID, user.ID, message.Date); err != nil {
+				return err
+			}
+		}
+	}
 	if message.LeftChatMember != nil && message.From != nil && message.From.ID == message.LeftChatMember.ID {
 		return r.processLeave(ctx, message.Chat, *message.LeftChatMember, message.Date)
 	}
@@ -202,7 +216,7 @@ func (r *Runtime) notifyGroupGuard(ctx context.Context, event *ChatMemberEvent, 
 		if rows.Scan(&id) == nil {
 			payload := map[string]any{"chat_id": id, "text": text, "parse_mode": "HTML", "reply_markup": markup}
 			key := fmt.Sprintf("guard-notice:%d:%d:%d", event.Chat.ID, version, id)
-			if _, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO notification_outbox (event_key,payload_json) VALUES (?,?)", key, mustJSON(payload)); err != nil {
+			if _, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO notification_outbox (event_key,chat_id,payload_json) VALUES (?,?,?)", key, event.Chat.ID, mustJSON(payload)); err != nil {
 				return err
 			}
 		}
@@ -228,11 +242,13 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 	if enabled, err := r.groupEnabled(ctx, event.Chat.ID); err != nil || !enabled {
 		return err
 	}
-	settings, err := r.groupSettings(ctx, event.Chat.ID)
+	settings, _, _, err := r.store.VersionedSettings(ctx, &event.Chat.ID)
 	if err != nil {
 		return err
 	}
-	if err:=r.observeJoinRequest(ctx,event,settings);err!=nil{return err}
+	if err := r.observeJoinRequest(ctx, event, settings); err != nil {
+		return err
+	}
 	cooldownMinutes := intSetting(settings, "cooldown_minutes", 10)
 	var cooldownSeconds int
 	var cooldownUntil time.Time
@@ -250,7 +266,13 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 		return nil
 	}
 	mode := firstNonEmpty(settings["verification_mode"], "full_quiz")
-	protected,err:=r.protectionActive(ctx,event.Chat.ID);if err!=nil{return err};if protected{mode="full_quiz"}
+	protected, err := r.protectionActive(ctx, event.Chat.ID)
+	if err != nil {
+		return err
+	}
+	if protected {
+		mode = "full_quiz"
+	}
 	requireChannel := truthy(settings["require_channel_join"])
 	if mode == "auto_approve" && !requireChannel {
 		return r.resolveJoin(ctx, event.Chat.ID, event.From.ID, "approve")
@@ -370,7 +392,11 @@ func (r *Runtime) handleChatMember(ctx context.Context, event *ChatMemberEvent) 
 		return r.processLeave(ctx, event.Chat, event.OldChatMember.User, event.Date)
 	}
 	if activeMemberStatus(event.NewChatMember.Status, event.NewChatMember.IsMember) && event.NewChatMember.User.ID != 0 {
-		if !activeMemberStatus(event.OldChatMember.Status,event.OldChatMember.IsMember) && (event.Chat.Type=="group"||event.Chat.Type=="supergroup"){if err:=r.noteJoined(ctx,event.Chat.ID,event.NewChatMember.User.ID,event.Date);err!=nil{return err}}
+		if !activeMemberStatus(event.OldChatMember.Status, event.OldChatMember.IsMember) && (event.Chat.Type == "group" || event.Chat.Type == "supergroup") {
+			if err := r.noteJoined(ctx, event.Chat.ID, event.NewChatMember.User.ID, event.Date); err != nil {
+				return err
+			}
+		}
 		return r.markChannelMembership(ctx, event.NewChatMember.User.ID, event.Chat.ID, event.Chat.Username)
 	}
 	return nil

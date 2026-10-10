@@ -5,7 +5,7 @@ import { adminApi } from '../../api.js'
 const states = [['pending', '待处理'], ['in_progress', '处理中'], ['resolved', '已处置'], ['rejected', '已驳回']]
 const actions = [['none', '记录结论'], ['warn', '警告'], ['temp_mute', '临时禁言'], ['perm_mute', '永久禁言'], ['ban', '封禁'], ['kick', '踢出'], ['delete', '删除消息'], ['delete_kick', '删除并踢出']]
 
-export default function ReviewQueue({ chatId }) {
+export default function ReviewQueue({ chatId, currentUser }) {
   const [status, setStatus] = useState('pending')
   const [items, setItems] = useState([])
   const [editor, setEditor] = useState(null)
@@ -23,7 +23,7 @@ export default function ReviewQueue({ chatId }) {
     const data = await adminApi.reviews(chatId, status, controller.signal)
     if (!controller.signal.aborted) setItems(data.items || [])
   }
-  useEffect(() => { load().catch((err) => { if (err.name !== 'AbortError') setError(err.message) }); return () => request.current?.abort() }, [chatId, status])
+  useEffect(() => { setItems([]); setEditor(null); load().catch((err) => { if (err.name !== 'AbortError') setError(err.message) }); return () => request.current?.abort() }, [chatId, status])
 
   async function run(operation) {
     if (guard.current) return
@@ -33,11 +33,11 @@ export default function ReviewQueue({ chatId }) {
   async function open(item) {
     await run(async () => {
       if (item.status === 'pending') await adminApi.claimReview(item.id)
-      setAction('none'); setResolution(''); setEditor(item)
+      setAction('none'); setResolution(''); setEditor({ ...item, status: 'in_progress', claimedHere: item.status === 'pending' })
     })
   }
   async function close() {
-    await run(async () => { if (editor.status === 'pending') await adminApi.releaseReview(editor.id); setEditor(null); await load() })
+    await run(async () => { if (editor.claimedHere) await adminApi.releaseReview(editor.id); setEditor(null); await load() })
   }
   async function submit(outcome) {
     if (outcome === 'resolved' && action !== 'none' && !window.confirm('执行所选处置？删除的消息无法恢复。')) return
@@ -58,6 +58,7 @@ export default function ReviewQueue({ chatId }) {
       <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.evidence}</p>{item.resolution && <p>{item.resolution}</p>}{item.decision_error && <p className="error-text">{item.decision_error}</p>}
       {['pending', 'in_progress'].includes(status) && !item.decision_json && <button className="secondary-button compact" disabled={busy} onClick={() => open(item)}>{status === 'pending' ? '认领处理' : '继续处理'}</button>}
       {['failed', 'needs_review'].includes(item.decision_status) && <button className="secondary-button compact" disabled={busy} onClick={() => run(async () => { await adminApi.retryReview(item.id); await load() })}><RefreshCw size={14} />重试决定</button>}
+      {currentUser?.role === 'super_admin' && item.status === 'in_progress' && (!item.decision_json || item.decision_status === 'failed') && (item.assigned_kind !== 'backend' || Number(item.assigned_to) !== currentUser.id) && <button className="secondary-button compact" disabled={busy} onClick={() => run(async () => { await adminApi.takeoverReview(item.id); await load() })}>接管工单</button>}
     </article>) : <p className="muted">暂无工单</p>}
   </section>
 }

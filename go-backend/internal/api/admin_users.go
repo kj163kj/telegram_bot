@@ -181,6 +181,9 @@ func (s *Server) updateAdminUser(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(r.Context(), "UPDATE admins SET authorization_source='manual' WHERE id=?", id); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(r.Context(), "UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP() WHERE admin_id=?", id); err != nil {
 			return err
 		}

@@ -294,7 +294,7 @@ func TestMySQLQuizFlow(t *testing.T) {
 	failureMethods := append([]string(nil), calls.methods...)
 	failurePayloads := append([]map[string]any(nil), calls.payloads...)
 	calls.Unlock()
-	wantOrder := []string{"declineChatJoinRequest", "getChatMember", "banChatMember", "sendMessage", "sendMessage"}
+	wantOrder := []string{"getChatMember", "declineChatJoinRequest", "getChatMember", "banChatMember", "sendMessage", "sendMessage"}
 	if len(failureMethods) < len(wantOrder) {
 		t.Fatalf("verification failure calls=%v, want prefix %v", failureMethods, wantOrder)
 	}
@@ -307,7 +307,7 @@ func TestMySQLQuizFlow(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM bot_message_delete_queue WHERE chat_id IN (?,?) AND message_id IN (880010,880011)", chatID, userID).Scan(&queued); err != nil || queued != 2 {
 		t.Fatalf("cleanup was not persisted: %d %v", queued, err)
 	}
-	banUntil, ok := failurePayloads[2]["until_date"].(float64)
+	banUntil, ok := failurePayloads[3]["until_date"].(float64)
 	if !ok || int64(banUntil) <= time.Now().Unix() {
 		t.Fatalf("verification failure did not use a temporary ban: %#v", failurePayloads[3])
 	}

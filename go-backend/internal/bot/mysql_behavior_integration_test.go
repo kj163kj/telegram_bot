@@ -233,7 +233,7 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 	expiryMethods := append([]string(nil), calls.methods...)
 	expiryPayloads := append([]map[string]any(nil), calls.payloads...)
 	calls.Unlock()
-	wantOrder := []string{"getChatMember", "declineChatJoinRequest", "getChatMember", "banChatMember", "sendMessage", "sendMessage"}
+	wantOrder := []string{"getChatMember", "getChatMember", "declineChatJoinRequest", "getChatMember", "banChatMember", "sendMessage", "sendMessage"}
 	if len(expiryMethods) < len(wantOrder) {
 		t.Fatalf("verification expiry calls=%v, want prefix %v", expiryMethods, wantOrder)
 	}
@@ -246,7 +246,7 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM bot_message_delete_queue WHERE chat_id IN (?,?) AND message_id IN (8123,8124)", chatID, memberID).Scan(&queued); err != nil || queued != 2 {
 		t.Fatalf("cleanup not persisted: %d %v", queued, err)
 	}
-	banUntil, ok := expiryPayloads[3]["until_date"].(float64)
+	banUntil, ok := expiryPayloads[4]["until_date"].(float64)
 	if !ok || int64(banUntil) <= time.Now().Unix() {
 		t.Fatalf("verification timeout did not use a temporary ban: %#v", expiryPayloads[3])
 	}

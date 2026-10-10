@@ -60,7 +60,7 @@ func (s *Server) writeLogin(w http.ResponseWriter, ctx context.Context, admin au
 		internalError(w, err)
 		return
 	}
-	chatIDs, err := s.store.AllowedChatIDs(ctx, admin)
+	chatIDs, err := s.authorizedChatIDs(ctx, admin)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -291,7 +291,7 @@ func (s *Server) initialSetup(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	admin := currentAdmin(r)
-	chatIDs, err := s.store.AllowedChatIDs(r.Context(), admin)
+	chatIDs, err := s.authorizedChatIDs(r.Context(), admin)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -327,7 +327,21 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	if _, err := s.store.DB().Exec(r.Context(), "UPDATE admins SET password_hash = ? WHERE id = ? AND active = 1", hash, admin.ID); err != nil {
+	if err := s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(r.Context(), "UPDATE admins SET password_hash=? WHERE id=? AND active=1 AND password_hash=?", hash, admin.ID, admin.PasswordHash)
+		if err != nil {
+			return err
+		}
+		changed, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if changed != 1 {
+			return errors.New("account changed; reload before changing password")
+		}
+		_, err = tx.ExecContext(r.Context(), "UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP() WHERE admin_id=?", admin.ID)
+		return err
+	}); err != nil {
 		internalError(w, err)
 		return
 	}
@@ -521,26 +535,36 @@ func (s *Server) ensureTelegramAdmin(ctx context.Context, user map[string]any) (
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.store.QueryMaps(ctx, "SELECT DISTINCT chat_id FROM group_bot_admins WHERE user_id = ? AND active = 1 AND backend_authorized=1 AND (source!='telegram' OR telegram_present=1)", telegramID)
+	rows, err := s.store.QueryMaps(ctx, "SELECT DISTINCT chat_id,source FROM group_bot_admins WHERE user_id = ? AND active = 1 AND backend_authorized=1 AND (source!='telegram' OR telegram_present=1)", telegramID)
 	if err != nil {
 		return nil, err
 	}
 	chatIDs := make([]int64, 0, len(rows))
 	for _, row := range rows {
+		if stringValue(row["source"]) == "telegram" {
+			member, err := s.telegram.GetChatMember(ctx, telegram.Int64(row["chat_id"]), telegramID)
+			if err != nil {
+				return nil, err
+			}
+			status := stringValue(member["status"])
+			if status != "administrator" && status != "creator" {
+				continue
+			}
+		}
 		chatIDs = append(chatIDs, telegram.Int64(row["chat_id"]))
 	}
 	if existing != nil {
 		if !existing.Active {
 			return nil, nil
 		}
-		if existing.Role == "group_admin" && len(chatIDs) == 0 {
+		if existing.Role == "group_admin" && existing.AuthorizationSource == "telegram" && len(chatIDs) == 0 {
 			return nil, nil
 		}
 		err = s.store.DB().InTx(ctx, func(tx *sql.Tx) error {
 			if _, err := tx.ExecContext(ctx, "UPDATE admins SET display_name = COALESCE(NULLIF(?, ''), display_name) WHERE id = ? AND active=1", displayName, existing.ID); err != nil {
 				return err
 			}
-			if existing.Role == "group_admin" {
+			if existing.Role == "group_admin" && existing.AuthorizationSource == "telegram" {
 				return replacePermissions(ctx, tx, existing.ID, chatIDs)
 			}
 			return nil
@@ -553,12 +577,15 @@ func (s *Server) ensureTelegramAdmin(ctx context.Context, user map[string]any) (
 	if len(chatIDs) == 0 {
 		return nil, nil
 	}
-	placeholder, _ := auth.HashPassword("telegram-login-pending")
+	placeholder, hashErr := auth.HashPassword("telegram-login-pending")
+	if hashErr != nil {
+		return nil, hashErr
+	}
 	var adminID int64
 	err = s.store.DB().InTx(ctx, func(tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx, `
-INSERT INTO admins (username, password_hash, role, telegram_user_id, display_name, active, first_login_completed)
-VALUES (?, ?, 'group_admin', ?, ?, 1, 0)`, fmt.Sprintf("tg_%d", telegramID), placeholder, telegramID, displayName)
+INSERT INTO admins (username, password_hash, role, telegram_user_id, display_name, active, first_login_completed,authorization_source)
+VALUES (?, ?, 'group_admin', ?, ?, 1, 0,'telegram')`, fmt.Sprintf("tg_%d", telegramID), placeholder, telegramID, displayName)
 		if err != nil {
 			return err
 		}

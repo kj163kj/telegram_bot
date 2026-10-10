@@ -19,7 +19,7 @@ func (r *Runtime) createAIReview(ctx context.Context, message *Message, text str
 	if changed == 0 {
 		return nil
 	}
-	rows, err := r.db.QueryContext(ctx, "SELECT user_id FROM group_bot_admins WHERE chat_id=? AND active=1", message.Chat.ID)
+	rows, err := r.db.QueryContext(ctx, "SELECT user_id FROM group_bot_admins WHERE chat_id=? AND active=1 AND notify_enabled=1", message.Chat.ID)
 	if err != nil {
 		return err
 	}

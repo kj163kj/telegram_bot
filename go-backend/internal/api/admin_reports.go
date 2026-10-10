@@ -110,12 +110,12 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) scopeForAdmin(ctx context.Context, admin auth.Admin, requested int64, column string) (string, []any, error) {
-	allowed, err := s.store.AllowedChatIDs(ctx, admin)
+	allowed, err := s.authorizedChatIDs(ctx, admin)
 	if err != nil {
 		return "", nil, err
 	}
 	if requested != 0 {
-		ok, err := s.store.CanAccessChat(ctx, admin, requested)
+		ok, err := s.chatAuthorization(ctx, admin, requested)
 		if err != nil {
 			return "", nil, err
 		}

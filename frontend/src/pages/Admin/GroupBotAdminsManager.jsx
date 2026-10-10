@@ -6,6 +6,7 @@ export default function GroupBotAdminsManager({ chatId = 0, group }) {
   const [admins, setAdmins] = useState([])
   const [editor, setEditor] = useState(null)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   async function load() {
     const data = await adminApi.groupBotAdmins(chatId)
@@ -23,17 +24,26 @@ export default function GroupBotAdminsManager({ chatId = 0, group }) {
     const payload = {
       user_id: Number(editor.user_id || 0),
       label: editor.label || '',
-      active: Number(editor.active ?? 1)
+      active: Number(editor.active ?? 1),
+      notify_enabled: Number(editor.notify_enabled ?? 1),
+      management_authorized: Number(editor.management_authorized ?? 0),
+      backend_authorized: Number(editor.backend_authorized ?? 0)
     }
-    if (editor.id) await adminApi.updateGroupBotAdmin(editor.id, payload)
-    else await adminApi.createGroupBotAdmin(chatId, payload)
-    setEditor(null)
-    await load()
+    if (saving) return
+    setSaving(true)
+    setError('')
+    try {
+      if (editor.id) await adminApi.updateGroupBotAdmin(editor.id, payload)
+      else await adminApi.createGroupBotAdmin(chatId, payload)
+      setEditor(null)
+      await load()
+    } catch (err) { setError(err.message) } finally { setSaving(false) }
   }
 
   async function deleteAdmin(id) {
-    await adminApi.deleteGroupBotAdmin(id)
-    await load()
+    if (saving || !window.confirm('删除该群的授权记录？')) return
+    setSaving(true)
+    try { await adminApi.deleteGroupBotAdmin(id); await load() } catch (err) { setError(err.message) } finally { setSaving(false) }
   }
 
   return (
@@ -87,12 +97,12 @@ export default function GroupBotAdminsManager({ chatId = 0, group }) {
           ))}
         </section>
       )}
-      {editor && <AdminEditor admin={editor} onChange={setEditor} onClose={() => setEditor(null)} onSave={saveAdmin} />}
+      {editor && <AdminEditor admin={editor} saving={saving} error={error} onChange={setEditor} onClose={() => { if (!saving) setEditor(null) }} onSave={saveAdmin} />}
     </div>
   )
 }
 
-function AdminEditor({ admin, onChange, onClose, onSave }) {
+function AdminEditor({ admin, saving, error, onChange, onClose, onSave }) {
   return (
     <div className="sheet-backdrop keyword-backdrop" role="presentation" onMouseDown={onClose}>
       <form className="setting-sheet question-sheet keyword-sheet" onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
@@ -106,7 +116,7 @@ function AdminEditor({ admin, onChange, onClose, onSave }) {
         <section className="nm-form-list">
           <label className="nm-form-item nm-form-item-input">
             <span><strong>Telegram User ID</strong><small>只作用于当前群</small></span>
-            <input type="number" value={admin.user_id} onChange={(event) => onChange({ ...admin, user_id: event.target.value })} autoFocus />
+            <input type="number" disabled={admin.source === 'telegram'} value={admin.user_id} onChange={(event) => onChange({ ...admin, user_id: event.target.value })} autoFocus />
           </label>
           <label className="nm-form-item nm-form-item-input">
             <span><strong>备注</strong><small>方便后台识别</small></span>
@@ -114,11 +124,23 @@ function AdminEditor({ admin, onChange, onClose, onSave }) {
           </label>
         </section>
         <button className={admin.active ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onChange({ ...admin, active: admin.active ? 0 : 1 })}>
-          <span className="nm-toggle-copy"><strong>接收通知</strong><small>{admin.active ? '疑似违规时私发该用户' : '暂不私发该用户'}</small></span>
+          <span className="nm-toggle-copy"><strong>启用记录</strong></span>
           <span className="nm-switch" aria-hidden="true"><i /></span>
         </button>
+        {[
+          ['notify_enabled', '接收通知', 1],
+          ['management_authorized', '群管理指令授权', 0],
+          ['backend_authorized', '后台访问授权', 0]
+        ].map(([key, label, fallback]) => {
+          const active = Number(admin[key] ?? fallback) === 1
+          return <button key={key} className={active ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" disabled={saving} onClick={() => onChange({ ...admin, [key]: active ? 0 : 1 })}>
+            <span className="nm-toggle-copy"><strong>{label}</strong></span>
+            <span className="nm-switch" aria-hidden="true"><i /></span>
+          </button>
+        })}
+        {error && <p className="error-text">{error}</p>}
         <div className="keyword-sheet-actions">
-          <button className="primary-button" type="submit">保存管理员</button>
+          <button className="primary-button" type="submit" disabled={saving}>{saving ? '保存中…' : '保存管理员'}</button>
         </div>
       </form>
     </div>

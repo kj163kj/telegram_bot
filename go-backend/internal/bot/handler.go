@@ -820,7 +820,7 @@ func (r *Runtime) syncChatAdmins(ctx context.Context, chatID int64) error {
 		id := telegram.Int64(user["id"])
 		activeIDs = append(activeIDs, id)
 		label := firstNonEmpty(stringValue(user["username"]), stringValue(user["first_name"]), strconv.FormatInt(id, 10))
-		_, _ = r.db.ExecContext(ctx, `INSERT INTO group_bot_admins (chat_id,user_id,label,active,source,telegram_present,backend_authorized) VALUES (?,?,?,1,'telegram',1,1) ON DUPLICATE KEY UPDATE label=IF(source='telegram',VALUES(label),label),telegram_present=1`, chatID, id, label)
+		_, _ = r.db.ExecContext(ctx, `INSERT INTO group_bot_admins (chat_id,user_id,label,active,source,telegram_present,backend_authorized) VALUES (?,?,?,1,'telegram',1,0) ON DUPLICATE KEY UPDATE label=IF(source='telegram',VALUES(label),label),telegram_present=1`, chatID, id, label)
 	}
 	if len(activeIDs) == 0 {
 		_, _ = r.db.ExecContext(ctx, "UPDATE group_bot_admins SET telegram_present=0 WHERE chat_id=?", chatID)

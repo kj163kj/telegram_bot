@@ -50,12 +50,12 @@ func (s *Store) AdminByTelegramID(ctx context.Context, telegramID int64) (*auth.
 func (s *Store) admin(ctx context.Context, where string, argument any) (*auth.Admin, error) {
 	row := s.db.QueryRowContext(ctx, `
 SELECT id, username, password_hash, COALESCE(role, 'group_admin'), telegram_user_id,
-       COALESCE(display_name, ''), COALESCE(active, 0), COALESCE(first_login_completed, 0)
+       COALESCE(display_name, ''), COALESCE(active, 0), COALESCE(first_login_completed, 0),authorization_source
 FROM admins `+where+` LIMIT 1`, argument)
 	var item auth.Admin
 	var telegramID sql.NullInt64
 	var active, firstLogin int
-	if err := row.Scan(&item.ID, &item.Username, &item.PasswordHash, &item.Role, &telegramID, &item.DisplayName, &active, &firstLogin); err != nil {
+	if err := row.Scan(&item.ID, &item.Username, &item.PasswordHash, &item.Role, &telegramID, &item.DisplayName, &active, &firstLogin, &item.AuthorizationSource); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
@@ -74,7 +74,13 @@ func (s *Store) AllowedChatIDs(ctx context.Context, admin auth.Admin) ([]int64, 
 	if admin.Role == "super_admin" {
 		return nil, nil
 	}
-	rows, err := s.db.Query(ctx, "SELECT chat_id FROM admin_group_permissions WHERE admin_id = ? ORDER BY chat_id", admin.ID)
+	query := "SELECT p.chat_id FROM admin_group_permissions p WHERE p.admin_id=?"
+	args := []any{admin.ID}
+	if admin.AuthorizationSource == "telegram" && admin.TelegramUserID != nil {
+		query += " AND EXISTS (SELECT 1 FROM group_bot_admins b WHERE b.chat_id=p.chat_id AND b.user_id=? AND b.active=1 AND b.backend_authorized=1 AND (b.source='manual' OR b.telegram_present=1))"
+		args = append(args, *admin.TelegramUserID)
+	}
+	rows, err := s.db.Query(ctx, query+" ORDER BY p.chat_id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +101,13 @@ func (s *Store) CanAccessChat(ctx context.Context, admin auth.Admin, chatID int6
 		return true, nil
 	}
 	var found int
-	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM admin_group_permissions WHERE admin_id = ? AND chat_id = ?", admin.ID, chatID).Scan(&found)
+	query := "SELECT COUNT(*) FROM admin_group_permissions p WHERE p.admin_id=? AND p.chat_id=?"
+	args := []any{admin.ID, chatID}
+	if admin.AuthorizationSource == "telegram" && admin.TelegramUserID != nil {
+		query += " AND EXISTS (SELECT 1 FROM group_bot_admins b WHERE b.chat_id=p.chat_id AND b.user_id=? AND b.active=1 AND b.backend_authorized=1 AND (b.source='manual' OR b.telegram_present=1))"
+		args = append(args, *admin.TelegramUserID)
+	}
+	err := s.db.QueryRowContext(ctx, query, args...).Scan(&found)
 	return found > 0, err
 }
 

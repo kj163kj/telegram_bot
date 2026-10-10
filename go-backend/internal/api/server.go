@@ -225,9 +225,10 @@ func requireSuper(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (s *Server) requireChat(w http.ResponseWriter, r *http.Request, chatID int64) bool {
-	allowed, err := s.store.CanAccessChat(r.Context(), currentAdmin(r), chatID)
+	admin := currentAdmin(r)
+	allowed, err := s.chatAuthorization(r.Context(), admin, chatID)
 	if err != nil {
-		internalError(w, err)
+		writeAPIError(w, err)
 		return false
 	}
 	if !allowed {

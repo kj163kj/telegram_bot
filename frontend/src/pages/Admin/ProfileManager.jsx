@@ -13,6 +13,16 @@ export default function ProfileManager({ user, onSessionChange }) {
   const [savingPassword, setSavingPassword] = useState(false)
   const [feedback, setFeedback] = useState(null)
   const [error, setError] = useState('')
+  const [identityPassword, setIdentityPassword] = useState('')
+  const [removing, setRemoving] = useState(null)
+
+  async function confirmIdentity() {
+    if (!identityPassword) throw new Error('请填写当前密码以确认身份')
+    const data = await adminApi.reauthenticate(identityPassword)
+    if (data.access_token) localStorage.setItem('admin_token', data.access_token)
+    setIdentityPassword('')
+    onSessionChange?.(data)
+  }
 
   async function loadPasskeys() {
     const data = await adminApi.passkeys()
@@ -32,6 +42,7 @@ export default function ProfileManager({ user, onSessionChange }) {
     setFeedback(null)
     setBinding(true)
     try {
+      await confirmIdentity()
       const options = await adminApi.passkeyRegistrationOptions()
       const credential = await createPasskeyCredential(options.public_key)
       await adminApi.verifyPasskeyRegistration(options.challenge_id, passkeyName.trim() || 'Passkey', credential)
@@ -45,14 +56,17 @@ export default function ProfileManager({ user, onSessionChange }) {
   }
 
   async function removePasskey(item) {
+    if (removing || !window.confirm(`移除 Passkey「${item.name}」？`)) return
+    setRemoving(item.id)
     setError('')
     try {
+      await confirmIdentity()
       await adminApi.deletePasskey(item.id)
       await loadPasskeys()
       setFeedback({ title: 'Passkey 已移除', detail: `${item.name} 已不能再用于登录` })
     } catch (err) {
       setError(err.message)
-    }
+    } finally { setRemoving(null) }
   }
 
   async function changePassword(event) {
@@ -181,6 +195,10 @@ export default function ProfileManager({ user, onSessionChange }) {
           <span><Fingerprint size={17} /></span>
           <div><strong>Passkey</strong><small>使用设备验证代替密码登录</small></div>
         </header>
+        <label className="setup-field">
+          <span>身份确认</span>
+          <input type="password" autoComplete="current-password" value={identityPassword} onChange={(event) => setIdentityPassword(event.target.value)} placeholder="当前密码" />
+        </label>
         <div className="passkey-bind-row">
           <input value={passkeyName} maxLength="255" placeholder="例如：办公室电脑" onChange={(event) => setPasskeyName(event.target.value)} />
           <button className="primary-button" type="button" onClick={bindPasskey} disabled={binding}>
@@ -195,7 +213,7 @@ export default function ProfileManager({ user, onSessionChange }) {
                 <strong>{item.name}</strong>
                 <small>绑定于 {formatDate(item.created_at)}{item.last_used_at ? ` · 最近使用 ${formatDate(item.last_used_at)}` : ''}</small>
               </span>
-              <button className="icon-button danger" type="button" title="移除 Passkey" onClick={() => removePasskey(item)}>
+              <button className="icon-button danger" type="button" title="移除 Passkey" disabled={binding || removing !== null} onClick={() => removePasskey(item)}>
                 <Trash2 size={16} />
               </button>
             </article>

@@ -16,13 +16,13 @@ requires final integration, race and browser regression before release.
 | 5 | Implemented | Preserve order when AI moves to separate workers |
 | 6 | Implemented | Unknown/foreign command browser and bot regression |
 | 7 | Implemented | Superseded attempt regression |
-| 8 | Partial | Frozen completion jobs implemented and recovery tested; final member decision checks pending |
+| 8 | Implemented | Current attempt, group and member rechecks; frozen completion recovery tested |
 | 9 | Partial | Validate every configuration duration at write time |
 | 10 | Partial | Member concurrency locks/expired snapshot handling implemented; broader restore regression pending |
 | 11 | Implemented | Persisted intents, current state reconciliation and conflict regression passed |
 | 12 | Partial | Atomic warning revocation and escalation recovery |
-| 13 | Partial | Fresh callback/operator lookups implemented; backend Telegram grants pending |
-| 14 | Partial | Expose separate notification/management/backend grants |
+| 13 | Implemented | Fresh callback/operator/backend checks; revocation and unknown permission tests passed |
+| 14 | Implemented | Separate grant UI/API; sync preserves manual decisions and grants no new backend access |
 | 15 | Partial | Persist trusted result targets and callback policy checks |
 | 16 | Partial | Verification completion, join event dedupe and known-state mutation reconciliation implemented; general action recovery pending |
 | 17 | Partial | AI workers, task heartbeats and lease tests |
@@ -40,7 +40,7 @@ requires final integration, race and browser regression before release.
 | 29 | Pending | Model testing, budgets, breaker and context TTL |
 | 30 | Partial | Settings whitelist/types/cross-field constraints and inheritance implemented; batch preview pending |
 | 31 | Implemented | Last super administrator and password regression |
-| 32 | Partial | Recent identity UI and session regression |
+| 32 | Partial | Recent identity UI and atomic session revocation implemented; final session/browser regression pending |
 | 33 | Pending | Database aggregates with explicit time range |
 | 34 | Partial | Setup secret redaction/atomic setup and replacement UI implemented; asset regression pending |
 | 35 | Pending | Retention/capacity maintenance and index validation |

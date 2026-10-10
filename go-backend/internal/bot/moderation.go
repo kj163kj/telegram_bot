@@ -894,7 +894,7 @@ func (r *Runtime) notifyReport(ctx context.Context, state reportState, mode stri
 }
 
 func (r *Runtime) reportAdmins(ctx context.Context, chatID int64) ([]reportAdmin, error) {
-	rows, err := r.db.QueryContext(ctx, "SELECT user_id,COALESCE(label,'管理员') FROM group_bot_admins WHERE chat_id=? AND active=1 ORDER BY id", chatID)
+	rows, err := r.db.QueryContext(ctx, "SELECT user_id,COALESCE(label,'管理员') FROM group_bot_admins WHERE chat_id=? AND active=1 AND notify_enabled=1 ORDER BY id", chatID)
 	if err != nil {
 		return nil, err
 	}

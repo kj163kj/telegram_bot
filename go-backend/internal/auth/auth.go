@@ -26,6 +26,7 @@ type Admin struct {
 	Active              bool   `json:"active"`
 	FirstLoginCompleted bool   `json:"first_login_completed"`
 	PasswordHash        string `json:"-"`
+	AuthorizationSource string `json:"-"`
 }
 
 type Claims struct {

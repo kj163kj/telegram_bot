@@ -31,7 +31,9 @@ func TestMySQLSnapshotAndDecisionRace(t *testing.T) {
 			decisions.Add(1)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		if strings.HasSuffix(r.URL.Path, "sendMessage") {
+		if strings.HasSuffix(r.URL.Path, "getChatMember") {
+			fmt.Fprint(w, `{"ok":true,"result":{"status":"left"}}`)
+		} else if strings.HasSuffix(r.URL.Path, "sendMessage") {
 			fmt.Fprint(w, `{"ok":true,"result":{"message_id":12345}}`)
 		} else {
 			fmt.Fprint(w, `{"ok":true,"result":true}`)
@@ -52,6 +54,9 @@ func TestMySQLSnapshotAndDecisionRace(t *testing.T) {
 		t.Fatal(err)
 	}
 	chatID, userID := int64(-940001), int64(940101)
+	if _, err := db.ExecContext(ctx, "INSERT INTO `groups` (chat_id,title,enabled) VALUES (?,'Decision Race',1) ON DUPLICATE KEY UPDATE enabled=1", chatID); err != nil {
+		t.Fatal(err)
+	}
 	token := fmt.Sprintf("snapshot-%d", time.Now().UnixNano())
 	if _, err := db.ExecContext(ctx, "DELETE FROM questions WHERE chat_id=?", chatID); err != nil {
 		t.Fatal(err)

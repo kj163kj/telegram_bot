@@ -102,7 +102,7 @@ func validateSettings(values map[string]string) error {
 
 func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) {
 	admin := currentAdmin(r)
-	allowed, err := s.store.AllowedChatIDs(r.Context(), admin)
+	allowed, err := s.authorizedChatIDs(r.Context(), admin)
 	if err != nil {
 		internalError(w, err)
 		return

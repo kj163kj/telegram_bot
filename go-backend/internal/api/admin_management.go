@@ -170,9 +170,24 @@ func (s *Server) saveSpamFilterRule(w http.ResponseWriter, r *http.Request) {
 }
 
 type botAdminInput struct {
-	UserID int64  `json:"user_id"`
-	Label  string `json:"label"`
-	Active int    `json:"active"`
+	UserID     int64  `json:"user_id"`
+	Label      string `json:"label"`
+	Active     int    `json:"active"`
+	Notify     *int   `json:"notify_enabled"`
+	Management *int   `json:"management_authorized"`
+	Backend    *int   `json:"backend_authorized"`
+}
+
+func validateBotAdmin(payload botAdminInput) error {
+	if payload.UserID <= 0 || payload.UserID > 9007199254740991 || len(payload.Label) > 255 {
+		return errors.New("invalid Telegram user")
+	}
+	for _, flag := range []*int{&payload.Active, payload.Notify, payload.Management, payload.Backend} {
+		if flag != nil && *flag != 0 && *flag != 1 {
+			return errors.New("authorization flags must be 0 or 1")
+		}
+	}
+	return nil
 }
 
 func (s *Server) listGroupBotAdmins(w http.ResponseWriter, r *http.Request) {
@@ -189,7 +204,7 @@ func (s *Server) listGroupBotAdmins(w http.ResponseWriter, r *http.Request) {
 			syncError = "无法从 Telegram 同步群管理员，请确认 Bot 仍在群内且拥有管理员权限"
 		}
 	}
-	items, err := s.store.QueryMaps(r.Context(), "SELECT id, chat_id, user_id, label, active, source, created_at FROM group_bot_admins WHERE chat_id=? ORDER BY active DESC, id DESC", chatID)
+	items, err := s.store.QueryMaps(r.Context(), "SELECT id, chat_id, user_id, label, active, source,notify_enabled,management_authorized,backend_authorized,telegram_present, created_at FROM group_bot_admins WHERE chat_id=? ORDER BY active DESC, id DESC", chatID)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -214,7 +229,7 @@ func (s *Server) syncTelegramAdmins(ctx context.Context, chatID int64, members [
 	return s.store.DB().InTx(ctx, func(tx *sql.Tx) error {
 		for id, label := range values {
 			if _, err := tx.ExecContext(ctx, `
-INSERT INTO group_bot_admins (chat_id,user_id,label,active,source,telegram_present,backend_authorized) VALUES (?,?,?,1,'telegram',1,1)
+INSERT INTO group_bot_admins (chat_id,user_id,label,active,source,telegram_present,backend_authorized) VALUES (?,?,?,1,'telegram',1,0)
 ON DUPLICATE KEY UPDATE label=IF(source='telegram',VALUES(label),label), telegram_present=1`, chatID, id, label); err != nil {
 				return err
 			}
@@ -245,9 +260,12 @@ func (s *Server) createGroupBotAdmin(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &payload) {
 		return
 	}
+	if err := validateBotAdmin(payload); err != nil {
+		webutil.Detail(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	result, err := s.store.DB().Exec(r.Context(), `
-INSERT INTO group_bot_admins (chat_id,user_id,label,active,source) VALUES (?,?,?,?,'manual')
-ON DUPLICATE KEY UPDATE label=VALUES(label),active=VALUES(active)`, chatID, payload.UserID, strings.TrimSpace(payload.Label), boolInt(payload.Active != 0))
+INSERT INTO group_bot_admins (chat_id,user_id,label,active,source,notify_enabled,management_authorized,backend_authorized) VALUES (?,?,?,?,'manual',COALESCE(?,1),COALESCE(?,0),COALESCE(?,0))`, chatID, payload.UserID, strings.TrimSpace(payload.Label), boolInt(payload.Active != 0), payload.Notify, payload.Management, payload.Backend)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -265,13 +283,27 @@ func (s *Server) updateGroupBotAdmin(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &payload) {
 		return
 	}
-	result, err := s.store.DB().Exec(r.Context(), "UPDATE group_bot_admins SET user_id=?,label=?,active=? WHERE id=?", payload.UserID, strings.TrimSpace(payload.Label), boolInt(payload.Active != 0), id)
-	if err != nil {
-		webutil.Detail(w, http.StatusBadRequest, "Group bot admin already exists")
+	if err := validateBotAdmin(payload); err != nil {
+		webutil.Detail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if changed, _ := result.RowsAffected(); changed == 0 {
-		webutil.Detail(w, http.StatusNotFound, "Group bot admin not found")
+	err := s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
+		var priorID int64
+		var source string
+		if err := tx.QueryRowContext(r.Context(), "SELECT user_id,source FROM group_bot_admins WHERE id=? FOR UPDATE", id).Scan(&priorID, &source); err != nil {
+			return err
+		}
+		if source == "telegram" && priorID != payload.UserID {
+			return errors.New("Telegram identity cannot be edited")
+		}
+		if _, err := tx.ExecContext(r.Context(), "UPDATE group_bot_admins SET user_id=?,label=?,active=?,notify_enabled=COALESCE(?,notify_enabled),management_authorized=COALESCE(?,management_authorized),backend_authorized=COALESCE(?,backend_authorized) WHERE id=?", payload.UserID, strings.TrimSpace(payload.Label), payload.Active, payload.Notify, payload.Management, payload.Backend, id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(r.Context(), "UPDATE admin_sessions s JOIN admins a ON a.id=s.admin_id SET s.revoked_at=UTC_TIMESTAMP() WHERE a.authorization_source='telegram' AND a.telegram_user_id IN (?,?)", priorID, payload.UserID)
+		return err
+	})
+	if err != nil {
+		webutil.Detail(w, http.StatusBadRequest, "Group bot admin already exists")
 		return
 	}
 	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})

@@ -48,10 +48,17 @@ func Decide(ctx context.Context, db *database.DB, tg *telegram.Client, token, de
 	if prior != "" && prior != decision {
 		return ErrStale
 	}
-	if err := prepareCompletion(ctx, db, token, decision); err != nil {
+	var enabled bool
+	if err := db.QueryRowContext(ctx, "SELECT enabled FROM `groups` WHERE chat_id=?", chatID).Scan(&enabled); err != nil {
 		return err
 	}
+	if !enabled {
+		return ErrStale
+	}
 	if _, err := db.ExecContext(ctx, "UPDATE quiz_tokens SET decision=?,status='deciding' WHERE token=? AND used=0", decision, token); err != nil {
+		return err
+	}
+	if err := prepareCompletion(ctx, db, token, decision); err != nil {
 		return err
 	}
 	actionCtx := actions.WithEvent(ctx, db, "verify:"+token)
@@ -59,7 +66,28 @@ func Decide(ctx context.Context, db *database.DB, tg *telegram.Client, token, de
 	if decision == "decline" {
 		method = "declineChatJoinRequest"
 	}
-	err := tg.Call(actionCtx, method, map[string]any{"chat_id": chatID, "user_id": userID}, nil)
+	member, err := tg.GetChatMember(ctx, chatID, userID)
+	if err != nil {
+		_, _ = db.ExecContext(ctx, "UPDATE quiz_tokens SET status='retry',last_error=?,retry_at=UTC_TIMESTAMP()+INTERVAL 30 SECOND WHERE token=? AND used=0", err.Error(), token)
+		return err
+	}
+	state, _ := member["status"].(string)
+	if state != "member" && state != "restricted" && state != "administrator" && state != "creator" && state != "left" && state != "kicked" {
+		return fmt.Errorf("member state unavailable")
+	}
+	if memberPresent(member) && decision == "decline" {
+		if _, err := db.ExecContext(ctx, "UPDATE quiz_tokens SET used=1,status='already_member' WHERE token=?", token); err != nil {
+			return err
+		}
+		_, err := db.ExecContext(ctx, "UPDATE verification_completions SET status='superseded' WHERE token=?", token)
+		if err != nil {
+			return err
+		}
+		return ErrStale
+	}
+	if !memberPresent(member) {
+		err = tg.Call(actionCtx, method, map[string]any{"chat_id": chatID, "user_id": userID}, nil)
+	}
 	if errors.Is(err, actions.ErrUnknown) {
 		member, lookupErr := tg.GetChatMember(ctx, chatID, userID)
 		state, _ := member["status"].(string)

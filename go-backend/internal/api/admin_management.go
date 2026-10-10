@@ -426,7 +426,7 @@ var contentActionValues = map[string]bool{
 func (s *Server) ensureMessageControl(ctx context.Context, chatID int64) error {
 	types, _ := json.Marshal(defaultAutoDeleteTypes())
 	weights, _ := json.Marshal(defaultRateWeights())
-	_, err := s.store.DB().Exec(ctx, "INSERT INTO message_control_settings (chat_id,auto_delete_types_json,channel_whitelist_json,rate_weights_json) VALUES (?,?,'[]',?) ON DUPLICATE KEY UPDATE chat_id=chat_id", chatID, string(types), string(weights))
+	_, err := s.store.DB().Exec(ctx, "INSERT INTO message_control_settings (chat_id,auto_delete_types_json,channel_whitelist_json,rate_weights_json,long_text_reply,rate_limit_reply) VALUES (?,?,'[]',?,'','') ON DUPLICATE KEY UPDATE chat_id=chat_id", chatID, string(types), string(weights))
 	return err
 }
 

@@ -46,7 +46,7 @@ rehearsal and the 24-hour observation gate remain outstanding.
 | 33 | Explicit time-range database aggregates and unified actions/results/reversals | More-than-200-row statistics and review authorization MySQL tests |
 | 34 | Secret status, blank preserves keys, content-checked uploads and response headers | Upload/secret/setup tests; SSRF and Webhook protection retained |
 | 35 | Batched retention, durable cooldowns, bounded caches and retained unfinished dependencies | Retention test and isolated 100000-row EXPLAIN ANALYZE; production load deferred |
-| 36 | DB/worker/Webhook readiness, queue/429/AI/review metrics, CI and recovery runbook | Health/panic/metrics tests; CI execution and production restore drill outstanding |
+| 36 | DB/worker/Webhook readiness, queue/429/AI/review metrics, CI and recovery runbook | Health/panic/metrics tests; CI runs on push; production restore drill outstanding |
 | 37 | Opt-in raid alerts (20 requests/60 seconds), manual 10-minute protection | Threshold/default/version tests and safety UI; no bulk auto-kick |
 | 38 | Opt-in 10-minute observation and duplicate-link observation | Defaults/threshold/rate/message-ID dedupe tests; policies off by default |
 | 39 | Persistent reports/evidence/claims/decisions, penalty history and appeals | Concurrent claims, 429/restart, stale evidence, revoked actor and targeted reversal tests |
@@ -55,6 +55,9 @@ rehearsal and the 24-hour observation gate remain outstanding.
 ## Verification
 
 - Full Go tests with isolated MySQL 8.4.6 passed.
+- The first GitHub run exposed an order-dependent login fixture on a fresh DB.
+  That fixture now creates its own unique account, independent of bootstrap and
+  earlier tests. Acceptance was rerun against a separate empty local database.
 - Full `go test -race -p 1 ./...` and `go vet ./...` passed. Changed API and Bot
   packages were rerun with race after final correctness changes.
 - Frontend production build passed. Vite still reports its existing CommonJS

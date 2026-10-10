@@ -31,7 +31,7 @@ func TestMySQLLoginContract(t *testing.T) {
 	}
 	ctx := context.Background()
 	cfg := config.Load()
-	cfg.InitialAdminUsername = "integration_admin"
+	cfg.InitialAdminUsername = fmt.Sprintf("login-contract-%d", time.Now().UnixNano())
 	cfg.InitialAdminPassword = "integration-test-password-9876"
 	db, err := database.Open(ctx, cfg)
 	if err != nil {
@@ -44,6 +44,17 @@ func TestMySQLLoginContract(t *testing.T) {
 	if err := database.Bootstrap(ctx, db, cfg); err != nil {
 		t.Fatal(err)
 	}
+	hash, err := auth.HashPassword(cfg.InitialAdminPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO admins (username,password_hash,role,active,first_login_completed) VALUES (?,?,'super_admin',1,1) ON DUPLICATE KEY UPDATE password_hash=VALUES(password_hash),active=1", cfg.InitialAdminUsername, hash); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_, _ = db.ExecContext(ctx, "DELETE FROM admin_sessions WHERE admin_id IN (SELECT id FROM admins WHERE username=?)", cfg.InitialAdminUsername)
+		_, _ = db.ExecContext(ctx, "DELETE FROM admins WHERE username=?", cfg.InitialAdminUsername)
+	}()
 	server := New(cfg, store.New(db, time.Second)).Handler()
 	body, _ := json.Marshal(map[string]string{"username": cfg.InitialAdminUsername, "password": cfg.InitialAdminPassword})
 	request := httptest.NewRequest(http.MethodPost, "/api/admin/login", bytes.NewReader(body))

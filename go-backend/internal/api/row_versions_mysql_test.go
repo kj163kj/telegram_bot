@@ -99,4 +99,30 @@ func TestMySQLConfigurationPatchConflictAndMapPreservation(t *testing.T) {
 	if saved["auto_delete_types"].(map[string]any)["links"] != true {
 		t.Fatal("unrelated nested configuration lost")
 	}
+	result, err = db.ExecContext(ctx, "INSERT INTO keyword_replies (chat_id,pattern,reply_text,buttons_json,active) VALUES (?,'original','reply','[{\"text\":\"button\",\"url\":\"https://example.com\"}]',1)", chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replyID, _ := result.LastInsertId()
+	defer db.ExecContext(ctx, "DELETE FROM keyword_replies WHERE id=?", replyID)
+	patch := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("PUT", fmt.Sprintf("/api/admin/keyword-replies/%d", replyID), strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		out := httptest.NewRecorder()
+		s.Handler().ServeHTTP(out, req)
+		return out
+	}
+	if out := patch(`{"values":{"pattern":"changed"},"expected_version":1}`); out.Code != 200 {
+		t.Fatalf("typed patch=%d %s", out.Code, out.Body.String())
+	}
+	row, err := data.QueryMap(ctx, "SELECT pattern,reply_text,buttons_json,active FROM keyword_replies WHERE id=?", replyID)
+	if err != nil || row["pattern"] != "changed" || row["reply_text"] != "reply" || telegramInt(row["active"]) != 1 || !strings.Contains(stringValue(row["buttons_json"]), "example.com") {
+		t.Fatalf("typed patch lost unrelated fields: %v %v", row, err)
+	}
+	if out := patch(`{"values":{"pattern":"stale"},"expected_version":1}`); out.Code != 409 {
+		t.Fatalf("stale patch=%d %s", out.Code, out.Body.String())
+	}
+	if out := patch(`{"values":{"chat_id":-999},"expected_version":2}`); out.Code != 400 {
+		t.Fatalf("scope change=%d %s", out.Code, out.Body.String())
+	}
 }

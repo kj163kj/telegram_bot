@@ -341,7 +341,7 @@ func (s *Server) updateQuestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload questionInput
-	if !decode(w, r, &payload) || !s.requireChat(w, r, payload.ChatID) || !s.requireResource(w, r, "questions", id) {
+	if !s.requireResource(w, r, "questions", id) || !s.decodeRowUpdate(w, r, "questions", id, &payload) || !s.requireChat(w, r, payload.ChatID) {
 		return
 	}
 	options, err := validateQuestion(payload)

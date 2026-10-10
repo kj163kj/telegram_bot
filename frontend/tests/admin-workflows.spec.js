@@ -42,8 +42,8 @@ test('question pagination reaches item 101 and conflicts preserve the edited dra
   await form.getByRole('button', { name: '保存题目', exact: true }).click()
   await expect(page.getByText('fixture conflict').first()).toBeVisible()
   expect(writes).toBe(1)
-  expect(submitted.answer_index).toBe(1)
-  expect(submitted.options).toEqual(['beta', 'gamma'])
+  expect(submitted.values.answer_index).toBe(1)
+  expect(submitted.values.options).toEqual(['beta', 'gamma'])
   await expect(form.locator('input').first()).toHaveValue('Question 101 changed')
   page.once('dialog', (dialog) => dialog.dismiss())
   await form.getByRole('button', { name: '关闭', exact: true }).click()
@@ -93,4 +93,51 @@ test('review claim cancellation releases the persisted claim', async ({ page }) 
   await page.locator('form').getByRole('button', { name: '取消', exact: true }).click()
   await expect(page.getByRole('button', { name: '认领处理', exact: true })).toBeVisible()
   expect(claims).toBe(1); expect(releases).toBe(1)
+})
+
+test('rapid group switching cannot apply the old group response', async ({ page }) => {
+  let release, started
+  const gate = new Promise((resolve) => { release = resolve })
+  const requested = new Promise((resolve) => { started = resolve })
+  await adminFixture(page, async (route, url) => {
+    if (url.pathname.endsWith('/questions')) {
+      const old = url.searchParams.get('chat_id') === '-1'
+      if (old) { started(); await gate }
+      try { await route.fulfill({ json: { total: 1, pages: 1, items: [{ id: old ? 1 : 2, version: 1, chat_id: old ? -1 : -2, content: old ? 'OLD GROUP QUESTION' : 'NEW GROUP QUESTION', options: ['a', 'b'], answer_index: 0, active: 1 }] } }) } catch { /* The old view cancels this request. */ }
+      return true
+    }
+    return false
+  })
+  await page.getByRole('button', { name: /题库 管理当前群/ }).click()
+  await requested
+  if (test.info().project.name === 'mobile') await page.getByRole('button', { name: '返回功能列表' }).click()
+  await page.getByRole('button', { name: '返回群列表' }).click()
+  await page.getByRole('button', { name: /Group Two 已启用/ }).click()
+  await page.getByRole('button', { name: /题库 管理当前群/ }).click()
+  await expect(page.getByText('NEW GROUP QUESTION', { exact: true })).toBeVisible()
+  release()
+  await expect(page.getByText('OLD GROUP QUESTION', { exact: true })).toHaveCount(0)
+})
+
+test('bulk configuration conflict keeps the concrete preview', async ({ page }) => {
+  let submitted
+  await adminFixture(page, async (route, url) => {
+    if (url.pathname === '/api/admin/groups/0/settings') { await route.fulfill({ json: { _version: 4, quiz_count: '5' } }); return true }
+    if (url.pathname.endsWith('/settings/preview')) { await route.fulfill({ json: { defaults_version: 4, items: [{ chat_id: -1, version: 2, changes: [{ key: 'quiz_count', before: '3', after: '5' }] }] } }); return true }
+    if (url.pathname.endsWith('/settings/apply')) { submitted = route.request().postDataJSON(); await route.fulfill({ status: 409, json: { detail: 'bulk version conflict' } }); return true }
+    return false
+  })
+  if (test.info().project.name === 'mobile') await page.getByRole('button', { name: '返回群列表' }).click()
+  await page.locator('.root-section-list button').filter({ has: page.getByText('总设置', { exact: true }) }).click()
+  await page.getByRole('button', { name: /批量配置 逐群预览/ }).click()
+  await page.getByLabel('Group One', { exact: true }).check()
+  await page.getByLabel('题目数量', { exact: true }).check()
+  await page.getByRole('button', { name: '预览差异' }).click()
+  await expect(page.getByText('题目数量: 3 → 5')).toBeVisible()
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: '应用差异' }).click()
+  await expect(page.getByText('bulk version conflict').first()).toBeVisible()
+  await expect(page.getByText('题目数量: 3 → 5')).toBeVisible()
+  expect(submitted).toEqual({ chat_ids: [-1], keys: ['quiz_count'], defaults_version: 4, versions: { '-1': 2 } })
+  await page.screenshot({ path: test.info().outputPath('bulk-conflict.png'), fullPage: true })
 })

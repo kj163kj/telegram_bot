@@ -610,11 +610,12 @@ function featureSubtitle(feature, group) {
 
 function settingsSubtitle(feature) {
   return {
+    bulk: '恢复所选群的默认配置',
     appearance: '自定义后台和验证页的 Logo、网站名称与全局字体。',
     system: '配置 Telegram Bot Token，所有群共用这一份 Bot 凭据。',
     self_delete: '最高优先级的全局消息自删规则，机器人发送后按设定时间删除。',
     group_guard: '限制 Bot 被添加到新群，并由超级管理员在私聊或后台处理待审批群组。',
     captcha: '选择一种人机验证服务，并只维护当前服务需要的密钥。',
-    ai_models: '保存多个 AI 模型配置，当前仅用于后台管理，不参与业务调用。'
+    ai_models: '审核模型与调用限额'
   }[feature] || '修改跨群安全配置，所有群即时读取数据库配置。'
 }

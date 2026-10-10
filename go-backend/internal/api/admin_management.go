@@ -166,6 +166,15 @@ func (s *Server) saveSpamFilterRule(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &payload) {
 		return
 	}
+	current, err := s.store.QueryMap(r.Context(), "SELECT * FROM spam_filter_rules WHERE id=?", id)
+	if err != nil {
+		configurationError(w, err)
+		return
+	}
+	payload, ok = mergeRowPayload(w, r, payload, current)
+	if !ok {
+		return
+	}
 	action := stringDefault(payload["action"], "temp_mute")
 	valid := map[string]bool{"temp_mute": true, "perm_mute": true, "kick": true, "ban": true, "ban_delete_all": true}
 	if !valid[action] || stringValue(payload["label"]) == "" || stringValue(payload["prompt"]) == "" {
@@ -178,7 +187,7 @@ func (s *Server) saveSpamFilterRule(w http.ResponseWriter, r *http.Request) {
 	if !validateDurationField(w, payload, "topic_id", 0, 2147483647) {
 		return
 	}
-	result, err := s.rowExec(r, "spam_filter_rules", "id", id, "UPDATE spam_filter_rules SET label=?, prompt=?, action=?, duration_minutes=?, active=1,topic_id=? WHERE id=?", stringValue(payload["label"]), stringValue(payload["prompt"]), action, maxInt(intAny(payload["duration_minutes"], 1), 1), intAny(payload["topic_id"], 0), id)
+	result, err := s.rowExec(r, "spam_filter_rules", "id", id, "UPDATE spam_filter_rules SET label=?, prompt=?, action=?, duration_minutes=?, active=?,topic_id=? WHERE id=?", stringValue(payload["label"]), stringValue(payload["prompt"]), action, maxInt(intAny(payload["duration_minutes"], 1), 1), boolAny(payload["active"]), intAny(payload["topic_id"], 0), id)
 	if err != nil {
 		configurationError(w, err)
 		return
@@ -301,7 +310,7 @@ func (s *Server) updateGroupBotAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload botAdminInput
-	if !decode(w, r, &payload) {
+	if !s.decodeRowUpdate(w, r, "group_bot_admins", id, &payload) {
 		return
 	}
 	if err := validateBotAdmin(payload); err != nil {
@@ -738,7 +747,7 @@ func (s *Server) updateScheduledRestriction(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var p scheduledInput
-	if !decode(w, r, &p) {
+	if !s.decodeRowUpdate(w, r, "scheduled_restriction_tasks", id, &p) {
 		return
 	}
 	if err := normalizeScheduled(&p); err != nil {

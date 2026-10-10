@@ -73,14 +73,11 @@ func normalizeRule(payload *keywordRuleInput) error {
 	if payload.Action == "" {
 		payload.Action = "temp_mute"
 	}
-	if payload.DurationMinutes <= 0 {
-		payload.DurationMinutes = 10
-	}
 	if payload.Priority < -100000 || payload.Priority > 100000 {
 		return errors.New("invalid priority")
 	}
-	if payload.Action == "temp_mute" && payload.DurationMinutes > 43200 {
-		return errors.New("temporary mute must not exceed 30 days")
+	if payload.DurationMinutes < 0 || payload.Action == "temp_mute" && (payload.DurationMinutes < 1 || payload.DurationMinutes > 43200) {
+		return errors.New("temporary mute must last 60 seconds to 30 days")
 	}
 	if payload.MatchType != "keyword" && payload.MatchType != "regex" {
 		return errors.New("invalid match_type")
@@ -119,7 +116,7 @@ FROM keyword_rules WHERE chat_id = ? ORDER BY active DESC, id DESC`, chatID)
 }
 
 func (s *Server) createKeywordRule(w http.ResponseWriter, r *http.Request) {
-	var payload keywordRuleInput
+	payload := keywordRuleInput{DurationMinutes: 10}
 	if !decode(w, r, &payload) || !s.requireChat(w, r, payload.ChatID) {
 		return
 	}
@@ -144,7 +141,7 @@ func (s *Server) updateKeywordRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload keywordRuleInput
-	if !decode(w, r, &payload) || !s.requireChat(w, r, payload.ChatID) || !s.requireResource(w, r, "keyword_rules", id) {
+	if !s.requireResource(w, r, "keyword_rules", id) || !s.decodeRowUpdate(w, r, "keyword_rules", id, &payload) || !s.requireChat(w, r, payload.ChatID) {
 		return
 	}
 	if err := normalizeRule(&payload); err != nil {
@@ -292,7 +289,7 @@ func (s *Server) updateKeywordReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload keywordReplyInput
-	if !decode(w, r, &payload) || !s.requireChat(w, r, payload.ChatID) || !s.requireResource(w, r, "keyword_replies", id) {
+	if !s.requireResource(w, r, "keyword_replies", id) || !s.decodeRowUpdate(w, r, "keyword_replies", id, &payload) || !s.requireChat(w, r, payload.ChatID) {
 		return
 	}
 	if err := normalizeReply(&payload); err != nil {
@@ -433,7 +430,7 @@ func (s *Server) updateAIModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload aiModelInput
-	if !decode(w, r, &payload) {
+	if !s.decodeRowUpdate(w, r, "ai_models", id, &payload) {
 		return
 	}
 	if err := normalizeAIModel(&payload, s.cfg.AIAllowedHosts); err != nil {

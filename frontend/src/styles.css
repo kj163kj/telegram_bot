@@ -4069,6 +4069,30 @@ select:focus {
   box-shadow: none;
 }
 
+.tri-pane-shell .bulk-settings-page > fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+}
+
+.tri-pane-shell .bulk-settings-page .nm-form-item {
+  grid-template-columns: 20px minmax(0, 1fr);
+  min-height: 54px;
+  overflow-wrap: anywhere;
+}
+
+.tri-pane-shell .bulk-settings-page .nm-form-item input[type="checkbox"] {
+  -webkit-appearance: checkbox;
+  appearance: auto;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  border-radius: 3px;
+  accent-color: var(--nm-accent, #eabb17);
+}
+
 .tri-pane-shell .nm-form-item textarea {
   min-height: 122px;
   resize: vertical;

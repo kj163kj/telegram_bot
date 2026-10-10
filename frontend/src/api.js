@@ -11,6 +11,7 @@ const mutations = new Map()
 const settingsSnapshot = Symbol('settingsSnapshot')
 const rowSnapshot = Symbol('rowSnapshot')
 const entityVersions = new Map()
+const entitySnapshots = new Map()
 let pendingRequests = 0
 const adminReads = new Set()
 export function cancelAdminReads() { for (const controller of adminReads) controller.abort(); adminReads.clear() }
@@ -18,6 +19,16 @@ export function hasPendingMutation() { return mutations.size > 0 }
 
 function request(path, options = {}) {
   const base = path.replace(/\/(toggle|activate|deactivate)$/, '')
+  if (options.method === 'PUT' && entitySnapshots.has(path) && typeof options.body === 'string') {
+    const body = JSON.parse(options.body)
+    const prior = entitySnapshots.get(path)
+    if (!body.values) {
+      const version = body.expected_version ?? body.version ?? prior.version
+      if (version !== prior.version) return Promise.reject(new Error('配置已更新，请刷新后重试'))
+      const values = Object.fromEntries(Object.entries(body).filter(([key, value]) => !['id', 'chat_id', 'version', 'expected_version', 'created_at', 'updated_at', 'has_secret'].includes(key) && !(key === 'api_key' && !value) && JSON.stringify(value) !== JSON.stringify(prior[key])))
+      options = { ...options, body: JSON.stringify({ values, expected_version: version }) }
+    }
+  }
   if (typeof options.body === 'string' && ['PUT', 'PATCH'].includes(options.method)) {
     const body = JSON.parse(options.body)
     if (Number.isSafeInteger(body.expected_version)) options = { ...options, headers: { ...options.headers, 'X-Expected-Version': String(body.expected_version) } }
@@ -87,9 +98,10 @@ function rememberVersions(path, data) {
   let resource = collections[clean]
   if (/\/scheduled-restrictions$/.test(clean)) resource = 'scheduled-restrictions'
   if (/\/bot-admins$/.test(clean)) resource = 'bot-admins'
-  if (resource) for (const item of data.items || []) if (Number.isSafeInteger(item.version)) entityVersions.set(`/api/admin/${resource}/${item.id}`, item.version)
-  if (/\/spam-filter$/.test(clean)) for (const item of data.rules || []) if (Number.isSafeInteger(item.version)) entityVersions.set(`/api/admin/spam-filter/rules/${item.id}`, item.version)
-  if (entityVersions.size > 5000) entityVersions.clear()
+  const remember = (name, item) => { if (Number.isSafeInteger(item.version)) { const key = `/api/admin/${name}/${item.id}`; entityVersions.set(key, item.version); entitySnapshots.set(key, JSON.parse(JSON.stringify(item))) } }
+  if (resource) for (const item of data.items || []) remember(resource, item)
+  if (/\/spam-filter$/.test(clean)) for (const item of data.rules || []) remember('spam-filter/rules', item)
+  if (entityVersions.size > 5000) { entityVersions.clear(); entitySnapshots.clear() }
 }
 
 function attachRow(path, values) {

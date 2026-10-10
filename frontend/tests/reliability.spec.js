@@ -72,3 +72,82 @@ test('keyword preview uses server matching and never writes a rule', async ({ pa
   expect(result.matched).toBe(true)
   expect(writes).toBe(0)
 })
+
+test('identical simultaneous submissions share one network mutation', async ({ page }) => {
+  let writes = 0
+  await page.route('**/api/**', async (route) => {
+    if (new URL(route.request().url()).pathname === '/api/admin/questions') {
+      writes++
+      await route.fulfill({ json: { id: 1 } })
+    } else await route.fulfill({ json: {} })
+  })
+  await page.goto('/admin/login')
+  const result = await page.evaluate(async () => {
+    const { adminApi } = await import('/src/api.js')
+    const payload = { chat_id: -1, content: 'Question', options: ['a', 'b'], answer_index: 0 }
+    return Promise.all([adminApi.createQuestion(payload), adminApi.createQuestion(payload)])
+  })
+  expect(writes).toBe(1)
+  expect(result).toEqual([{ id: 1 }, { id: 1 }])
+})
+
+test('Mini App restores captcha state, retries an empty question bank and shows pending approval', async ({ page }) => {
+  let bankAvailable = false, submitted, polls = 0
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/config')) await route.fulfill({ json: { requires_questions: true, requires_channel_join: false } })
+    else if (path.endsWith('/validate-token')) await route.fulfill({ json: { valid: true, status: 'pending', captcha_verified: true, first_name: 'Member' } })
+    else if (path.endsWith('/questions')) await route.fulfill({ json: { questions: !bankAvailable ? [] : [{ id: 1, content: 'Restored question', options: [{ key: '0', label: 'A', text: 'answer' }, { key: '1', label: 'B', text: 'other' }] }] } })
+    else if (path.endsWith('/submit')) { submitted = route.request().postDataJSON(); await route.fulfill({ json: { passed: true, approved: false, score: 1, total: 1 } }) }
+    else if (path.endsWith('/status')) { polls++; await route.fulfill({ json: { approved: false, status: 'retry' } }) }
+    else await route.fulfill({ json: {} })
+  })
+  await page.goto('/?token=restored')
+  await expect(page.getByText('题库暂不可用，请联系管理员')).toBeVisible()
+  bankAvailable = true
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Restored question' })).toBeVisible()
+  await page.getByRole('button', { name: 'A answer' }).click()
+  await page.getByRole('button', { name: '提交答案' }).click()
+  await expect(page.getByRole('heading', { name: '等待入群批准' })).toBeVisible()
+  expect(submitted).toEqual({ token: 'restored', answers: { '1': '0' } })
+  await expect.poll(() => polls).toBeGreaterThan(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: test.info().outputPath('pending-approval.png'), fullPage: true })
+})
+
+test('Mini App network retry restores the current state and terminal polling stops', async ({ page }) => {
+  let validates = 0, polls = 0
+  await page.clock.install()
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/config')) await route.fulfill({ json: { requires_channel_join: true } })
+    else if (path.endsWith('/validate-token')) {
+      if (++validates === 1) await route.abort('failed')
+      else await route.fulfill({ json: { status: 'graded', human_verification_completed: true } })
+    } else if (path.endsWith('/channel-membership')) { polls++; await route.fulfill({ status: 409, json: { detail: '申请已经过期' } }) }
+    else await route.fulfill({ json: {} })
+  })
+  await page.goto('/?token=network')
+  await expect(page.getByRole('heading', { name: '验证暂不可用' })).toBeVisible()
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(page.getByText('申请已经过期')).toBeVisible()
+  await page.clock.runFor(12000)
+  expect(polls).toBe(1)
+})
+
+test('captcha script failure offers a working reload', async ({ page }) => {
+  let scripts = 0
+  await page.route('**/js.hcaptcha.com/**', async (route) => { scripts++; await route.abort('failed') })
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/config')) await route.fulfill({ json: { captcha_provider: 'hcaptcha', captcha_site_key: 'fixture' } })
+    else if (path.endsWith('/validate-token')) await route.fulfill({ json: { status: 'pending' } })
+    else await route.fulfill({ json: {} })
+  })
+  await page.goto('/?token=captcha')
+  await expect(page.getByText('人机验证脚本加载失败')).toBeVisible()
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect.poll(() => scripts).toBe(2)
+  await expect(page.getByText('人机验证脚本加载失败')).toBeVisible()
+})

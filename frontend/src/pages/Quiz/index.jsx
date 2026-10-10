@@ -20,6 +20,7 @@ export default function Quiz({ appearance }) {
   useEffect(() => {
     let active = true
     setError('')
+    setResult(null)
     setStep('loading')
     window.Telegram?.WebApp?.ready?.()
     if (!token) {
@@ -27,7 +28,7 @@ export default function Quiz({ appearance }) {
       return
     }
     Promise.all([quizApi.config(token), quizApi.validateToken(token, initData)])
-      .then(([configData, data]) => {
+      .then(async ([configData, data]) => {
         if (!active) return
         setConfig(configData)
         setProfile(data)
@@ -37,8 +38,13 @@ export default function Quiz({ appearance }) {
         } else if (data.expired || ['declined', 'superseded', 'legacy_completed'].includes(data.status)) {
           setError('该申请已结束，请返回 Telegram 重新申请')
         } else if (data.human_verification_completed) {
-          setResult(pendingChannelResult())
+          setResult(pendingResult(configData.requires_channel_join))
           setStep('result')
+        } else if (data.captcha_verified && configData.requires_questions) {
+          setStep('questions')
+        } else if (data.captcha_verified) {
+          const outcome = await quizApi.submit(token, {})
+          if (active) handleHumanComplete(outcome, configData)
         } else {
           setStep(firstHumanStep(configData))
         }
@@ -56,27 +62,25 @@ export default function Quiz({ appearance }) {
     }
   }
 
-  function handleHumanComplete(data) {
-    if (data.approved || !config?.requires_channel_join || !data.passed) {
-      setResult(data)
-      setStep('result')
-      return
-    }
-    setResult({ ...data, awaiting_channel_join: true })
+  function handleHumanComplete(data, currentConfig = config) {
+    setResult({ ...data, awaiting_approval: data.passed && !data.approved, awaiting_channel_join: data.passed && !data.approved && !!currentConfig?.requires_channel_join })
     setStep('result')
   }
 
   useEffect(() => {
-    if (!result?.awaiting_channel_join || result?.approved) return undefined
+    if ((!result?.awaiting_channel_join && !result?.awaiting_approval) || result?.approved) return undefined
     let active = true
     let checking = false
     const checkMembership = async () => {
       if (!active || checking || document.visibilityState === 'hidden') return
       checking = true
       try {
-        const data = await quizApi.checkChannelMembership(token)
+        const data = result?.awaiting_channel_join ? await quizApi.checkChannelMembership(token) : await quizApi.status(token)
         if (active && data.approved) {
           setResult({ passed: true, approved: true, total: 0, score: 1, cooldown_seconds: 0 })
+        } else if (active && data.terminal) {
+          active = false
+          setError('该申请已结束，请返回 Telegram 重新申请')
         }
         if (active) setPollError('')
       } catch (err) {
@@ -100,7 +104,7 @@ export default function Quiz({ appearance }) {
       window.removeEventListener('focus', checkMembership)
       document.removeEventListener('visibilitychange', checkMembership)
     }
-  }, [result?.awaiting_channel_join, result?.approved, token])
+  }, [result?.awaiting_channel_join, result?.awaiting_approval, result?.approved, token])
 
   if (error) {
     return (
@@ -197,12 +201,13 @@ function firstHumanStep(config) {
   return config?.requires_notice ? 'notice' : 'turnstile'
 }
 
-function pendingChannelResult() {
+function pendingResult(requiresChannel) {
   return {
     passed: true,
     approved: false,
-    awaiting_channel_join: true,
-    channel_join_required: true,
+    awaiting_approval: true,
+    awaiting_channel_join: !!requiresChannel,
+    channel_join_required: !!requiresChannel,
     total: 0,
     score: 1,
     cooldown_seconds: 0

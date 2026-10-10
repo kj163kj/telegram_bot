@@ -192,7 +192,7 @@ func (s *Server) validateQuizToken(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.logEvent(r.Context(), "verification", "mini_app_auth", token, map[string]any{"result": "success", "details_json": mustJSON(map[string]any{"verification_mode": token.VerificationMode})})
 	group, _ := s.store.QueryMap(r.Context(), "SELECT COALESCE(title,'') AS title,COALESCE(username,'') AS username FROM `groups` WHERE chat_id=?", token.ChatID)
-	webutil.JSON(w, http.StatusOK, map[string]any{"valid": true, "status": token.Status, "expired": !token.ExpiresAt.After(time.Now().UTC()), "approved": token.Status == "approved", "first_name": nullableString(token.FirstName), "username": nullableString(token.Username), "group_name": fallbackString(stringValue(group["title"]), strconv.FormatInt(token.ChatID, 10)), "group_username": stringValue(group["username"]), "verification_mode": fallbackString(token.VerificationMode, "full_quiz"), "human_verification_completed": token.HumanVerificationCompleted, "channel_join_verified": token.ChannelJoinVerified})
+	webutil.JSON(w, http.StatusOK, map[string]any{"valid": true, "status": token.Status, "expired": !token.ExpiresAt.After(time.Now().UTC()), "approved": token.Status == "approved", "captcha_verified": token.TurnstileVerified, "first_name": nullableString(token.FirstName), "username": nullableString(token.Username), "group_name": fallbackString(stringValue(group["title"]), strconv.FormatInt(token.ChatID, 10)), "group_username": stringValue(group["username"]), "verification_mode": fallbackString(token.VerificationMode, "full_quiz"), "human_verification_completed": token.HumanVerificationCompleted, "channel_join_verified": token.ChannelJoinVerified})
 }
 
 type captchaRequest struct {

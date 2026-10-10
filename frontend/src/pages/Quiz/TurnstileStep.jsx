@@ -14,8 +14,11 @@ export default function TurnstileStep({
   const [loading, setLoading] = useState(false)
   const [scriptReady, setScriptReady] = useState(false)
   const hcaptchaRef = useRef(null)
+  const verifying = useRef(false)
 
   async function handleSuccess(responseToken, action = '') {
+    if (verifying.current) return
+    verifying.current = true
     setLoading(true)
     try {
       await quizApi.captchaVerify(token, responseToken, provider, action)
@@ -23,6 +26,7 @@ export default function TurnstileStep({
     } catch (err) {
       onError(err.message)
     } finally {
+      verifying.current = false
       setLoading(false)
     }
   }
@@ -80,7 +84,7 @@ export default function TurnstileStep({
       {!siteKey ? (
         <p className="error-text">后台尚未配置 {providerName} Site Key</p>
       ) : provider === 'turnstile' ? (
-        <Turnstile siteKey={siteKey} options={{ action: 'telegram_join_verify' }} onSuccess={handleSuccess} />
+        <Turnstile siteKey={siteKey} options={{ action: 'telegram_join_verify' }} onSuccess={handleSuccess} onError={() => onError('Turnstile 验证失败，请重试')} onExpire={() => onError('Turnstile 验证已过期，请重试')} />
       ) : provider === 'recaptcha_v3' ? (
         <button className="primary-button" disabled={!scriptReady || loading} onClick={runRecaptcha}>
           {loading ? '验证中...' : '开始验证'}
@@ -105,7 +109,7 @@ function loadScript(id, src) {
       if (existing.dataset.loaded === '1') resolve()
       else {
         existing.addEventListener('load', resolve, { once: true })
-        existing.addEventListener('error', reject, { once: true })
+        existing.addEventListener('error', () => { existing.remove(); reject(new Error('captcha script failed')) }, { once: true })
       }
       return
     }
@@ -118,7 +122,7 @@ function loadScript(id, src) {
       script.dataset.loaded = '1'
       resolve()
     }
-    script.onerror = reject
+    script.onerror = () => { script.remove(); reject(new Error('captcha script failed')) }
     document.head.appendChild(script)
   })
 }

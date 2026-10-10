@@ -110,7 +110,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
       return
     }
     adminApi.setupStatus()
-      .then((data) => setSetupState({ required: Boolean(data.setup_required), values: data.values || {} }))
+      .then((data) => setSetupState({ required: Boolean(data.setup_required), values: { ...data.values, has_secret: data.has_secret || {} } }))
       .catch((err) => setError(err.message))
   }, [token, currentUser])
 

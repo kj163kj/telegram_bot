@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Ban, Clock3, LogOut, MessageSquareText } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
+import SettingsInheritance from './SettingsInheritance.jsx'
 
 const editors = {
   leave_notice_template: {
@@ -13,7 +14,7 @@ const editors = {
   leave_ban_duration_minutes: {
     key: 'leave_ban_duration_minutes',
     title: '退群封禁时长',
-    description: '单位为分钟，填 0 表示永久封禁，最长 365 天',
+    description: '单位为分钟，填 0 表示永久封禁，最长 30 天',
     type: 'number'
   }
 }
@@ -25,7 +26,9 @@ export default function LeaveSettingsManager({ chatId = 0, group }) {
 
   useEffect(() => {
     setError('')
-    adminApi.groupSettings(chatId).then(setValues).catch((err) => setError(err.message))
+    const controller = new AbortController()
+    adminApi.groupSettings(chatId, controller.signal).then(setValues).catch((err) => { if (!controller.signal.aborted) setError(err.message) })
+    return () => controller.abort()
   }, [chatId])
 
   async function persist(next) {
@@ -53,8 +56,8 @@ export default function LeaveSettingsManager({ chatId = 0, group }) {
     }
     if (editor.key === 'leave_ban_duration_minutes') {
       const minutes = Number(value)
-      if (!Number.isInteger(minutes) || minutes < 0 || minutes > 525600) {
-        setError('封禁时长必须是 0 至 525600 之间的整数分钟数')
+      if (!Number.isInteger(minutes) || minutes < 0 || minutes > 43200) {
+        setError('封禁时长必须是 0 至 43200 之间的整数分钟数')
         return
       }
       value = String(minutes)
@@ -79,6 +82,8 @@ export default function LeaveSettingsManager({ chatId = 0, group }) {
       </header>
 
       {error && <p className="error-text">{error}</p>}
+      <SettingsInheritance chatId={chatId} values={values} onChange={setValues} />
+      <fieldset disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div className="manager-layout single-column">
         <section className="settings-list">
           <div className="feature-intro compact-intro">
@@ -122,6 +127,7 @@ export default function LeaveSettingsManager({ chatId = 0, group }) {
         </section>
       </div>
 
+      </fieldset>
       <SettingSheet
         open={!!editor}
         title={editor?.title}

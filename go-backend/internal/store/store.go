@@ -132,7 +132,7 @@ func (s *Store) Settings(ctx context.Context) (map[string]string, error) {
 }
 
 func (s *Store) UpdateSettings(ctx context.Context, values map[string]string) error {
-	_,err:=s.UpdateSettingsAtVersion(ctx,values,nil)
+	_, err := s.UpdateSettingsAtVersion(ctx, values, nil)
 	return err
 }
 
@@ -189,7 +189,7 @@ ON DUPLICATE KEY UPDATE chat_id = chat_id`, arguments...)
 }
 
 func (s *Store) UpdateGroupSettings(ctx context.Context, chatID int64, values map[string]string) error {
-	_,err:=s.UpdateGroupSettingsAtVersion(ctx,chatID,values,nil,nil)
+	_, err := s.UpdateGroupSettingsAtVersion(ctx, chatID, values, nil, nil)
 	return err
 }
 

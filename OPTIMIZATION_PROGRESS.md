@@ -34,15 +34,15 @@ requires final integration, race and browser regression before release.
 | 23 | Partial | Validate required channel permissions before enabling |
 | 24 | Partial | Refresh pending state and network/browser regression |
 | 25 | Partial | Abort stale loads and disable unloaded forms |
-| 26 | Partial | Versioned incremental configuration writes and UI guards |
+| 26 | Partial | Settings versioning/incremental writes implemented; remaining specialized table forms need versions |
 | 27 | Implemented | Pagination/import/export browser regression |
 | 28 | Pending | Priority, preview, cooldown and normalized cached matching |
 | 29 | Pending | Model testing, budgets, breaker and context TTL |
-| 30 | Pending | Configuration schema and default inheritance controls |
+| 30 | Partial | Settings whitelist/types/cross-field constraints and inheritance implemented; batch preview pending |
 | 31 | Implemented | Last super administrator and password regression |
 | 32 | Partial | Recent identity UI and session regression |
 | 33 | Pending | Database aggregates with explicit time range |
-| 34 | Partial | Secret replacement UI and asset regression |
+| 34 | Partial | Setup secret redaction/atomic setup and replacement UI implemented; asset regression pending |
 | 35 | Pending | Retention/capacity maintenance and index validation |
 | 36 | Pending | Business health/metrics, CI and recovery runbook |
 | 37 | Pending | Raid alerts and manual protection |

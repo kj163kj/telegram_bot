@@ -25,7 +25,7 @@ const fields = {
   },
   site_logo_url: {
     title: 'Logo 图片',
-    description: '上传 PNG / JPG / WebP / SVG，留空则使用默认 Bot 图标',
+    description: '上传 PNG / JPG / WebP / GIF，留空则使用默认 Bot 图标',
     type: 'file',
     icon: Image
   },
@@ -164,12 +164,14 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
   const currentSection = sectionCopy[section] ? section : 'system'
 
   useEffect(() => {
-    adminApi.settings()
+    const controller = new AbortController()
+    adminApi.settings(controller.signal)
       .then((data) => {
         setValues(data)
         setSelectedProvider(data.captcha_provider || 'turnstile')
       })
-      .catch((err) => setError(err.message))
+      .catch((err) => { if (!controller.signal.aborted) setError(err.message) })
+    return () => controller.abort()
   }, [])
 
   useEffect(() => {
@@ -218,12 +220,10 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
   }
 
   async function chooseProvider(provider) {
-    setSelectedProvider(provider.value)
     if (values.captcha_provider === provider.value) return
     setError('')
     const next = { ...values, captcha_provider: provider.value }
-    await adminApi.saveSettings(next)
-    setValues(next)
+    try { await saveSettings(next); setSelectedProvider(provider.value) } catch (err) { setError(err.message) }
   }
 
   async function toggleSelfDelete() {
@@ -231,7 +231,7 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
       ...values,
       self_delete_enabled: String(values.self_delete_enabled) === '1' ? '0' : '1'
     }
-    await saveSettings(next)
+    try { await saveSettings(next) } catch (err) { setError(err.message) }
   }
 
   return (
@@ -241,6 +241,7 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
         subtitle={sectionCopy[currentSection].subtitle}
       />
       {error && <p className="error-text">{error}</p>}
+      <fieldset disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {currentSection === 'appearance' ? (
         <AppearanceSettings values={values} uploading={uploading} onEdit={setEditor} onUpload={uploadAppearanceAsset} />
       ) : currentSection === 'self_delete' ? (
@@ -275,6 +276,7 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
           />
         </section>
       )}
+      </fieldset>
       <SettingSheet
         open={!!editor}
         title={editor?.title}
@@ -338,7 +340,7 @@ function AppearanceSettings({ values, uploading, onEdit, onUpload }) {
       <input
         className="appearance-upload-input"
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+        accept="image/png,image/jpeg,image/webp,image/gif"
         ref={logoInputRef}
         onChange={(event) => pickFile('logo', event)}
       />
@@ -624,7 +626,7 @@ function CaptchaSettings({ activeProvider, selectedProvider, values, onChoosePro
               icon={meta.icon}
               title={meta.title}
               description={meta.description}
-              value={displayValue(values[key], meta)}
+              value={values.has_secret?.[key] ? '已配置' : displayValue(values[key], meta)}
               onClick={() => onEdit({ key, ...meta })}
             />
           )

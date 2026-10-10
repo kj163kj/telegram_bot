@@ -8,12 +8,17 @@ export const defaultAppearance = {
 }
 
 const mutations = new Map()
+const settingsSnapshot = Symbol('settingsSnapshot')
 let pendingRequests = 0
 
 function request(path, options = {}) {
   const mutation = !['GET', 'HEAD'].includes(options.method || 'GET')
   const key = `${options.method || 'GET'}:${path}`
-  if (mutation && mutations.has(key)) return mutations.get(key)
+  if (mutation && mutations.has(key)) {
+    const active = mutations.get(key)
+    if (active.body === options.body) return active.operation
+    return Promise.reject(new Error('正在保存，请稍后重试'))
+  }
   pendingRequests += 1
   window.dispatchEvent(new CustomEvent('api-pending', { detail: pendingRequests }))
   const operation = performRequest(path, options).finally(() => {
@@ -21,7 +26,7 @@ function request(path, options = {}) {
     pendingRequests -= 1
     window.dispatchEvent(new CustomEvent('api-pending', { detail: pendingRequests }))
   })
-  if (mutation) mutations.set(key, operation)
+  if (mutation) mutations.set(key, { body: options.body, operation })
   return operation
 }
 
@@ -61,6 +66,29 @@ async function performRequest(path, options = {}) {
 function authHeaders() {
   const token = localStorage.getItem('admin_token')
   return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+async function loadSettings(path, signal) {
+  const values = await request(path, { headers: authHeaders(), signal })
+  values[settingsSnapshot] = { path, values: Object.fromEntries(Object.entries(values)) }
+  return values
+}
+
+async function saveSettings(path, values, inherit = []) {
+  const baseline = values[settingsSnapshot]
+  if (!baseline || baseline.path !== path || !Number.isSafeInteger(values._version)) throw new Error('配置尚未加载，请刷新后重试')
+  const patch = Object.fromEntries(Object.entries(values).filter(([key, value]) => !key.startsWith('_') && key !== 'has_secret' && baseline.values[key] !== value))
+  const result = await request(path, { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ values: patch, expected_version: values._version, inherit }) })
+  values._version = result.version
+  for (const key of Object.keys(patch)) {
+    if (values._overrides) values._overrides = { ...values._overrides, [key]: true }
+    if (values.has_secret && key in values.has_secret) {
+      values.has_secret = { ...values.has_secret, [key]: !!values[key] }
+      delete values[key]
+    }
+  }
+  values[settingsSnapshot] = { path, values: Object.fromEntries(Object.entries(values)) }
+  return result
 }
 
 export const quizApi = {
@@ -154,12 +182,9 @@ export const adminApi = {
     body: JSON.stringify({ chat_id: chatId, token })
   }),
   groups: () => request('/api/admin/groups', { headers: authHeaders() }),
-  groupSettings: (chatId) => request(`/api/admin/groups/${chatId}/settings`, { headers: authHeaders() }),
-  saveGroupSettings: (chatId, values) => request(`/api/admin/groups/${chatId}/settings`, {
-    method: 'PUT',
-    headers: authHeaders(),
-    body: JSON.stringify({ values })
-  }),
+  groupSettings: (chatId, signal) => loadSettings(`/api/admin/groups/${chatId}/settings`, signal),
+  saveGroupSettings: (chatId, values) => saveSettings(`/api/admin/groups/${chatId}/settings`, values),
+  restoreGroupDefaults: (chatId, values, keys) => saveSettings(`/api/admin/groups/${chatId}/settings`, values, keys),
   setGroupStatus: (chatId, enabled) => request(`/api/admin/groups/${chatId}/status`, {
     method: 'PATCH',
     headers: authHeaders(),
@@ -224,12 +249,8 @@ export const adminApi = {
     method: 'PATCH',
     headers: authHeaders()
   }),
-  settings: () => request('/api/admin/settings', { headers: authHeaders() }),
-  saveSettings: (values) => request('/api/admin/settings', {
-    method: 'PUT',
-    headers: authHeaders(),
-    body: JSON.stringify({ values })
-  }),
+  settings: (signal) => loadSettings('/api/admin/settings', signal),
+  saveSettings: (values) => saveSettings('/api/admin/settings', values),
   groupGuard: () => request('/api/admin/group-guard', { headers: authHeaders() }),
   saveGroupGuardMode: (mode) => request('/api/admin/group-guard/mode', {
     method: 'PUT',

@@ -17,6 +17,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"telegram-verify/go-backend/internal/configuration"
+	"telegram-verify/go-backend/internal/database"
 	"telegram-verify/go-backend/internal/store"
 	"telegram-verify/go-backend/internal/telegram"
 	webutil "telegram-verify/go-backend/internal/web"
@@ -26,7 +28,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	if !requireSuper(w, r) {
 		return
 	}
-	values, err := s.store.Settings(r.Context())
+	values, _, version, err := s.store.VersionedSettings(r.Context(), nil)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -41,6 +43,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 		response[key] = value
 	}
 	response["has_secret"] = secretState
+	response["_version"] = version
 	webutil.JSON(w, http.StatusOK, response)
 }
 
@@ -49,27 +52,36 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		Values map[string]any `json:"values"`
+		Values          map[string]any `json:"values"`
+		ExpectedVersion *int64         `json:"expected_version"`
 	}
 	if !decode(w, r, &payload) {
 		return
 	}
+	if payload.ExpectedVersion == nil {
+		webutil.Detail(w, http.StatusBadRequest, "expected_version is required")
+		return
+	}
 	values := store.StringMap(payload.Values)
+	if !validateSettingTypes(w, payload.Values) {
+		return
+	}
 	for _, key := range secretSettingKeys {
 		if values[key] == "" {
 			delete(values, key)
 		}
 	}
 	delete(values, "has_secret")
-	if err := validateSettings(values); err != nil {
+	if err := configuration.ValidatePatch(values, false); err != nil {
 		webutil.Detail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.store.UpdateSettings(r.Context(), values); err != nil {
-		internalError(w, err)
+	version, err := s.store.UpdateSettingsAtVersion(r.Context(), values, payload.ExpectedVersion)
+	if err != nil {
+		configurationError(w, err)
 		return
 	}
-	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+	webutil.JSON(w, http.StatusOK, map[string]any{"success": true, "version": version})
 }
 
 func validateSettings(values map[string]string) error {
@@ -121,12 +133,16 @@ func (s *Server) getGroupSettings(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.requireChat(w, r, chatID) {
 		return
 	}
-	values, err := s.store.GroupSettings(r.Context(), chatID)
+	values, overrides, version, err := s.store.VersionedSettings(r.Context(), &chatID)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	webutil.JSON(w, http.StatusOK, values)
+	response := map[string]any{"_version": version, "_overrides": overrides}
+	for key, value := range values {
+		response[key] = value
+	}
+	webutil.JSON(w, http.StatusOK, response)
 }
 
 func (s *Server) saveGroupSettings(w http.ResponseWriter, r *http.Request) {
@@ -135,21 +151,69 @@ func (s *Server) saveGroupSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		Values map[string]any `json:"values"`
+		Values          map[string]any `json:"values"`
+		ExpectedVersion *int64         `json:"expected_version"`
+		Inherit         []string       `json:"inherit"`
 	}
 	if !decode(w, r, &payload) {
 		return
 	}
 	values := store.StringMap(payload.Values)
-	if err := validateSettings(values); err != nil {
+	if !validateSettingTypes(w, payload.Values) {
+		return
+	}
+	if payload.ExpectedVersion == nil {
+		webutil.Detail(w, http.StatusBadRequest, "expected_version is required")
+		return
+	}
+	if err := configuration.ValidatePatch(values, true); err != nil {
 		webutil.Detail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.store.UpdateGroupSettings(r.Context(), chatID, values); err != nil {
-		internalError(w, err)
+	for _, key := range payload.Inherit {
+		allowed := false
+		for _, candidate := range database.GroupDefaultKeys() {
+			allowed = allowed || candidate == key
+		}
+		if !allowed {
+			webutil.Detail(w, http.StatusBadRequest, "invalid inherited key")
+			return
+		}
+		if _, ok := values[key]; ok {
+			webutil.Detail(w, http.StatusBadRequest, "cannot override and inherit the same key")
+			return
+		}
+	}
+	version, err := s.store.UpdateGroupSettingsAtVersion(r.Context(), chatID, values, payload.Inherit, payload.ExpectedVersion)
+	if err != nil {
+		configurationError(w, err)
 		return
 	}
-	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+	webutil.JSON(w, http.StatusOK, map[string]any{"success": true, "version": version})
+}
+
+func configurationError(w http.ResponseWriter, err error) {
+	if errors.Is(err, configuration.ErrConflict) {
+		webutil.Detail(w, http.StatusConflict, "配置已被修改，请刷新后重新提交")
+		return
+	}
+	if errors.Is(err, configuration.ErrInvalid) {
+		webutil.Detail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	internalError(w, err)
+}
+
+func validateSettingTypes(w http.ResponseWriter, values map[string]any) bool {
+	for _, value := range values {
+		switch value.(type) {
+		case string, json.Number, float64, bool:
+		default:
+			webutil.Detail(w, http.StatusBadRequest, "setting values must be scalar")
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Server) setGroupStatus(w http.ResponseWriter, r *http.Request) {

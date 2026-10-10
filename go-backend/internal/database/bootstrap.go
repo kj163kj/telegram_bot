@@ -134,3 +134,11 @@ VALUES (?, ?, 'super_admin', '超级管理员', 1, 1)`, strings.TrimSpace(cfg.In
 func GroupDefaultKeys() []string {
 	return append([]string(nil), groupDefaultKeys...)
 }
+
+func DefaultSettings() map[string]string {
+	values := make(map[string]string, len(defaultSettings))
+	for key, value := range defaultSettings {
+		values[key] = value
+	}
+	return values
+}

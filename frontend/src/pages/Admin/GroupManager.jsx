@@ -4,6 +4,7 @@ import { BellRing, Clock3, FileText, Hash, Link2, ListChecks, MessageCircle, Mes
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import VerificationSuccessEditor from './VerificationSuccessEditor.jsx'
+import SettingsInheritance from './SettingsInheritance.jsx'
 
 const modes = [
   { value: 'full_quiz', label: '须知 + 人机验证 + 答题', description: '完整审核流程' },
@@ -34,7 +35,9 @@ export default function GroupManager({ chatId = 0, group, onGroupUpdate }) {
 
   useEffect(() => {
     setError('')
-    adminApi.groupSettings(chatId).then(setValues).catch((err) => setError(err.message))
+    const controller = new AbortController()
+    adminApi.groupSettings(chatId, controller.signal).then(setValues).catch((err) => { if (!controller.signal.aborted) setError(err.message) })
+    return () => controller.abort()
   }, [chatId])
 
   async function saveSetting(value) {
@@ -107,6 +110,8 @@ export default function GroupManager({ chatId = 0, group, onGroupUpdate }) {
         <span className={group?.enabled ? 'badge pass' : 'badge fail'}>{group?.enabled ? '已启用' : '已停用'}</span>
       </header>
       {error && <p className="error-text">{error}</p>}
+      <SettingsInheritance chatId={chatId} values={values} onChange={setValues} />
+      <fieldset disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div className="manager-layout single-column">
         <section className="settings-list">
           <div className="feature-intro compact-intro">
@@ -268,6 +273,7 @@ export default function GroupManager({ chatId = 0, group, onGroupUpdate }) {
         onClose={() => setEditor(null)}
         onConfirm={saveSetting}
       />
+      </fieldset>
       <VerificationSuccessEditor
         open={!!successEditor}
         title={successEditor ? `${successEditor.target === 'group' ? '群内' : '私聊'}验证${notificationKindLabel(successEditor.kind)}消息` : ''}

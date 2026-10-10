@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"telegram-verify/go-backend/internal/actions"
 	"telegram-verify/go-backend/internal/database"
 	"telegram-verify/go-backend/internal/telegram"
 	"telegram-verify/go-backend/internal/verification"
@@ -26,9 +27,30 @@ var permissionFields = []string{
 	"can_invite_users", "can_pin_messages", "can_manage_topics",
 }
 
-func (r *Runtime) processLeave(ctx context.Context, chat Chat, user User) error {
+func (r *Runtime) processLeave(ctx context.Context, chat Chat, user User, date int64) error {
 	if user.IsBot {
 		return nil
+	}
+	enabled, err := r.groupEnabled(ctx, chat.ID)
+	if err != nil || !enabled {
+		return err
+	}
+	if date <= 0 {
+		return nil
+	}
+	key := fmt.Sprintf("leave:%d:%d:%d", chat.ID, user.ID, date)
+	release, err := r.db.AcquireLock(ctx, database.ScopedLockName("leave", key), 5*time.Second)
+	if err != nil {
+		return err
+	}
+	defer release()
+	ctx = actions.WithEvent(ctx, r.db, key)
+	if _, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO member_leave_events (event_key,chat_id,user_id) VALUES (?,?,?)", key, chat.ID, user.ID); err != nil {
+		return err
+	}
+	var status string
+	if err := r.db.QueryRowContext(ctx, "SELECT status FROM member_leave_events WHERE event_key=?", key).Scan(&status); err != nil || status == "done" {
+		return err
 	}
 	settings, err := r.groupSettings(ctx, chat.ID)
 	if err != nil {
@@ -39,20 +61,34 @@ func (r *Runtime) processLeave(ctx context.Context, chat Chat, user User) error 
 		values["nickname"] = values["username"]
 		text := render(settings["leave_notice_template"], values)
 		if text != "" {
-			if sent, sendErr := r.send(ctx, chat.ID, text, map[string]any{"parse_mode": "HTML"}); sendErr == nil {
-				_ = r.enqueueBotMessage(ctx, chat.ID, telegram.Int64(sent["message_id"]), nil)
+			if _, sendErr := r.send(ctx, chat.ID, text, map[string]any{"parse_mode": "HTML"}); sendErr != nil {
+				return sendErr
 			}
 		}
 	}
 	if truthy(settings["leave_ban_enabled"]) {
+		member, err := r.tg.GetChatMember(ctx, chat.ID, user.ID)
+		if err != nil {
+			return err
+		}
+		if stringValue(member["status"]) != "left" {
+			_, err = r.db.ExecContext(ctx, "UPDATE member_leave_events SET status='done' WHERE event_key=?", key)
+			return err
+		}
 		minutes, _ := strconv.Atoi(settings["leave_ban_duration_minutes"])
 		payload := map[string]any{"chat_id": chat.ID, "user_id": user.ID}
 		if minutes > 0 {
+			if minutes > 30*24*60 {
+				return fmt.Errorf("invalid temporary leave ban duration")
+			}
 			payload["until_date"] = time.Now().UTC().Add(time.Duration(minutes) * time.Minute).Unix()
 		}
-		return r.call(ctx, "banChatMember", payload)
+		if err := r.call(ctx, "banChatMember", payload); err != nil {
+			return err
+		}
 	}
-	return nil
+	_, err = r.db.ExecContext(ctx, "UPDATE member_leave_events SET status='done' WHERE event_key=?", key)
+	return err
 }
 
 func (r *Runtime) processMessageDeletes(ctx context.Context) error {

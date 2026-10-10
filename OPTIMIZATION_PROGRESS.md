@@ -23,12 +23,12 @@ requires final integration, race and browser regression before release.
 | 12 | Partial | Atomic warning revocation and escalation recovery |
 | 13 | Implemented | Fresh callback/operator/backend checks; revocation and unknown permission tests passed |
 | 14 | Implemented | Separate grant UI/API; sync preserves manual decisions and grants no new backend access |
-| 15 | Partial | Persist trusted result targets and callback policy checks |
+| 15 | Implemented | Persistent anonymous confirmations and trusted edited results; restart/concurrent callback regression passed |
 | 16 | Partial | Verification completion, join event dedupe and known-state mutation reconciliation implemented; general action recovery pending |
 | 17 | Partial | AI workers, task heartbeats and lease tests |
 | 18 | Partial | Show cleanup success/failure/skipped counts |
 | 19 | Implemented | Failure queue interface and lease regression |
-| 20 | Pending | Deduplicate leave transitions and honor group status |
+| 20 | Implemented | Shared leave transition event keys, active-to-left checks and disabled-group regression passed |
 | 21 | Pending | Shared group approval service and policy version |
 | 22 | Implemented | Provider/hostname/action/time/replay regression |
 | 23 | Partial | Validate required channel permissions before enabling |
@@ -60,6 +60,7 @@ requires final integration, race and browser regression before release.
 - MySQL completion retry and scheduled permission crash/conflict tests passed.
 - Remote SSH closed connections during tests; local isolated MySQL 8.4 now used.
 - Final race tests, browser tests, deployment and 24-hour observation pending.
+- Persistent confirmation edit-failure/restart/concurrent-click and leave-event tests passed twice on isolated MySQL.
 
 ## Release Gate
 

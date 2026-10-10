@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"telegram-verify/go-backend/internal/actions"
@@ -33,11 +32,6 @@ type pendingCommand struct {
 	DurationSeconds       int
 	CreatedAt             time.Time
 }
-
-var pendingCommands = struct {
-	sync.Mutex
-	values map[string]pendingCommand
-}{values: map[string]pendingCommand{}}
 
 func (r *Runtime) handleModerationCommand(ctx context.Context, message *Message, command string) error {
 	r.moderationCache.Delete(message.Chat.ID)
@@ -78,6 +72,23 @@ func (r *Runtime) confirmCommand(ctx context.Context, message *Message, command 
 		return err
 	}
 	token = token[:12]
+	key := actions.Event(ctx)
+	if key == "" {
+		key = "command:" + token
+	}
+	pending := pendingCommand{Command: command, ChatID: message.Chat.ID, TargetID: targetID,
+		TargetName: targetName, Reason: reason, DurationSeconds: duration, CreatedAt: time.Now()}
+	if _, err := r.db.ExecContext(ctx, `INSERT IGNORE INTO command_confirmations
+        (token,event_key,payload_json,expires_at) VALUES (?,?,?,UTC_TIMESTAMP()+INTERVAL 5 MINUTE)`, token, key, mustJSON(pending)); err != nil {
+		return err
+	}
+	var saved []byte
+	if err := r.db.QueryRowContext(ctx, "SELECT token,payload_json FROM command_confirmations WHERE event_key=?", key).Scan(&token, &saved); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(saved, &pending); err != nil {
+		return err
+	}
 	text := fmt.Sprintf("确认执行 /%s\n操作：%s\n目标：%s\nID: %s", command, commandLabel(command), targetName, idHTML(targetID))
 	if duration > 0 {
 		text += "\n时长：" + formatDuration(duration)
@@ -97,13 +108,8 @@ func (r *Runtime) confirmCommand(ctx context.Context, message *Message, command 
 	if confirmationMessageID == 0 {
 		return fmt.Errorf("Telegram did not return a confirmation message ID")
 	}
-	pendingCommands.Lock()
-	pendingCommands.values[token] = pendingCommand{
-		Command: command, ChatID: message.Chat.ID, ConfirmationMessageID: confirmationMessageID,
-		TargetID: targetID, TargetName: targetName, Reason: reason, DurationSeconds: duration, CreatedAt: time.Now(),
-	}
-	pendingCommands.Unlock()
-	return nil
+	_, err = r.db.ExecContext(ctx, "UPDATE command_confirmations SET message_id=? WHERE token=?", confirmationMessageID, token)
+	return err
 }
 
 func (r *Runtime) executeModeration(ctx context.Context, message *Message, command string, targetID int64, targetName, reason string, duration int, settings map[string]string) error {
@@ -318,28 +324,54 @@ func (r *Runtime) handleCommandConfirm(ctx context.Context, callback *CallbackQu
 	if len(parts) != 3 {
 		return nil
 	}
-	pendingCommands.Lock()
-	pending, ok := pendingCommands.values[parts[1]]
-	if ok && time.Since(pending.CreatedAt) > 5*time.Minute {
-		delete(pendingCommands.values, parts[1])
-		ok = false
+	if parts[2] != "confirm" && parts[2] != "cancel" {
+		return r.tg.AnswerCallback(ctx, callback.ID, "无效操作", true)
 	}
-	pendingCommands.Unlock()
-	if !ok {
+	release, err := r.db.AcquireLock(ctx, database.ScopedLockName("confirm", parts[1]), 5*time.Second)
+	if err != nil {
+		return err
+	}
+	defer release()
+	var pending pendingCommand
+	var raw []byte
+	var status, resultText string
+	var expires time.Time
+	err = r.db.QueryRowContext(ctx, "SELECT payload_json,message_id,status,COALESCE(result_text,''),expires_at FROM command_confirmations WHERE token=?", parts[1]).Scan(&raw, &pending.ConfirmationMessageID, &status, &resultText, &expires)
+	if err == sql.ErrNoRows || err == nil && status == "pending" && time.Now().After(expires) {
 		if callback.Message != nil {
 			_ = r.clearCommandConfirmationButtons(ctx, callback.Message.Chat.ID, callback.Message.MessageID)
 		}
 		return r.tg.AnswerCallback(ctx, callback.ID, "该操作已失效，请重新发送指令", true)
 	}
+	if err != nil {
+		return err
+	}
+	messageID := pending.ConfirmationMessageID
+	if err := json.Unmarshal(raw, &pending); err != nil {
+		return err
+	}
+	pending.ConfirmationMessageID = messageID
 	if callback.Message == nil || callback.Message.Chat.ID != pending.ChatID || callback.Message.MessageID != pending.ConfirmationMessageID {
 		return r.tg.AnswerCallback(ctx, callback.ID, "无效的确认消息", true)
 	}
 	if !isChatAdmin(ctx, r.tg, pending.ChatID, callback.From.ID) {
 		return r.tg.AnswerCallback(ctx, callback.ID, "仅群管理员可以确认匿名管理指令", true)
 	}
+	ctx = actions.WithEvent(ctx, r.db, "confirmation:"+parts[1])
+	if status == "done" || status == "cancelled" {
+		if err := r.editCommandConfirmation(ctx, pending, resultText); err != nil {
+			return err
+		}
+		return r.tg.AnswerCallback(ctx, callback.ID, "该操作已处理", false)
+	}
 	if parts[2] == "cancel" {
-		deletePending(parts[1])
+		if status != "pending" {
+			return r.tg.AnswerCallback(ctx, callback.ID, "操作已开始，不能取消", true)
+		}
 		text := fmt.Sprintf("已取消执行 /%s\n操作：%s\n目标：%s\nID: %s", pending.Command, commandLabel(pending.Command), pending.TargetName, idHTML(pending.TargetID))
+		if _, err := r.db.ExecContext(ctx, "UPDATE command_confirmations SET status='cancelled',result_text=? WHERE token=?", text, parts[1]); err != nil {
+			return err
+		}
 		if err := r.editCommandConfirmation(ctx, pending, text); err != nil {
 			return err
 		}
@@ -351,17 +383,33 @@ func (r *Runtime) handleCommandConfirm(ctx context.Context, callback *CallbackQu
 	if err != nil {
 		return err
 	}
-	if !truthy(settings[pending.Command+"_enabled"]) || !roleAllowed(settings, pending.Command, r.operatorRole(ctx, pending.ChatID, message)) || !r.mayPunish(ctx, pending.ChatID, pending.TargetID) {
+	enabled, err := r.groupEnabled(ctx, pending.ChatID)
+	if err != nil {
+		return err
+	}
+	destructive := pending.Command == "ban" || pending.Command == "dban" || pending.Command == "kick" || pending.Command == "mute" || pending.Command == "warn"
+	if !enabled || !truthy(settings[pending.Command+"_enabled"]) || !roleAllowed(settings, pending.Command, r.operatorRole(ctx, pending.ChatID, message)) || destructive && !r.mayPunish(ctx, pending.ChatID, pending.TargetID) {
 		return r.tg.AnswerCallback(ctx, callback.ID, "当前策略或目标权限已变化，操作暂停", true)
 	}
-	resultText, err := r.executeModerationText(ctx, message, pending.Command, pending.TargetID, pending.TargetName, pending.Reason, pending.DurationSeconds, settings)
+	if _, err := r.db.ExecContext(ctx, "UPDATE command_confirmations SET status='running' WHERE token=?", parts[1]); err != nil {
+		return err
+	}
+	resultText, err = r.executeModerationText(ctx, message, pending.Command, pending.TargetID, pending.TargetName, pending.Reason, pending.DurationSeconds, settings)
 	if err != nil {
+		return err
+	}
+	if err := r.db.InTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE command_confirmations SET status='done',result_text=? WHERE token=?", resultText, parts[1]); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "INSERT IGNORE INTO bot_result_messages (chat_id,message_id,target_user_id) VALUES (?,?,?)", pending.ChatID, pending.ConfirmationMessageID, pending.TargetID)
+		return err
+	}); err != nil {
 		return err
 	}
 	if err := r.editCommandConfirmation(ctx, pending, resultText); err != nil {
 		return err
 	}
-	deletePending(parts[1])
 	return r.tg.AnswerCallback(ctx, callback.ID, "已执行", false)
 }
 
@@ -961,9 +1009,4 @@ func reportMessageLink(chatID, messageID int64) string {
 
 func mentionByID(id int64, label string) string {
 	return fmt.Sprintf(`<a href="tg://user?id=%d">@%s</a>`, id, html.EscapeString(strings.TrimPrefix(strings.TrimSpace(label), "@")))
-}
-func deletePending(token string) {
-	pendingCommands.Lock()
-	delete(pendingCommands.values, token)
-	pendingCommands.Unlock()
 }

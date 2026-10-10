@@ -89,7 +89,7 @@ func (r *Runtime) handleMessageVersion(ctx context.Context, message *Message) er
 		return err
 	}
 	if message.LeftChatMember != nil && message.From != nil && message.From.ID == message.LeftChatMember.ID {
-		return r.processLeave(ctx, message.Chat, *message.LeftChatMember)
+		return r.processLeave(ctx, message.Chat, *message.LeftChatMember, message.Date)
 	}
 	if message.From != nil {
 		if handled, err := r.messageControl(ctx, message); err != nil || handled {
@@ -351,10 +351,10 @@ func (r *Runtime) handleChatMember(ctx context.Context, event *ChatMemberEvent) 
 		return nil
 	}
 	if event.NewChatMember.Status == "left" || event.NewChatMember.Status == "kicked" {
-		if event.OldChatMember.User.IsBot || event.From.ID != event.OldChatMember.User.ID {
+		if !activeMemberStatus(event.OldChatMember.Status, event.OldChatMember.IsMember) || event.NewChatMember.Status != "left" || event.OldChatMember.User.IsBot || event.From.ID != event.OldChatMember.User.ID {
 			return nil
 		}
-		return r.processLeave(ctx, event.Chat, event.OldChatMember.User)
+		return r.processLeave(ctx, event.Chat, event.OldChatMember.User, event.Date)
 	}
 	if activeMemberStatus(event.NewChatMember.Status, event.NewChatMember.IsMember) && event.NewChatMember.User.ID != 0 {
 		return r.markChannelMembership(ctx, event.NewChatMember.User.ID, event.Chat.ID, event.Chat.Username)

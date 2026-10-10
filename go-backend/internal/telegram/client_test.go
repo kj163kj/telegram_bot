@@ -30,6 +30,10 @@ func TestCallParsesRetryAfter(t *testing.T) {
 	if apiErr.ErrorCode != 429 || apiErr.RetryAfter != 3*time.Second || !client.IsRetryable(err) {
 		t.Fatalf("unexpected retry classification: %#v", apiErr)
 	}
+	metrics := client.Metrics()
+	if metrics["calls_total"] != 1 || metrics["failures_total"] != 1 || metrics["rate_limited_total"] != 1 || metrics["latency_nanoseconds_total"] == 0 {
+		t.Fatalf("incorrect Telegram metrics: %+v", metrics)
+	}
 }
 
 func TestPermanentTelegramErrorIsNotRetryable(t *testing.T) {

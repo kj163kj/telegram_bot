@@ -217,6 +217,11 @@ func (r *Runtime) processScheduledRestrictions(ctx context.Context) error {
 }
 
 func (r *Runtime) applyScheduledChat(ctx context.Context, chatID int64) error {
+	ctx, release, err := r.lockGroupOperation(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if enabled, err := r.groupEnabled(ctx, chatID); err != nil || !enabled {
 		return err
 	}
@@ -485,6 +490,16 @@ func (r *Runtime) deleteMessage(ctx context.Context, chatID, messageID int64) bo
 	return r.deleteMessageErr(ctx, chatID, messageID) == nil
 }
 func (r *Runtime) deleteMessageErr(ctx context.Context, chatID, messageID int64) error {
+	ctx, release, err := r.lockGroupOperation(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if enabled, err := r.groupEnabled(ctx, chatID); err != nil {
+		return err
+	} else if !enabled {
+		return errStaleMessage
+	}
 	if err := r.checkMessageCurrent(ctx); err != nil {
 		return err
 	}
@@ -496,6 +511,11 @@ func (r *Runtime) applyContentAction(ctx context.Context, chatID, userID int64, 
 		return 0, err
 	}
 	defer release()
+	if enabled, err := r.groupEnabled(ctx, chatID); err != nil {
+		return 0, err
+	} else if !enabled {
+		return 0, errStaleMessage
+	}
 	defer func() {
 		if action == "" || action == "none" {
 			return
@@ -514,6 +534,9 @@ func (r *Runtime) applyContentAction(ctx context.Context, chatID, userID int64, 
 	}()
 	if err := r.checkMessageCurrent(ctx); err != nil {
 		return 0, err
+	}
+	if action != "" && action != "none" && !r.mayPunish(ctx, chatID, userID) {
+		return 0, fmt.Errorf("target permissions unknown or protected")
 	}
 	if action == "temp_mute" && (minutes < 1 || minutes > 30*24*60) {
 		return 0, fmt.Errorf("temporary mute must be between 60 seconds and 30 days")

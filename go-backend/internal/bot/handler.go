@@ -653,7 +653,12 @@ func (r *Runtime) settingsFallback(ctx context.Context) (map[string]string, erro
 	return result, rows.Err()
 }
 func (r *Runtime) groupEnabled(ctx context.Context, chatID int64) (bool, error) {
-	return r.store.GroupEnabled(ctx, chatID)
+	var enabled bool
+	err := r.db.QueryRowContext(ctx, "SELECT enabled FROM `groups` WHERE chat_id=?", chatID).Scan(&enabled)
+	if err == sql.ErrNoRows {
+		return true, nil
+	}
+	return enabled, err
 }
 func (r *Runtime) upsertGroup(ctx context.Context, chat Chat) error {
 	r.groupTouchMu.Lock()

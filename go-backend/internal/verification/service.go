@@ -15,7 +15,16 @@ import (
 var ErrStale = errors.New("verification request is no longer current")
 
 func Lock(ctx context.Context, db *database.DB, chatID, userID int64) (func(), error) {
-	return db.AcquireLock(ctx, database.ScopedLockName("verify", fmt.Sprintf("%d:%d", chatID, userID)), 5*time.Second)
+	groupRelease, err := db.AcquireLock(ctx, database.ScopedLockName("groupop", fmt.Sprint(chatID)), 5*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	memberRelease, err := db.AcquireLock(ctx, database.ScopedLockName("verify", fmt.Sprintf("%d:%d", chatID, userID)), 5*time.Second)
+	if err != nil {
+		groupRelease()
+		return nil, err
+	}
+	return func() { memberRelease(); groupRelease() }, nil
 }
 func LockToken(ctx context.Context, db *database.DB, token string) (func(), error) {
 	var chatID, userID int64

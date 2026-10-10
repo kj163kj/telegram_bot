@@ -21,6 +21,21 @@ func (r *Runtime) migrateGroup(ctx context.Context, oldID, newID int64) error {
 		return err
 	}
 	defer release()
+	// Use the same barrier as member actions, verification and scheduled permissions.
+	first, second := oldID, newID
+	if first > second {
+		first, second = second, first
+	}
+	ctx, firstRelease, err := r.lockGroupOperation(ctx, first)
+	if err != nil {
+		return err
+	}
+	defer firstRelease()
+	ctx, secondRelease, err := r.lockGroupOperation(ctx, second)
+	if err != nil {
+		return err
+	}
+	defer secondRelease()
 	if _, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO group_migrations (old_chat_id,new_chat_id) VALUES (?,?)", oldID, newID); err != nil {
 		return err
 	}
@@ -40,7 +55,12 @@ func (r *Runtime) migrateGroup(ctx context.Context, oldID, newID int64) error {
 			return errMigrationConflict
 		}
 		var pending int
-		if err := tx.QueryRowContext(ctx, "SELECT (SELECT COUNT(*) FROM scheduled_restriction_states WHERE chat_id=? AND (NULLIF(active_signature,'') IS NOT NULL OR intent_json IS NOT NULL))+(SELECT COUNT(*) FROM verification_completions c JOIN quiz_tokens q ON q.token=c.token WHERE q.chat_id=? AND c.status<>'done')", oldID, oldID).Scan(&pending); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT
+ (SELECT COUNT(*) FROM scheduled_restriction_states WHERE chat_id=? AND (NULLIF(active_signature,'') IS NOT NULL OR intent_json IS NOT NULL))+
+ (SELECT COUNT(*) FROM verification_completions c JOIN quiz_tokens q ON q.token=c.token WHERE q.chat_id=? AND c.status NOT IN ('done','superseded'))+
+ (SELECT COUNT(*) FROM warning_events WHERE chat_id=? AND status='pending' AND decision_json IS NOT NULL)+
+ (SELECT COUNT(*) FROM moderation_reviews WHERE chat_id=? AND decision_status IN ('pending','needs_review'))+
+ (SELECT COUNT(*) FROM action_ledger WHERE status IN ('running','unknown') AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.chat_id'))=?)`, oldID, oldID, oldID, oldID, fmt.Sprint(oldID)).Scan(&pending); err != nil {
 			return err
 		}
 		if pending > 0 {
@@ -56,16 +76,24 @@ func (r *Runtime) migrateGroup(ctx context.Context, oldID, newID int64) error {
 		if err := tx.QueryRowContext(ctx, "SELECT enabled FROM `groups` WHERE chat_id=? FOR UPDATE", oldID).Scan(&enabled); err != nil {
 			return err
 		}
-		for _, table := range []string{"questions", "keyword_rules", "keyword_replies", "spam_filter_settings", "spam_filter_rules", "group_bot_admins", "moderation_command_settings", "message_control_settings", "scheduled_restriction_tasks", "moderation_warnings", "member_restriction_snapshots", "verification_cooldowns", "member_observation", "group_protection"} {
+		for _, table := range []string{"questions", "keyword_rules", "keyword_replies", "spam_filter_settings", "spam_filter_rules", "group_bot_admins", "moderation_command_settings", "message_control_settings", "scheduled_restriction_tasks", "moderation_warnings", "member_restriction_snapshots", "verification_cooldowns", "keyword_cooldowns", "member_observation", "group_protection", "warning_events", "warning_revocations", "moderation_penalties", "moderation_reviews"} {
 			if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table+" WHERE chat_id=?", newID).Scan(&pending); err != nil {
 				return err
 			}
 			if pending > 0 {
 				return fmt.Errorf("%w: 新群的 %s 已有记录", errMigrationConflict, table)
 			}
-			if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET chat_id=? WHERE chat_id=?", newID, oldID); err != nil {
+			assignment := "chat_id=?"
+			if table == "warning_events" || table == "warning_revocations" || table == "moderation_penalties" || table == "moderation_reviews" {
+				assignment = "origin_chat_id=COALESCE(origin_chat_id,chat_id),chat_id=?"
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET "+assignment+" WHERE chat_id=?", newID, oldID); err != nil {
 				return err
 			}
+		}
+		// Old message IDs cannot authorize deletion in the upgraded group.
+		if _, err := tx.ExecContext(ctx, "UPDATE moderation_reviews SET decision_status='failed',decision_error='群升级后需重新取得消息证据，旧工单不能直接处罚' WHERE chat_id=? AND origin_chat_id IS NOT NULL AND source<>'appeal' AND message_id>0 AND status IN ('pending','in_progress')", newID); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM group_settings WHERE chat_id=?", newID); err != nil {
 			return err

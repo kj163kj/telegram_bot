@@ -126,6 +126,22 @@ func (r *Runtime) executeModerationText(ctx context.Context, message *Message, c
 		return "", err
 	}
 	defer release()
+	if enabled, err := r.groupEnabled(ctx, message.Chat.ID); err != nil {
+		return "", err
+	} else if !enabled {
+		return "", errStaleMessage
+	}
+	r.moderationCache.Delete(message.Chat.ID)
+	settings, err = r.moderationSettings(ctx, message.Chat.ID)
+	if err != nil {
+		return "", err
+	}
+	if !truthy(settings[command+"_enabled"]) || !roleAllowed(settings, command, r.operatorRole(ctx, message.Chat.ID, message)) {
+		return "", fmt.Errorf("command policy or operator authorization changed")
+	}
+	if (command == "ban" || command == "dban" || command == "kick" || command == "mute" || command == "warn") && !r.mayPunish(ctx, message.Chat.ID, targetID) {
+		return "", fmt.Errorf("target permissions unknown or protected")
+	}
 	result := "success"
 	var warningCount int
 	var cleanup *cleanupResult
@@ -583,6 +599,11 @@ func (r *Runtime) addWarning(ctx context.Context, chatID, userID int64, reason s
 		return 0, err
 	}
 	defer memberRelease()
+	if enabled, err := r.groupEnabled(ctx, chatID); err != nil {
+		return 0, err
+	} else if !enabled {
+		return 0, errStaleMessage
+	}
 	release, err := r.db.AcquireLock(ctx, database.ScopedLockName("warning", fmt.Sprintf("%d:%d", chatID, userID)), 5*time.Second)
 	if err != nil {
 		return 0, err
@@ -758,6 +779,16 @@ func (r *Runtime) applyWarnAction(ctx context.Context, chatID, userID int64, set
 	return err
 }
 func (r *Runtime) restrict(ctx context.Context, chatID, userID int64, until *time.Time) error {
+	ctx, memberRelease, err := r.lockMemberOperation(ctx, chatID, userID)
+	if err != nil {
+		return err
+	}
+	defer memberRelease()
+	if enabled, err := r.groupEnabled(ctx, chatID); err != nil {
+		return err
+	} else if !enabled {
+		return errStaleMessage
+	}
 	release, err := r.db.AcquireLock(ctx, database.ScopedLockName("restriction", fmt.Sprintf("%d:%d", chatID, userID)), 5*time.Second)
 	if err != nil {
 		return err
@@ -792,6 +823,16 @@ func (r *Runtime) restrict(ctx context.Context, chatID, userID int64, until *tim
 	return r.tg.RestrictChatMember(ctx, chatID, userID, permissions, until)
 }
 func (r *Runtime) unrestrict(ctx context.Context, chatID, userID int64) error {
+	ctx, memberRelease, err := r.lockMemberOperation(ctx, chatID, userID)
+	if err != nil {
+		return err
+	}
+	defer memberRelease()
+	if enabled, err := r.groupEnabled(ctx, chatID); err != nil {
+		return err
+	} else if !enabled {
+		return errStaleMessage
+	}
 	release, err := r.db.AcquireLock(ctx, database.ScopedLockName("restriction", fmt.Sprintf("%d:%d", chatID, userID)), 5*time.Second)
 	if err != nil {
 		return err

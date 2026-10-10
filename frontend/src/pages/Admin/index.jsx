@@ -494,7 +494,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
         <div className="feature-stage-wrap">
           <div className="admin-stage">
             {rootSection === 'settings' && <Settings key={`settings-${feature}`} section={feature} onAppearanceChange={onAppearanceChange} />}
-            {rootSection === 'groups' && feature === 'dashboard' && <Dashboard chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'dashboard' && <Dashboard key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'questions' && <QuestionManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'keywords' && <KeywordManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'commands' && <CommandManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}

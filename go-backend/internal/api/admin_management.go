@@ -157,6 +157,9 @@ func (s *Server) saveSpamFilterRule(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, "invalid spam filter rule")
 		return
 	}
+	if action == "temp_mute" && !validateDurationField(w, payload, "duration_minutes", 1, 43200) {
+		return
+	}
 	result, err := s.store.DB().Exec(r.Context(), "UPDATE spam_filter_rules SET label=?, prompt=?, action=?, duration_minutes=?, active=1 WHERE id=?", stringValue(payload["label"]), stringValue(payload["prompt"]), action, maxInt(intAny(payload["duration_minutes"], 1), 1), id)
 	if err != nil {
 		internalError(w, err)
@@ -378,6 +381,9 @@ func (s *Server) saveModerationSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	warnAction := stringDefault(payload["warn_action"], "temp_mute")
+	if warnAction == "temp_mute" && !validateDurationField(w, payload, "warn_action_duration_minutes", 1, 43200) {
+		return
+	}
 	if warnAction != "temp_mute" && warnAction != "perm_mute" && warnAction != "kick" && warnAction != "ban" {
 		webutil.Detail(w, http.StatusBadRequest, "invalid warn_action")
 		return
@@ -533,7 +539,10 @@ func (s *Server) saveMessageControl(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, "无效的长消息处罚动作")
 		return
 	}
-	longTextActionDuration := boundedAny(payload["long_text_action_duration_seconds"], 60, 30, 86400)
+	if !validateDurationField(w, payload, "long_text_action_duration_seconds", 60, 2592000) || !validateDurationField(w, payload, "rate_limit_restrict_seconds", 60, 2592000) {
+		return
+	}
+	longTextActionDuration := intAny(payload["long_text_action_duration_seconds"], 60)
 	longTextReply := truncate(stringDefault(payload["long_text_reply"], defaultLongTextReply), 4096)
 	rateLimitReply := truncate(stringDefault(payload["rate_limit_reply"], defaultRateLimitReply), 4096)
 	whitelist := []int64{}
@@ -554,7 +563,7 @@ func (s *Server) saveMessageControl(w http.ResponseWriter, r *http.Request) {
 	typesJSON, _ := json.Marshal(types)
 	weightsJSON, _ := json.Marshal(weights)
 	whitelistJSON, _ := json.Marshal(whitelist)
-	_, err := s.store.DB().Exec(r.Context(), `UPDATE message_control_settings SET auto_delete_enabled=?,auto_delete_types_json=?,auto_delete_long_text_length=?,long_text_action=?,long_text_action_duration_seconds=?,long_text_reply=?,channel_whitelist_json=?,command_delete_mode=?,rate_limit_enabled=?,rate_limit_notify=?,rate_limit_media_group_as_one=?,rate_limit_window_seconds=?,rate_limit_max_weight=?,rate_limit_restrict_seconds=?,rate_limit_reply=?,rate_weights_json=? WHERE chat_id=?`, boolAny(payload["auto_delete_enabled"]), string(typesJSON), boundedAny(payload["auto_delete_long_text_length"], 1000, 100, 10000), longTextAction, longTextActionDuration, longTextReply, string(whitelistJSON), mode, boolAny(payload["rate_limit_enabled"]), boolDefault(payload["rate_limit_notify"], true), boolAny(payload["rate_limit_media_group_as_one"]), boundedAny(payload["rate_limit_window_seconds"], 60, 10, 3600), boundedAny(payload["rate_limit_max_weight"], 10, 1, 1000), boundedAny(payload["rate_limit_restrict_seconds"], 60, 30, 86400), rateLimitReply, string(weightsJSON), chatID)
+	_, err := s.store.DB().Exec(r.Context(), `UPDATE message_control_settings SET auto_delete_enabled=?,auto_delete_types_json=?,auto_delete_long_text_length=?,long_text_action=?,long_text_action_duration_seconds=?,long_text_reply=?,channel_whitelist_json=?,command_delete_mode=?,rate_limit_enabled=?,rate_limit_notify=?,rate_limit_media_group_as_one=?,rate_limit_window_seconds=?,rate_limit_max_weight=?,rate_limit_restrict_seconds=?,rate_limit_reply=?,rate_weights_json=? WHERE chat_id=?`, boolAny(payload["auto_delete_enabled"]), string(typesJSON), boundedAny(payload["auto_delete_long_text_length"], 1000, 100, 10000), longTextAction, longTextActionDuration, longTextReply, string(whitelistJSON), mode, boolAny(payload["rate_limit_enabled"]), boolDefault(payload["rate_limit_notify"], true), boolAny(payload["rate_limit_media_group_as_one"]), boundedAny(payload["rate_limit_window_seconds"], 60, 10, 3600), boundedAny(payload["rate_limit_max_weight"], 10, 1, 1000), intAny(payload["rate_limit_restrict_seconds"], 60), rateLimitReply, string(weightsJSON), chatID)
 	if err != nil {
 		internalError(w, err)
 		return

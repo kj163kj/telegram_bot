@@ -115,6 +115,9 @@ export const quizApi = {
 }
 
 export const adminApi = {
+  failedTasks: (chatId = 0) => request(`/api/admin/failed-tasks?chat_id=${encodeURIComponent(chatId)}`, { headers: authHeaders() }),
+  retryFailedTask: (item) => request(`/api/admin/failed-tasks/${item.kind}/${encodeURIComponent(item.id)}/retry`, { method: 'POST', headers: authHeaders() }),
+  reconcileAction: (item) => request('/api/admin/actions/reconcile', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ event_key: item.id, step_key: item.step_key }) }),
   logout: () => request('/api/admin/logout', { method: 'POST', headers: authHeaders() }),
   reauthenticate: (password) => request('/api/admin/reauthenticate', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ password }) }),
   login: (username, password) => request('/api/admin/login', {

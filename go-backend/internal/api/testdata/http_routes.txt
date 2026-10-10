@@ -1,6 +1,9 @@
 GET /api/health
 GET /health
 GET /health/ready
+GET /api/admin/failed-tasks
+POST /api/admin/failed-tasks/{kind}/{taskID}/retry
+POST /api/admin/actions/reconcile
 GET /metrics
 GET /api/quiz/notice
 GET /api/quiz/appearance

@@ -171,6 +171,7 @@ func (s *Server) protectedAdminRoutes(router chi.Router) {
 	s.registerQuestionRoutes(router)
 	s.registerRuleRoutes(router)
 	s.reviewRoutes(router)
+	s.taskRoutes(router)
 	s.registerManagementRoutes(router)
 	router.Get("/logs", s.logs)
 	router.Get("/stats", s.stats)

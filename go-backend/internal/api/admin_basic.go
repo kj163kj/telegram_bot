@@ -76,6 +76,10 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := s.validateChannelPatch(r.Context(), nil, values, nil); err != nil {
+		webutil.Detail(w, 400, err.Error())
+		return
+	}
 	version, err := s.store.UpdateSettingsAtVersion(r.Context(), values, payload.ExpectedVersion)
 	if err != nil {
 		configurationError(w, err)
@@ -183,6 +187,10 @@ func (s *Server) saveGroupSettings(w http.ResponseWriter, r *http.Request) {
 			webutil.Detail(w, http.StatusBadRequest, "cannot override and inherit the same key")
 			return
 		}
+	}
+	if err := s.validateChannelPatch(r.Context(), &chatID, values, payload.Inherit); err != nil {
+		webutil.Detail(w, 400, err.Error())
+		return
 	}
 	version, err := s.store.UpdateGroupSettingsAtVersion(r.Context(), chatID, values, payload.Inherit, payload.ExpectedVersion)
 	if err != nil {

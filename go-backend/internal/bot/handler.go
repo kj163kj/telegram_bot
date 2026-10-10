@@ -3,7 +3,6 @@ package bot
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -27,6 +26,7 @@ var commandRE = regexp.MustCompile(`^/([a-zA-Z]+)(?:@([a-zA-Z0-9_]+))?(?:\s|$)`)
 
 func (r *Runtime) handle(ctx context.Context, update Update) error {
 	ctx = actions.WithEvent(ctx, r.db, fmt.Sprintf("update:%d", update.ID))
+	ctx = context.WithValue(ctx, updateKey{}, update.ID)
 	switch {
 	case update.MyChatMember != nil:
 		return r.handleBotMembership(ctx, update.MyChatMember)
@@ -49,13 +49,21 @@ func (r *Runtime) handleMessage(ctx context.Context, message *Message) (err erro
 	if message == nil || message.Chat.Type == "private" {
 		return r.handleMessageVersion(ctx, message)
 	}
-	raw, _ := json.Marshal(message)
-	// Service events share their original event key; edited text shares a content key.
-	if message.LeftChatMember == nil && len(message.NewChatMembers) == 0 {
-		raw, _ = json.Marshal([]any{message.Content(), message.Entities, message.CaptionEntities, message.Photo, message.Video, message.Document, message.Sticker})
+	id, _ := ctx.Value(updateKey{}).(int64)
+	if err := saveMessageVersion(ctx, r.db, id, message); err != nil {
+		return err
 	}
-	key := fmt.Sprintf("message:%d:%d:%x", message.Chat.ID, message.MessageID, sha256.Sum256(raw))
+	key := messageEventKey(message)
 	ctx = actions.WithEvent(ctx, r.db, key)
+	if message.LeftChatMember == nil && len(message.NewChatMembers) == 0 {
+		ctx = context.WithValue(ctx, messageGuardKey{}, messageGuard{message.Chat.ID, message.MessageID, key})
+		if err := r.checkMessageCurrent(ctx); err != nil {
+			if err == errStaleMessage {
+				return nil
+			}
+			return err
+		}
+	}
 	var done int
 	if err = r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM message_processing WHERE event_key=? AND status='done'", key).Scan(&done); err != nil {
 		return err

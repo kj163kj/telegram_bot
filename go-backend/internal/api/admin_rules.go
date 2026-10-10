@@ -1,14 +1,17 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -33,6 +36,7 @@ func (s *Server) registerRuleRoutes(router chi.Router) {
 	router.Patch("/ai-models/{modelID}/activate", s.activateAIModel)
 	router.Patch("/ai-models/{modelID}/deactivate", s.deactivateAIModel)
 	router.Delete("/ai-models/{modelID}", s.deleteAIModel)
+	router.Post("/ai-models/{modelID}/test", s.testAIModel)
 }
 
 type keywordRuleInput struct {
@@ -315,16 +319,27 @@ func (s *Server) toggleResource(w http.ResponseWriter, r *http.Request, table, p
 }
 
 type aiModelInput struct {
-	Name          string `json:"name"`
-	APIFormat     string `json:"api_format"`
-	Model         string `json:"model"`
-	BaseURL       string `json:"base_url"`
-	APIKey        string `json:"api_key"`
-	StreamEnabled int    `json:"stream_enabled"`
-	Active        int    `json:"active"`
+	Name           string `json:"name"`
+	APIFormat      string `json:"api_format"`
+	Model          string `json:"model"`
+	BaseURL        string `json:"base_url"`
+	APIKey         string `json:"api_key"`
+	StreamEnabled  int    `json:"stream_enabled"`
+	Active         int    `json:"active"`
+	TimeoutSeconds int    `json:"timeout_seconds"`
+	DailyCallLimit int    `json:"daily_call_limit"`
 }
 
 func normalizeAIModel(payload *aiModelInput, hosts string) error {
+	if payload.TimeoutSeconds == 0 {
+		payload.TimeoutSeconds = 15
+	}
+	if payload.DailyCallLimit == 0 {
+		payload.DailyCallLimit = 10000
+	}
+	if payload.TimeoutSeconds < 1 || payload.TimeoutSeconds > 30 || payload.DailyCallLimit < 1 || payload.DailyCallLimit > 1000000 {
+		return errors.New("invalid model timeout or daily call limit")
+	}
 	payload.Name = strings.TrimSpace(payload.Name)
 	payload.Model = strings.TrimSpace(payload.Model)
 	payload.BaseURL = strings.TrimRight(strings.TrimSpace(payload.BaseURL), "/")
@@ -348,7 +363,7 @@ func (s *Server) listAIModels(w http.ResponseWriter, r *http.Request) {
 	if !requireSuper(w, r) {
 		return
 	}
-	items, err := s.store.QueryMaps(r.Context(), "SELECT id, name, api_format, model, base_url, (api_key<>'') AS has_secret, stream_enabled, active, created_at, updated_at FROM ai_models ORDER BY active DESC, id DESC")
+	items, err := s.store.QueryMaps(r.Context(), "SELECT m.id,m.name,m.api_format,m.model,m.base_url,(m.api_key<>'') AS has_secret,m.stream_enabled,m.active,m.timeout_seconds,m.daily_call_limit,m.created_at,m.updated_at,COALESCE(u.call_count,0) AS calls_today,COALESCE(u.failure_count,0) AS failures_today,b.open_until FROM ai_models m LEFT JOIN ai_model_usage u ON u.model_id=m.id AND u.usage_day=UTC_DATE() LEFT JOIN ai_model_breakers b ON b.model_id=m.id ORDER BY m.active DESC,m.id DESC")
 	if err != nil {
 		internalError(w, err)
 		return
@@ -375,7 +390,7 @@ func (s *Server) createAIModel(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		result, err := tx.ExecContext(r.Context(), "INSERT INTO ai_models (name, api_format, model, base_url, api_key, stream_enabled, active) VALUES (?, ?, ?, ?, ?, ?, ?)", payload.Name, payload.APIFormat, payload.Model, payload.BaseURL, payload.APIKey, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0))
+		result, err := tx.ExecContext(r.Context(), "INSERT INTO ai_models (name, api_format, model, base_url, api_key, stream_enabled, active,timeout_seconds,daily_call_limit) VALUES (?, ?, ?, ?, ?, ?, ?,?,?)", payload.Name, payload.APIFormat, payload.Model, payload.BaseURL, payload.APIKey, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0), payload.TimeoutSeconds, payload.DailyCallLimit)
 		if err == nil {
 			id, err = result.LastInsertId()
 		}
@@ -411,7 +426,7 @@ func (s *Server) updateAIModel(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		result, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET name=?, api_format=?, model=?, base_url=?, api_key=COALESCE(NULLIF(?,''),api_key), stream_enabled=?, active=? WHERE id=?", payload.Name, payload.APIFormat, payload.Model, payload.BaseURL, payload.APIKey, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0), id)
+		result, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET name=?, api_format=?, model=?, base_url=?, api_key=COALESCE(NULLIF(?,''),api_key), stream_enabled=?, active=?,timeout_seconds=?,daily_call_limit=? WHERE id=?", payload.Name, payload.APIFormat, payload.Model, payload.BaseURL, payload.APIKey, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0), payload.TimeoutSeconds, payload.DailyCallLimit, id)
 		if err == nil {
 			changed, _ = result.RowsAffected()
 		}
@@ -486,6 +501,42 @@ func (s *Server) deleteAIModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+}
+
+func (s *Server) testAIModel(w http.ResponseWriter, r *http.Request) {
+	if !requireSuper(w, r) {
+		return
+	}
+	id, ok := pathInt64(w, r, "modelID")
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.BotInternalURL+"/internal/ai/test", strings.NewReader(fmt.Sprintf(`{"model_id":%d}`, id)))
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+s.cfg.InternalToken)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := s.http.Do(req)
+	if err != nil {
+		webutil.Detail(w, http.StatusBadGateway, "Bot 模型测试暂不可用")
+		return
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8192))
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	var result map[string]any
+	if json.Unmarshal(raw, &result) != nil {
+		webutil.Detail(w, http.StatusBadGateway, "Bot 模型测试暂不可用")
+		return
+	}
+	webutil.JSON(w, resp.StatusCode, result)
 }
 
 func truncate(value string, size int) string {

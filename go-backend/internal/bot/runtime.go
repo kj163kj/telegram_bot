@@ -157,6 +157,7 @@ func (r *Runtime) handler() http.Handler {
 		_, _ = fmt.Fprintf(w, "nmverify_db_open_connections %d\nnmverify_db_in_use_connections %d\nnmverify_db_idle_connections %d\n", stats.OpenConnections, stats.InUse, stats.Idle)
 	})
 	mux.HandleFunc("/internal/cache/invalidate", r.handleCacheInvalidation)
+	mux.HandleFunc("/internal/ai/test", r.handleModelTest)
 	if r.cfg.EnablePprof {
 		mux.HandleFunc("/debug/pprof/", pprof.Index)
 		mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
@@ -305,6 +306,9 @@ func (r *Runtime) runTasks(ctx context.Context) {
 	start(r.scheduledRestrictionsLoop)
 	start(r.adminSyncLoop)
 	start(r.telegramConfigLoop)
+	for i := 0; i < envInt("BOT_AI_WORKERS", 4); i++ {
+		start(r.contentWorker)
+	}
 	start(func(ctx context.Context) {
 		r.runInterval(ctx, 5*time.Second, "guard_leave", func(ctx context.Context) error {
 			items, err := r.queryMaps(ctx, "SELECT chat_id FROM group_join_requests WHERE leave_status='pending' AND (leave_retry_at IS NULL OR leave_retry_at<=UTC_TIMESTAMP()) ORDER BY updated_at LIMIT 25")

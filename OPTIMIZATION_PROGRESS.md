@@ -25,7 +25,7 @@ requires final integration, race and browser regression before release.
 | 14 | Implemented | Separate grant UI/API; sync preserves manual decisions and grants no new backend access |
 | 15 | Implemented | Persistent anonymous confirmations and trusted edited results; restart/concurrent callback regression passed |
 | 16 | Partial | Verification completion, join event dedupe and known-state mutation reconciliation implemented; general action recovery pending |
-| 17 | Partial | AI workers, task heartbeats and lease tests |
+| 17 | Implemented | Persistent content jobs, per-group ordering, cross-group workers, panic recovery, message-version guards and lease-aware retries |
 | 18 | Partial | Show cleanup success/failure/skipped counts |
 | 19 | Implemented | Failure queue interface and lease regression |
 | 20 | Implemented | Shared leave transition event keys, active-to-left checks and disabled-group regression passed |
@@ -36,8 +36,8 @@ requires final integration, race and browser regression before release.
 | 25 | Partial | Abort stale loads and disable unloaded forms |
 | 26 | Partial | Settings versioning/incremental writes implemented; remaining specialized table forms need versions |
 | 27 | Implemented | Pagination/import/export browser regression |
-| 28 | Pending | Priority, preview, cooldown and normalized cached matching |
-| 29 | Pending | Model testing, budgets, breaker and context TTL |
+| 28 | Partial | AI matching confidence and context TTL added; explicit priority, preview and cooldown remain |
+| 29 | Implemented | Internal connection test, timeout, daily budget, circuit breaker, persisted result reuse and context TTL |
 | 30 | Partial | Settings whitelist/types/cross-field constraints and inheritance implemented; batch preview pending |
 | 31 | Implemented | Last super administrator and password regression |
 | 32 | Partial | Recent identity UI and atomic session revocation implemented; final session/browser regression pending |

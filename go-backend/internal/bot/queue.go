@@ -116,9 +116,25 @@ func (q *Queue) Enqueue(ctx context.Context, updateID int64, payload []byte) err
 	}
 	const maxAttempts = 4
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		_, err := q.db.ExecContext(ctx, `
+		tx, err := q.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `
 INSERT IGNORE INTO telegram_update_queue (update_id, shard_id, group_id,payload, status, available_at)
 VALUES (?, ?, ?,?, 'pending', UTC_TIMESTAMP())`, updateID, shard, groupID, payload)
+		if err == nil {
+			message := update.Message
+			if update.EditedMessage != nil {
+				message = update.EditedMessage
+			}
+			err = saveMessageVersion(ctx, tx, updateID, message)
+		}
+		if err == nil {
+			err = tx.Commit()
+		} else {
+			_ = tx.Rollback()
+		}
 		if err == nil {
 			return nil
 		}

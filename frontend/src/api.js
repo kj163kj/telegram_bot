@@ -276,6 +276,7 @@ export const adminApi = {
     })
   },
   aiModels: () => request('/api/admin/ai-models', { headers: authHeaders() }),
+  testAiModel: (id) => request(`/api/admin/ai-models/${id}/test`, { method: 'POST', headers: authHeaders() }),
   createAiModel: (payload) => request('/api/admin/ai-models', {
     method: 'POST',
     headers: authHeaders(),

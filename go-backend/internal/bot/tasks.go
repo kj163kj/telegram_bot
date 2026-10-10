@@ -482,12 +482,21 @@ func (r *Runtime) chatTitle(ctx context.Context, chatID int64) string {
 	return title
 }
 func (r *Runtime) deleteMessage(ctx context.Context, chatID, messageID int64) bool {
-	return r.tg.DeleteMessage(ctx, chatID, messageID) == nil
+	return r.deleteMessageErr(ctx, chatID, messageID) == nil
 }
 func (r *Runtime) deleteMessageErr(ctx context.Context, chatID, messageID int64) error {
+	if err := r.checkMessageCurrent(ctx); err != nil {
+		return err
+	}
 	return r.tg.DeleteMessage(ctx, chatID, messageID)
 }
 func (r *Runtime) applyContentAction(ctx context.Context, chatID, userID int64, action string, minutes int, reason string) (int, error) {
+	if err := r.checkMessageCurrent(ctx); err != nil {
+		return 0, err
+	}
+	if action == "temp_mute" && (minutes < 1 || minutes > 30*24*60) {
+		return 0, fmt.Errorf("temporary mute must be between 60 seconds and 30 days")
+	}
 	switch action {
 	case "warn":
 		return r.addWarning(ctx, chatID, userID, reason)

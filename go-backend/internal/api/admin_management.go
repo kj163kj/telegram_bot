@@ -214,13 +214,13 @@ func (s *Server) syncTelegramAdmins(ctx context.Context, chatID int64, members [
 	return s.store.DB().InTx(ctx, func(tx *sql.Tx) error {
 		for id, label := range values {
 			if _, err := tx.ExecContext(ctx, `
-INSERT INTO group_bot_admins (chat_id,user_id,label,active,source) VALUES (?,?,?,1,'telegram')
-ON DUPLICATE KEY UPDATE label=IF(source='telegram',VALUES(label),label), active=1`, chatID, id, label); err != nil {
+INSERT INTO group_bot_admins (chat_id,user_id,label,active,source,telegram_present,backend_authorized) VALUES (?,?,?,1,'telegram',1,1)
+ON DUPLICATE KEY UPDATE label=IF(source='telegram',VALUES(label),label), telegram_present=1`, chatID, id, label); err != nil {
 				return err
 			}
 		}
 		if len(values) == 0 {
-			_, err := tx.ExecContext(ctx, "DELETE FROM group_bot_admins WHERE chat_id=? AND source='telegram'", chatID)
+			_, err := tx.ExecContext(ctx, "UPDATE group_bot_admins SET telegram_present=0 WHERE chat_id=?", chatID)
 			return err
 		}
 		ids := make([]int64, 0, len(values))
@@ -231,7 +231,7 @@ ON DUPLICATE KEY UPDATE label=IF(source='telegram',VALUES(label),label), active=
 		for _, id := range ids {
 			args = append(args, id)
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM group_bot_admins WHERE chat_id=? AND source='telegram' AND user_id NOT IN ("+placeholders(len(ids))+")", args...)
+		_, err := tx.ExecContext(ctx, "UPDATE group_bot_admins SET telegram_present=0 WHERE chat_id=? AND user_id NOT IN ("+placeholders(len(ids))+")", args...)
 		return err
 	})
 }

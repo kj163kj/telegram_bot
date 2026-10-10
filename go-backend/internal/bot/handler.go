@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -15,14 +16,17 @@ import (
 	"sync"
 	"time"
 
-	"telegram-verify/go-backend/internal/database"
+	"telegram-verify/go-backend/internal/actions"
+
 	"telegram-verify/go-backend/internal/telegram"
+	"telegram-verify/go-backend/internal/verification"
 )
 
 var verifyStartRE = regexp.MustCompile(`(?i)^/start(?:@\w+)?\s+verify_([0-9a-f-]+)(?:\s|$)`)
 var commandRE = regexp.MustCompile(`^/([a-zA-Z]+)(?:@([a-zA-Z0-9_]+))?(?:\s|$)`)
 
 func (r *Runtime) handle(ctx context.Context, update Update) error {
+	ctx = actions.WithEvent(ctx, r.db, fmt.Sprintf("update:%d", update.ID))
 	switch {
 	case update.MyChatMember != nil:
 		return r.handleBotMembership(ctx, update.MyChatMember)
@@ -35,13 +39,41 @@ func (r *Runtime) handle(ctx context.Context, update Update) error {
 	case update.Message != nil:
 		return r.handleMessage(ctx, update.Message)
 	case update.EditedMessage != nil:
-		return nil
+		return r.handleMessage(ctx, update.EditedMessage)
 	default:
 		return nil
 	}
 }
 
-func (r *Runtime) handleMessage(ctx context.Context, message *Message) error {
+func (r *Runtime) handleMessage(ctx context.Context, message *Message) (err error) {
+	if message == nil || message.Chat.Type == "private" {
+		return r.handleMessageVersion(ctx, message)
+	}
+	raw, _ := json.Marshal(message)
+	// Service events share their original event key; edited text shares a content key.
+	if message.LeftChatMember == nil && len(message.NewChatMembers) == 0 {
+		raw, _ = json.Marshal([]any{message.Content(), message.Entities, message.CaptionEntities, message.Photo, message.Video, message.Document, message.Sticker})
+	}
+	key := fmt.Sprintf("message:%d:%d:%x", message.Chat.ID, message.MessageID, sha256.Sum256(raw))
+	ctx = actions.WithEvent(ctx, r.db, key)
+	var done int
+	if err = r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM message_processing WHERE event_key=? AND status='done'", key).Scan(&done); err != nil {
+		return err
+	}
+	if done > 0 {
+		return nil
+	}
+	if _, err = r.db.ExecContext(ctx, "INSERT IGNORE INTO message_processing (event_key,chat_id,message_id) VALUES (?,?,?)", key, message.Chat.ID, message.MessageID); err != nil {
+		return err
+	}
+	if err = r.handleMessageVersion(ctx, message); err != nil {
+		return err
+	}
+	_, err = r.db.ExecContext(ctx, "UPDATE message_processing SET status='done' WHERE event_key=?", key)
+	return err
+}
+
+func (r *Runtime) handleMessageVersion(ctx context.Context, message *Message) error {
 	if message == nil {
 		return nil
 	}
@@ -65,7 +97,7 @@ func (r *Runtime) handleMessage(ctx context.Context, message *Message) error {
 			return err
 		}
 	}
-	if strings.HasPrefix(strings.TrimSpace(message.Content()), "/") {
+	if message.EditDate == 0 && r.recognizesCommand(ctx, message.Content()) {
 		err := r.handleCommand(ctx, message)
 		if err == nil {
 			if message.From != nil {
@@ -172,6 +204,11 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 	if event == nil {
 		return nil
 	}
+	release, err := verification.Lock(ctx, r.db, event.Chat.ID, event.From.ID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := r.upsertGroup(ctx, event.Chat); err != nil {
 		return err
 	}
@@ -187,10 +224,10 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 	}
 	cooldownMinutes := intSetting(settings, "cooldown_minutes", 10)
 	var cooldownSeconds int
-	var failedAt time.Time
-	err = r.db.QueryRowContext(ctx, "SELECT created_at FROM quiz_logs WHERE user_id=? AND chat_id=? AND passed=0 ORDER BY created_at DESC LIMIT 1", event.From.ID, event.Chat.ID).Scan(&failedAt)
+	var cooldownUntil time.Time
+	err = r.db.QueryRowContext(ctx, "SELECT until_at FROM verification_cooldowns WHERE user_id=? AND chat_id=?", event.From.ID, event.Chat.ID).Scan(&cooldownUntil)
 	if err == nil {
-		cooldownSeconds = int(time.Until(failedAt.UTC().Add(time.Duration(cooldownMinutes) * time.Minute)).Seconds())
+		cooldownSeconds = int(time.Until(cooldownUntil.UTC()).Seconds())
 		if cooldownSeconds < 1 {
 			cooldownSeconds = 0
 		}
@@ -214,7 +251,16 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 	if err != nil {
 		return err
 	}
-	_, err = r.db.ExecContext(ctx, `INSERT INTO quiz_tokens (token,user_id,chat_id,tg_user_chat_id,username,first_name,verification_mode,expires_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP()+INTERVAL ? MINUTE)`, token, event.From.ID, event.Chat.ID, firstNonZero(event.UserChatID, event.From.ID), nullString(event.From.Username), nullString(event.From.FirstName), mode, expires)
+	err = r.db.InTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE quiz_tokens SET used=1,status='superseded' WHERE chat_id=? AND user_id=? AND used=0", event.Chat.ID, event.From.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO quiz_tokens (token,user_id,chat_id,tg_user_chat_id,username,first_name,verification_mode,expires_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP()+INTERVAL ? MINUTE)`, token, event.From.ID, event.Chat.ID, firstNonZero(event.UserChatID, event.From.ID), nullString(event.From.Username), nullString(event.From.FirstName), mode, expires); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO verification_current (chat_id,user_id,token) VALUES (?,?,?) ON DUPLICATE KEY UPDATE token=VALUES(token)`, event.Chat.ID, event.From.ID, token)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -341,12 +387,19 @@ func (r *Runtime) handleCallback(ctx context.Context, callback *CallbackQuery) e
 			return nil
 		}
 		var privateChatID, privateMessageID int64
-		_ = r.db.QueryRowContext(ctx, "SELECT COALESCE(tg_user_chat_id,user_id),COALESCE(private_message_id,0) FROM quiz_tokens WHERE user_id=? AND chat_id=? AND used=0 ORDER BY created_at DESC LIMIT 1", userID, chatID).Scan(&privateChatID, &privateMessageID)
-		if err := r.resolveJoin(ctx, chatID, userID, "approve"); err != nil {
+		release, err := verification.Lock(ctx, r.db, chatID, userID)
+		if err != nil {
 			return err
 		}
-		_, _ = r.db.ExecContext(ctx, "DELETE FROM quiz_logs WHERE user_id=? AND chat_id=? AND passed=0", userID, chatID)
-		_, _ = r.db.ExecContext(ctx, "UPDATE quiz_tokens SET used=1 WHERE user_id=? AND chat_id=? AND used=0", userID, chatID)
+		defer release()
+		var token string
+		if err := r.db.QueryRowContext(ctx, "SELECT token,COALESCE(tg_user_chat_id,user_id),COALESCE(private_message_id,0) FROM quiz_tokens WHERE user_id=? AND chat_id=? AND used=0 AND group_message_id=? ORDER BY created_at DESC LIMIT 1", userID, chatID, callback.Message.MessageID).Scan(&token, &privateChatID, &privateMessageID); err != nil {
+			return nil
+		}
+		if err := verification.Decide(ctx, r.db, r.tg, token, "approve"); err != nil {
+			return err
+		}
+		_, _ = r.db.ExecContext(ctx, "DELETE FROM verification_cooldowns WHERE user_id=? AND chat_id=?", userID, chatID)
 		r.deleteVerificationMessages(ctx, callback.Message.Chat.ID, privateChatID, callback.Message.MessageID, privateMessageID)
 		_ = r.tg.AnswerCallback(ctx, callback.ID, "已通过该用户的入群申请", false)
 		return r.logValues(ctx, "verification", "skip_verify", chatID, &callback.From, map[string]any{
@@ -370,7 +423,7 @@ func (r *Runtime) handleVerificationReject(ctx context.Context, callback *Callba
 	if callback.Message == nil || token == "" {
 		return nil
 	}
-	release, err := r.db.AcquireLock(ctx, database.ScopedLockName("quiz", token), 5*time.Second)
+	release, err := verification.LockToken(ctx, r.db, token)
 	if err != nil {
 		return err
 	}
@@ -392,17 +445,8 @@ FROM quiz_tokens WHERE token=? AND used=0`, token).Scan(&userID, &chatID, &priva
 		_ = r.tg.AnswerCallback(ctx, callback.ID, "你没有权限执行此操作", true)
 		return nil
 	}
-	if err := r.resolveJoin(ctx, chatID, userID, "decline"); err != nil {
+	if err := verification.Decide(ctx, r.db, r.tg, token, "decline"); err != nil {
 		return err
-	}
-	result, err := r.db.ExecContext(ctx, "UPDATE quiz_tokens SET used=1 WHERE token=? AND used=0", token)
-	if err != nil {
-		return err
-	}
-	changed, _ := result.RowsAffected()
-	if changed == 0 {
-		_ = r.tg.AnswerCallback(ctx, callback.ID, "该入群申请已处理或已失效", true)
-		return nil
 	}
 	if groupMessageID == 0 {
 		groupMessageID = callback.Message.MessageID
@@ -482,6 +526,18 @@ func (r *Runtime) handleCommand(ctx context.Context, message *Message) error {
 		return r.handleModerationCommand(ctx, message, command)
 	}
 	return nil
+}
+
+func (r *Runtime) recognizesCommand(ctx context.Context, text string) bool {
+	command, target := parseCommand(text)
+	if !isManagedCommand(command) {
+		return false
+	}
+	if target == "" {
+		return true
+	}
+	me, err := r.tg.GetMe(ctx)
+	return err == nil && strings.EqualFold(target, stringValue(me["username"]))
 }
 
 func parseCommand(text string) (string, string) {
@@ -754,10 +810,10 @@ func (r *Runtime) syncChatAdmins(ctx context.Context, chatID int64) error {
 		id := telegram.Int64(user["id"])
 		activeIDs = append(activeIDs, id)
 		label := firstNonEmpty(stringValue(user["username"]), stringValue(user["first_name"]), strconv.FormatInt(id, 10))
-		_, _ = r.db.ExecContext(ctx, `INSERT INTO group_bot_admins (chat_id,user_id,label,active,source) VALUES (?,?,?,1,'telegram') ON DUPLICATE KEY UPDATE label=VALUES(label),active=1,source='telegram'`, chatID, id, label)
+		_, _ = r.db.ExecContext(ctx, `INSERT INTO group_bot_admins (chat_id,user_id,label,active,source,telegram_present,backend_authorized) VALUES (?,?,?,1,'telegram',1,1) ON DUPLICATE KEY UPDATE label=IF(source='telegram',VALUES(label),label),telegram_present=1`, chatID, id, label)
 	}
 	if len(activeIDs) == 0 {
-		_, _ = r.db.ExecContext(ctx, "UPDATE group_bot_admins SET active=0 WHERE chat_id=? AND source='telegram'", chatID)
+		_, _ = r.db.ExecContext(ctx, "UPDATE group_bot_admins SET telegram_present=0 WHERE chat_id=?", chatID)
 		return nil
 	}
 	arguments := make([]any, 0, len(activeIDs)+1)
@@ -767,7 +823,7 @@ func (r *Runtime) syncChatAdmins(ctx context.Context, chatID int64) error {
 		placeholders[index] = "?"
 		arguments = append(arguments, id)
 	}
-	_, _ = r.db.ExecContext(ctx, "UPDATE group_bot_admins SET active=0 WHERE chat_id=? AND source='telegram' AND user_id NOT IN ("+strings.Join(placeholders, ",")+")", arguments...)
+	_, _ = r.db.ExecContext(ctx, "UPDATE group_bot_admins SET telegram_present=0 WHERE chat_id=? AND user_id NOT IN ("+strings.Join(placeholders, ",")+")", arguments...)
 	return nil
 }
 func boolValue(value any) bool {

@@ -9,6 +9,7 @@ require (
 	github.com/go-webauthn/webauthn v0.10.2
 	github.com/golang-jwt/jwt/v5 v5.2.1
 	golang.org/x/crypto v0.33.0
+	golang.org/x/image v0.23.0
 	golang.org/x/sync v0.11.0
 )
 
@@ -21,4 +22,5 @@ require (
 	github.com/mitchellh/mapstructure v1.5.0 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	golang.org/x/sys v0.30.0 // indirect
+	golang.org/x/text v0.22.0 // indirect
 )

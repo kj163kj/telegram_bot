@@ -42,8 +42,13 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 		calls.Unlock()
 		result := any(true)
 		switch method {
+		case "getChat":
+			result = map[string]any{"id": chatID, "permissions": fullPermissions(true)}
 		case "getChatMember":
 			status := "member"
+			if int64(payload["user_id"].(float64)) == memberID {
+				status = "left"
+			}
 			if int64(payload["user_id"].(float64)) == adminID {
 				status = "administrator"
 			}
@@ -69,6 +74,7 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 	if err := migrate.Run(ctx, db.DB); err != nil {
 		t.Fatal(err)
 	}
+	resetModerationFixture(t, db, chatID)
 	if err := database.Bootstrap(ctx, db, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -128,6 +134,12 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 	}
 	if longWarningCount != 1 {
 		t.Fatalf("long message warning count=%d, want 1", longWarningCount)
+	}
+	if err := runtime.handle(ctx, Update{ID: 8103, Message: &Message{MessageID: 8103, Chat: Chat{ID: chatID, Type: "supergroup", Title: "Moderation Integration"}, From: member, Text: "long message"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT warn_count FROM moderation_warnings WHERE chat_id=? AND user_id=?", chatID, memberID).Scan(&longWarningCount); err != nil || longWarningCount != 1 {
+		t.Fatalf("replayed update added a warning: count=%d err=%v", longWarningCount, err)
 	}
 	calls.Lock()
 	longMethods := strings.Join(calls.methods, ",")
@@ -201,6 +213,7 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 	calls.Unlock()
 	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_tokens WHERE token=?", expiredToken)
 	_, err = db.ExecContext(ctx, `INSERT INTO quiz_tokens (token,user_id,chat_id,tg_user_chat_id,group_message_id,private_message_id,username,first_name,verification_mode,expires_at,used) VALUES (?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP()-INTERVAL 1 MINUTE,0)`, expiredToken, memberID, chatID, memberID, 8123, 8124, "fixture_reporter", "Reporter", "full_quiz")
+	_, _ = db.ExecContext(ctx, `INSERT INTO verification_current (chat_id,user_id,token) VALUES (?,?,?) ON DUPLICATE KEY UPDATE token=VALUES(token)`, chatID, memberID, expiredToken)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +231,7 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 	expiryMethods := append([]string(nil), calls.methods...)
 	expiryPayloads := append([]map[string]any(nil), calls.payloads...)
 	calls.Unlock()
-	wantOrder := []string{"deleteMessage", "deleteMessage", "declineChatJoinRequest", "banChatMember", "sendMessage", "sendMessage"}
+	wantOrder := []string{"getChatMember", "declineChatJoinRequest", "getChatMember", "banChatMember", "deleteMessage", "deleteMessage", "sendMessage", "sendMessage"}
 	if len(expiryMethods) < len(wantOrder) {
 		t.Fatalf("verification expiry calls=%v, want prefix %v", expiryMethods, wantOrder)
 	}
@@ -227,7 +240,7 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 			t.Fatalf("verification expiry calls=%v, want prefix %v", expiryMethods, wantOrder)
 		}
 	}
-	if int64(expiryPayloads[0]["message_id"].(float64)) != 8123 || int64(expiryPayloads[1]["message_id"].(float64)) != 8124 {
+	if int64(expiryPayloads[4]["message_id"].(float64)) != 8123 || int64(expiryPayloads[5]["message_id"].(float64)) != 8124 {
 		t.Fatalf("verification messages were not deleted first: %#v", expiryPayloads[:2])
 	}
 	banUntil, ok := expiryPayloads[3]["until_date"].(float64)

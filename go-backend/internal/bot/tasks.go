@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 
 	"telegram-verify/go-backend/internal/database"
 	"telegram-verify/go-backend/internal/telegram"
+	"telegram-verify/go-backend/internal/verification"
 )
 
 var permissionFields = []string{
@@ -54,137 +56,118 @@ func (r *Runtime) processLeave(ctx context.Context, chat Chat, user User) error 
 }
 
 func (r *Runtime) processMessageDeletes(ctx context.Context) error {
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,chat_id,message_id,attempts FROM bot_message_delete_queue WHERE delete_at<=UTC_TIMESTAMP() ORDER BY delete_at LIMIT 100 FOR UPDATE SKIP LOCKED`)
-	if err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	type item struct {
-		id, chatID, messageID int64
-		attempts              int
-	}
-	items := []item{}
-	for rows.Next() {
-		var value item
-		if err := rows.Scan(&value.id, &value.chatID, &value.messageID, &value.attempts); err == nil {
-			items = append(items, value)
+	for i := 0; i < 25; i++ {
+		var id, chatID, messageID int64
+		var attempts int
+		err := r.db.InTx(ctx, func(tx *sql.Tx) error {
+			if err := tx.QueryRowContext(ctx, `SELECT id,chat_id,message_id,attempts FROM bot_message_delete_queue WHERE status='pending' AND delete_at<=UTC_TIMESTAMP() AND (lease_until IS NULL OR lease_until<UTC_TIMESTAMP()) ORDER BY delete_at LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id, &chatID, &messageID, &attempts); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, "UPDATE bot_message_delete_queue SET lease_owner=?,lease_until=UTC_TIMESTAMP()+INTERVAL 90 SECOND WHERE id=?", r.queue.owner, id)
+			return err
+		})
+		if err == sql.ErrNoRows {
+			return nil
 		}
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		_ = tx.Rollback()
-		return err
-	}
-	if err := rows.Close(); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	for _, value := range items {
-		if _, err := tx.ExecContext(ctx, "UPDATE bot_message_delete_queue SET delete_at=UTC_TIMESTAMP()+INTERVAL 30 SECOND WHERE id=?", value.id); err != nil {
-			_ = tx.Rollback()
+		if err != nil {
 			return err
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	for _, value := range items {
-		err := r.tg.DeleteMessage(ctx, value.chatID, value.messageID)
-		if err == nil {
-			_, _ = r.db.ExecContext(ctx, "DELETE FROM bot_message_delete_queue WHERE id=?", value.id)
+		err = r.tg.DeleteMessage(ctx, chatID, messageID)
+		var apiErr *telegram.APIError
+		known := errors.As(err, &apiErr)
+		if err == nil || known && apiErr.ErrorCode == 400 && strings.Contains(strings.ToLower(apiErr.Description), "message to delete not found") {
+			if _, err := r.db.ExecContext(ctx, "DELETE FROM bot_message_delete_queue WHERE id=? AND lease_owner=?", id, r.queue.owner); err != nil {
+				return err
+			}
 			continue
 		}
-		attempts := value.attempts + 1
-		if attempts >= 3 {
-			_, _ = r.db.ExecContext(ctx, "DELETE FROM bot_message_delete_queue WHERE id=?", value.id)
-		} else {
-			_, _ = r.db.ExecContext(ctx, "UPDATE bot_message_delete_queue SET attempts=?,last_error=?,delete_at=UTC_TIMESTAMP()+INTERVAL 30 SECOND WHERE id=?", attempts, truncate(err.Error(), 1000), value.id)
+		attempts++
+		delay := time.Duration(1<<minInt(attempts, 10)) * time.Second
+		if known && apiErr.RetryAfter > 0 {
+			delay = apiErr.RetryAfter
+		}
+		status := "pending"
+		if known && apiErr.ErrorCode >= 400 && apiErr.ErrorCode < 500 && apiErr.ErrorCode != 429 {
+			status = "failed"
+		}
+		if _, err := r.db.ExecContext(ctx, "UPDATE bot_message_delete_queue SET status=?,attempts=?,last_error=?,delete_at=UTC_TIMESTAMP()+INTERVAL ? SECOND,lease_owner=NULL,lease_until=NULL WHERE id=? AND lease_owner=?", status, attempts, truncate(err.Error(), 1000), int64(delay.Seconds())+1, id, r.queue.owner); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
 func (r *Runtime) processExpiredTokens(ctx context.Context) error {
-	tx, err := r.db.BeginTx(ctx, nil)
+	items, err := r.queryMaps(ctx, "SELECT token FROM quiz_tokens WHERE used=0 AND expires_at<=UTC_TIMESTAMP() AND (retry_at IS NULL OR retry_at<=UTC_TIMESTAMP()) ORDER BY expires_at LIMIT 100")
 	if err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT token,user_id,chat_id,tg_user_chat_id,group_message_id,private_message_id,username,first_name FROM quiz_tokens WHERE used=0 AND expires_at<=UTC_TIMESTAMP() ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED")
-	if err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	items := []map[string]any{}
-	cols, _ := rows.Columns()
-	for rows.Next() {
-		values := make([]any, len(cols))
-		ptr := make([]any, len(cols))
-		for i := range values {
-			ptr[i] = &values[i]
-		}
-		if rows.Scan(ptr...) == nil {
-			item := map[string]any{}
-			for i, k := range cols {
-				if b, ok := values[i].([]byte); ok {
-					item[k] = string(b)
-				} else {
-					item[k] = values[i]
-				}
-			}
-			items = append(items, item)
-		}
-	}
-	_ = rows.Close()
 	for _, item := range items {
-		_, _ = tx.ExecContext(ctx, "UPDATE quiz_tokens SET used=1 WHERE token=? AND used=0", item["token"])
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	for _, item := range items {
-		chatID := telegram.Int64(item["chat_id"])
-		userID := telegram.Int64(item["user_id"])
-		privateChatID := firstNonZero(telegram.Int64(item["tg_user_chat_id"]), userID)
-		user := User{ID: userID, Username: stringValue(item["username"]), FirstName: stringValue(item["first_name"])}
-		settings, _ := r.groupSettings(ctx, chatID)
-		groupTitle := r.chatTitle(ctx, chatID)
-		cooldownMinutes := intSetting(settings, "cooldown_minutes", 10)
-		if cooldownMinutes < 0 {
-			cooldownMinutes = 0
+		if err := r.expireToken(ctx, stringValue(item["token"])); err != nil {
+			slog.Warn("verification timeout pending retry", "token", item["token"], "error", err)
 		}
-		deleteErr := r.deleteVerificationMessages(ctx, chatID, privateChatID, telegram.Int64(item["group_message_id"]), telegram.Int64(item["private_message_id"]))
-		declineErr := r.resolveJoin(ctx, chatID, userID, "decline")
-		banErr := r.banVerificationFailure(ctx, chatID, userID, cooldownMinutes)
-		if deleteErr != nil || declineErr != nil || banErr != nil {
-			slog.Error("expired verification cleanup failed", "token", item["token"], "chat_id", chatID, "user_id", userID, "delete_error", deleteErr, "decline_error", declineErr, "ban_error", banErr)
-		}
-		_, _ = r.db.ExecContext(ctx, "INSERT INTO quiz_logs (user_id,chat_id,username,first_name,total,correct,passed) VALUES (?,?,?,?,0,0,0)", userID, chatID, item["username"], item["first_name"])
-		if truthy(settings["verification_timeout_group_enabled"]) {
-			r.sendTemporary(ctx, chatID, render(settings["verification_timeout_group_message"], templateValues(user, groupTitle, nil)), settings["verification_timeout_group_buttons"], 30*time.Second)
-		}
-		target := firstNonZero(telegram.Int64(item["tg_user_chat_id"]), userID)
-		if truthy(settings["verification_timeout_private_enabled"]) {
-			r.sendTemporary(ctx, target, render(settings["verification_timeout_private_message"], templateValues(user, groupTitle, nil)), settings["verification_timeout_private_buttons"], 30*time.Second)
-		}
-		_ = r.log(ctx, "verification", "verification_timeout", chatID, user, map[string]any{"result": "failed", "action": "decline", "details": map[string]any{"token": item["token"]}})
 	}
 	return nil
 }
 
-func (r *Runtime) initializeVerificationExpiry(ctx context.Context) error {
-	result, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO settings (`key`,value) VALUES ('verification_expiry_worker_initialized','1')")
+func (r *Runtime) expireToken(ctx context.Context, token string) error {
+	release, err := verification.LockToken(ctx, r.db, token)
 	if err != nil {
 		return err
 	}
-	changed, _ := result.RowsAffected()
-	if changed == 1 {
-		_, err = r.db.ExecContext(ctx, "UPDATE quiz_tokens SET used=1 WHERE used=0 AND expires_at<=UTC_TIMESTAMP()")
+	defer release()
+	items, err := r.queryMaps(ctx, "SELECT * FROM quiz_tokens WHERE token=? AND used=0 AND expires_at<=UTC_TIMESTAMP()", token)
+	if err != nil || len(items) == 0 {
+		return err
 	}
-	return err
+	item := items[0]
+	chatID, userID := telegram.Int64(item["chat_id"]), telegram.Int64(item["user_id"])
+	enabled, err := r.groupEnabled(ctx, chatID)
+	if err != nil || !enabled {
+		return err
+	}
+	member, err := r.tg.GetChatMember(ctx, chatID, userID)
+	if err != nil {
+		return err
+	}
+	if activeMemberStatus(stringValue(member["status"]), boolValue(member["is_member"])) {
+		_, err = r.db.ExecContext(ctx, "UPDATE quiz_tokens SET used=1,status='already_member' WHERE token=?", token)
+		return err
+	}
+	decision := firstNonEmpty(stringValue(item["decision"]), "decline")
+	if err := verification.Decide(ctx, r.db, r.tg, token, decision); err != nil {
+		return err
+	}
+	settings, err := r.groupSettings(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	if decision == "decline" {
+		if err := r.banVerificationFailure(ctx, chatID, userID, intSetting(settings, "cooldown_minutes", 10)); err != nil {
+			return err
+		}
+		_, err = r.db.ExecContext(ctx, "INSERT INTO quiz_logs (user_id,chat_id,username,first_name,total,correct,passed) VALUES (?,?,?,?,0,0,0)", userID, chatID, item["username"], item["first_name"])
+		if err != nil {
+			return err
+		}
+	}
+	privateChatID := firstNonZero(telegram.Int64(item["tg_user_chat_id"]), userID)
+	_ = r.deleteVerificationMessages(ctx, chatID, privateChatID, telegram.Int64(item["group_message_id"]), telegram.Int64(item["private_message_id"]))
+	user := User{ID: userID, Username: stringValue(item["username"]), FirstName: stringValue(item["first_name"])}
+	for _, scope := range []string{"group", "private"} {
+		if truthy(settings["verification_timeout_"+scope+"_enabled"]) {
+			target := chatID
+			if scope == "private" {
+				target = privateChatID
+			}
+			r.sendTemporary(ctx, target, render(settings["verification_timeout_"+scope+"_message"], templateValues(user, r.chatTitle(ctx, chatID), nil)), settings["verification_timeout_"+scope+"_buttons"], 30*time.Second)
+		}
+	}
+	return r.log(ctx, "verification", "verification_timeout", chatID, user, map[string]any{"result": decision + "d", "action": decision})
+}
+
+func (r *Runtime) initializeVerificationExpiry(ctx context.Context) error {
+	return nil
 }
 
 func (r *Runtime) processScheduledRestrictions(ctx context.Context) error {
@@ -209,6 +192,9 @@ func (r *Runtime) processScheduledRestrictions(ctx context.Context) error {
 }
 
 func (r *Runtime) applyScheduledChat(ctx context.Context, chatID int64) error {
+	if enabled, err := r.groupEnabled(ctx, chatID); err != nil || !enabled {
+		return err
+	}
 	tasks, err := r.queryMaps(ctx, "SELECT * FROM scheduled_restriction_tasks WHERE chat_id=? ORDER BY id", chatID)
 	if err != nil {
 		return err
@@ -226,7 +212,7 @@ func (r *Runtime) applyScheduledChat(ctx context.Context, chatID int64) error {
 		merged = fullPermissions(true)
 		ids := []string{}
 		for _, task := range active {
-			ids = append(ids, stringValue(task["id"]))
+			ids = append(ids, fmt.Sprintf("%s:%x", stringValue(task["id"]), sha256.Sum256([]byte(mustJSON(map[string]any{"permissions": task["permissions_json"], "start": task["start_time"], "end": task["end_time"], "weekdays": task["weekdays_json"], "offset": task["timezone_offset_minutes"]})))))
 			var permissions map[string]any
 			_ = json.Unmarshal([]byte(stringValue(task["permissions_json"])), &permissions)
 			for _, field := range permissionFields {
@@ -239,8 +225,11 @@ func (r *Runtime) applyScheduledChat(ctx context.Context, chatID int64) error {
 		signature = strings.Join(ids, "|")
 	}
 	var previous string
-	var restore sql.NullString
-	_ = r.db.QueryRowContext(ctx, "SELECT COALESCE(active_signature,''),restore_permissions_json FROM scheduled_restriction_states WHERE chat_id=?", chatID).Scan(&previous, &restore)
+	var restore, applied sql.NullString
+	err = r.db.QueryRowContext(ctx, "SELECT COALESCE(active_signature,''),restore_permissions_json,applied_permissions_json FROM scheduled_restriction_states WHERE chat_id=?", chatID).Scan(&previous, &restore, &applied)
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
 	if signature == previous {
 		return nil
 	}
@@ -248,26 +237,49 @@ func (r *Runtime) applyScheduledChat(ctx context.Context, chatID int64) error {
 	currentIDs := scheduledIDs(signature)
 	startedIDs := scheduledDifference(currentIDs, previousIDs)
 	endedIDs := scheduledDifference(previousIDs, currentIDs)
+	chat, err := r.tg.GetChat(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	current, ok := chat["permissions"].(map[string]any)
+	if !ok {
+		return fmt.Errorf("scheduled restriction requires a permissions snapshot")
+	}
+	baseline := current
+	if previous != "" {
+		if !restore.Valid || json.Unmarshal([]byte(restore.String), &baseline) != nil || baseline == nil {
+			return fmt.Errorf("scheduled restoration snapshot unavailable")
+		}
+		var expected map[string]any
+		if !applied.Valid || json.Unmarshal([]byte(applied.String), &expected) != nil || expected == nil {
+			return fmt.Errorf("scheduled applied permissions unavailable; manual review required")
+		}
+		for _, field := range permissionFields {
+			if boolValue(current[field]) != boolValue(expected[field]) {
+				_, _ = r.db.ExecContext(ctx, "UPDATE scheduled_restriction_states SET last_error='permissions changed; restoration paused' WHERE chat_id=?", chatID)
+				return fmt.Errorf("group permissions changed; restoration paused")
+			}
+		}
+	}
 
 	if signature != "" {
-		restoreJSON := ""
+		for _, field := range permissionFields {
+			merged[field] = boolValue(merged[field]) && boolValue(baseline[field])
+		}
 		if previous == "" {
-			if chat, err := r.tg.GetChat(ctx, chatID); err == nil {
-				restoreJSON = mustJSON(chat["permissions"])
+			if _, err := r.db.ExecContext(ctx, `INSERT INTO scheduled_restriction_states (chat_id,active_signature,restore_permissions_json,applied_permissions_json) VALUES (?,'',?,?) ON DUPLICATE KEY UPDATE restore_permissions_json=VALUES(restore_permissions_json),applied_permissions_json=VALUES(applied_permissions_json)`, chatID, mustJSON(baseline), mustJSON(current)); err != nil {
+				return err
 			}
 		}
 		if err := r.tg.SetChatPermissions(ctx, chatID, merged, nil); err != nil {
 			return err
 		}
-		_, err = r.db.ExecContext(ctx, `INSERT INTO scheduled_restriction_states (chat_id,active_signature,restore_permissions_json,last_error) VALUES (?,?,?,NULL) ON DUPLICATE KEY UPDATE active_signature=VALUES(active_signature),restore_permissions_json=COALESCE(restore_permissions_json,VALUES(restore_permissions_json)),last_error=NULL`, chatID, signature, nullString(restoreJSON))
+		_, err = r.db.ExecContext(ctx, `INSERT INTO scheduled_restriction_states (chat_id,active_signature,restore_permissions_json,applied_permissions_json,last_error) VALUES (?,?,?,?,NULL) ON DUPLICATE KEY UPDATE active_signature=VALUES(active_signature),restore_permissions_json=VALUES(restore_permissions_json),applied_permissions_json=VALUES(applied_permissions_json),last_error=NULL`, chatID, signature, mustJSON(baseline), mustJSON(merged))
 		if err != nil {
 			return err
 		}
 	} else if previous != "" {
-		permissions := fullPermissions(true)
-		if restore.Valid && restore.String != "" {
-			_ = json.Unmarshal([]byte(restore.String), &permissions)
-		}
+		permissions := baseline
 		if err := r.tg.SetChatPermissions(ctx, chatID, permissions, nil); err != nil {
 			return err
 		}
@@ -313,12 +325,12 @@ func (r *Runtime) syncAdministrators(ctx context.Context) error {
 }
 
 func (r *Runtime) finalizeChannelToken(ctx context.Context, token string) error {
-	release, err := r.db.AcquireLock(ctx, database.ScopedLockName("quiz", token), 5*time.Second)
+	release, err := verification.LockToken(ctx, r.db, token)
 	if err != nil {
 		return err
 	}
 	defer release()
-	rows, err := r.queryMaps(ctx, `SELECT token,user_id,chat_id,tg_user_chat_id,group_message_id,private_message_id,username,first_name,human_verification_completed,channel_join_verified,used FROM quiz_tokens WHERE token=?`, token)
+	rows, err := r.queryMaps(ctx, `SELECT token,user_id,chat_id,tg_user_chat_id,group_message_id,private_message_id,username,first_name,human_verification_completed,channel_join_verified,used FROM quiz_tokens WHERE token=? AND expires_at>UTC_TIMESTAMP()`, token)
 	if err != nil || len(rows) == 0 {
 		return err
 	}
@@ -328,16 +340,8 @@ func (r *Runtime) finalizeChannelToken(ctx context.Context, token string) error 
 	}
 	chatID := telegram.Int64(item["chat_id"])
 	userID := telegram.Int64(item["user_id"])
-	if err := r.resolveJoin(ctx, chatID, userID, "approve"); err != nil {
+	if err := verification.Decide(ctx, r.db, r.tg, token, "approve"); err != nil {
 		return err
-	}
-	result, err := r.db.ExecContext(ctx, "UPDATE quiz_tokens SET used=1 WHERE token=? AND used=0", token)
-	if err != nil {
-		return err
-	}
-	changed, _ := result.RowsAffected()
-	if changed == 0 {
-		return nil
 	}
 	privateID := firstNonZero(telegram.Int64(item["tg_user_chat_id"]), userID)
 	r.deleteVerificationMessages(ctx, chatID, privateID, telegram.Int64(item["group_message_id"]), telegram.Int64(item["private_message_id"]))
@@ -355,6 +359,19 @@ func (r *Runtime) finalizeChannelToken(ctx context.Context, token string) error 
 
 func (r *Runtime) banVerificationFailure(ctx context.Context, chatID, userID int64, cooldownMinutes int) error {
 	if cooldownMinutes <= 0 {
+		return nil
+	}
+	if cooldownMinutes > 30*24*60 {
+		return fmt.Errorf("invalid verification cooldown")
+	}
+	if _, err := r.db.ExecContext(ctx, `INSERT INTO verification_cooldowns (chat_id,user_id,until_at) VALUES (?,?,UTC_TIMESTAMP()+INTERVAL ? MINUTE) ON DUPLICATE KEY UPDATE until_at=VALUES(until_at)`, chatID, userID, cooldownMinutes); err != nil {
+		return err
+	}
+	member, err := r.tg.GetChatMember(ctx, chatID, userID)
+	if err != nil {
+		return err
+	}
+	if activeMemberStatus(stringValue(member["status"]), boolValue(member["is_member"])) {
 		return nil
 	}
 	until := time.Now().UTC().Add(time.Duration(cooldownMinutes) * time.Minute)
@@ -486,6 +503,7 @@ func fullPermissions(allowed bool) map[string]any {
 func scheduledIDs(signature string) map[string]bool {
 	result := map[string]bool{}
 	for _, id := range strings.Split(signature, "|") {
+		id, _, _ = strings.Cut(id, ":")
 		if id = strings.TrimSpace(id); id != "" {
 			result[id] = true
 		}

@@ -88,6 +88,10 @@ type telegramLoginRequest struct {
 }
 
 func (s *Server) telegramLogin(w http.ResponseWriter, r *http.Request) {
+	if !s.allowPasswordLogin(r, "telegram:"+r.RemoteAddr) {
+		webutil.Detail(w, http.StatusTooManyRequests, "Too many login attempts")
+		return
+	}
 	var payload telegramLoginRequest
 	if !decode(w, r, &payload) {
 		return
@@ -277,16 +281,47 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, "当前密码不正确")
 		return
 	}
-	if len(payload.New) < 6 || auth.VerifyPassword(payload.New, admin.PasswordHash) {
-		webutil.Detail(w, http.StatusBadRequest, "新密码至少需要 6 个字符且不能与当前密码相同")
+	if len(payload.New) < 16 || len(payload.New) > 72 || auth.VerifyPassword(payload.New, admin.PasswordHash) {
+		webutil.Detail(w, http.StatusBadRequest, "新密码需要 16 至 72 字节且不能与当前密码相同")
 		return
 	}
-	hash, _ := auth.HashPassword(payload.New)
+	hash, err := auth.HashPassword(payload.New)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	if _, err := s.store.DB().Exec(r.Context(), "UPDATE admins SET password_hash = ? WHERE id = ? AND active = 1", hash, admin.ID); err != nil {
 		internalError(w, err)
 		return
 	}
 	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.RevokeSession(r.Context(), auth.SessionID(r.Context())); err != nil {
+		internalError(w, err)
+		return
+	}
+	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+}
+
+func (s *Server) reauthenticate(w http.ResponseWriter, r *http.Request) {
+	var p struct {
+		Password string `json:"password"`
+	}
+	if !decode(w, r, &p) {
+		return
+	}
+	admin := currentAdmin(r)
+	if !s.allowPasswordLogin(r, admin.Username) {
+		webutil.Detail(w, http.StatusTooManyRequests, "Too many attempts")
+		return
+	}
+	if !auth.VerifyPassword(p.Password, admin.PasswordHash) {
+		webutil.Detail(w, http.StatusUnauthorized, "Invalid credentials")
+		return
+	}
+	s.writeLogin(w, r.Context(), admin, false)
 }
 
 func (s *Server) changeUsername(w http.ResponseWriter, r *http.Request) {
@@ -325,11 +360,15 @@ func (s *Server) completeFirstLogin(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, "Only group admins need first login setup")
 		return
 	}
-	if len(strings.TrimSpace(payload.Username)) < 2 || len(payload.Password) < 6 {
+	if len(strings.TrimSpace(payload.Username)) < 2 || len(payload.Password) < 16 || len(payload.Password) > 72 {
 		webutil.Detail(w, http.StatusUnprocessableEntity, "Invalid username or password")
 		return
 	}
-	hash, _ := auth.HashPassword(payload.Password)
+	hash, err := auth.HashPassword(payload.Password)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	result, err := s.store.DB().Exec(r.Context(), "UPDATE admins SET username = ?, password_hash = ?, first_login_completed = 1 WHERE id = ? AND role = 'group_admin'", strings.TrimSpace(payload.Username), hash, admin.ID)
 	if err != nil {
 		webutil.Detail(w, http.StatusBadRequest, "用户名已存在")
@@ -445,7 +484,7 @@ func (s *Server) ensureTelegramAdmin(ctx context.Context, user map[string]any) (
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.store.QueryMaps(ctx, "SELECT DISTINCT chat_id FROM group_bot_admins WHERE user_id = ? AND active = 1", telegramID)
+	rows, err := s.store.QueryMaps(ctx, "SELECT DISTINCT chat_id FROM group_bot_admins WHERE user_id = ? AND active = 1 AND backend_authorized=1 AND (source!='telegram' OR telegram_present=1)", telegramID)
 	if err != nil {
 		return nil, err
 	}
@@ -454,11 +493,14 @@ func (s *Server) ensureTelegramAdmin(ctx context.Context, user map[string]any) (
 		chatIDs = append(chatIDs, telegram.Int64(row["chat_id"]))
 	}
 	if existing != nil {
+		if !existing.Active {
+			return nil, nil
+		}
 		if existing.Role == "group_admin" && len(chatIDs) == 0 {
 			return nil, nil
 		}
 		err = s.store.DB().InTx(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, "UPDATE admins SET display_name = COALESCE(NULLIF(?, ''), display_name), active = 1 WHERE id = ?", displayName, existing.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE admins SET display_name = COALESCE(NULLIF(?, ''), display_name) WHERE id = ? AND active=1", displayName, existing.ID); err != nil {
 				return err
 			}
 			if existing.Role == "group_admin" {

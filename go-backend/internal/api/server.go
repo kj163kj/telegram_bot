@@ -144,6 +144,8 @@ func (s *Server) protectedAdminRoutes(router chi.Router) {
 	router.Get("/setup-status", s.setupStatus)
 	router.Post("/initial-setup", s.initialSetup)
 	router.Get("/me", s.me)
+	router.Post("/logout", s.logout)
+	router.Post("/reauthenticate", s.reauthenticate)
 	router.Post("/change-password", s.changePassword)
 	router.Post("/change-username", s.changeUsername)
 	router.Post("/complete-first-login", s.completeFirstLogin)

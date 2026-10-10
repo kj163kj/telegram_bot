@@ -31,7 +31,17 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	webutil.JSON(w, http.StatusOK, values)
+	secretState := map[string]bool{}
+	for _, key := range secretSettingKeys {
+		secretState[key] = values[key] != ""
+		delete(values, key)
+	}
+	response := map[string]any{}
+	for key, value := range values {
+		response[key] = value
+	}
+	response["has_secret"] = secretState
+	webutil.JSON(w, http.StatusOK, response)
 }
 
 func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
@@ -45,6 +55,12 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	values := store.StringMap(payload.Values)
+	for _, key := range secretSettingKeys {
+		if values[key] == "" {
+			delete(values, key)
+		}
+	}
+	delete(values, "has_secret")
 	if err := validateSettings(values); err != nil {
 		webutil.Detail(w, http.StatusBadRequest, err.Error())
 		return
@@ -161,6 +177,8 @@ func (s *Server) registerQuestionRoutes(router chi.Router) {
 	router.Put("/questions/{questionID}", s.updateQuestion)
 	router.Delete("/questions/{questionID}", s.deleteQuestion)
 	router.Patch("/questions/{questionID}/toggle", s.toggleQuestion)
+	router.Get("/questions/export", s.exportQuestions)
+	router.Post("/questions/import", s.importQuestions)
 }
 
 type questionInput struct {
@@ -177,13 +195,15 @@ func (s *Server) listQuestions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page := maxInt(queryInt(r, "page", 1), 1)
+	page = minInt(page, 100000)
 	pageSize := minInt(maxInt(queryInt(r, "page_size", 20), 1), 100)
 	var total int
-	if err := s.store.DB().QueryRowContext(r.Context(), "SELECT COUNT(*) FROM questions WHERE chat_id = ?", chatID).Scan(&total); err != nil {
+	search := strings.NewReplacer("$", "$$", "%", "$%", "_", "$_").Replace(truncate(r.URL.Query().Get("q"), 256))
+	if err := s.store.DB().QueryRowContext(r.Context(), "SELECT COUNT(*) FROM questions WHERE chat_id = ? AND content LIKE ? ESCAPE '$'", chatID, "%"+search+"%").Scan(&total); err != nil {
 		internalError(w, err)
 		return
 	}
-	items, err := s.store.QueryMaps(r.Context(), "SELECT * FROM questions WHERE chat_id = ? ORDER BY id DESC LIMIT ? OFFSET ?", chatID, pageSize, (page-1)*pageSize)
+	items, err := s.store.QueryMaps(r.Context(), "SELECT * FROM questions WHERE chat_id = ? AND content LIKE ? ESCAPE '$' ORDER BY id DESC LIMIT ? OFFSET ?", chatID, "%"+search+"%", pageSize, (page-1)*pageSize)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -200,13 +220,13 @@ func (s *Server) listQuestions(w http.ResponseWriter, r *http.Request) {
 
 func validateQuestion(payload questionInput) ([]string, error) {
 	payload.Content = strings.TrimSpace(payload.Content)
-	if payload.Content == "" || len(payload.Options) < 2 || len(payload.Options) > 26 {
+	if payload.Content == "" || len(payload.Content) > 8000 || len(payload.Options) < 2 || len(payload.Options) > 26 {
 		return nil, errors.New("question content and 2-26 options are required")
 	}
 	options := make([]string, len(payload.Options))
 	for index, option := range payload.Options {
 		options[index] = strings.TrimSpace(option)
-		if options[index] == "" {
+		if options[index] == "" || len(options[index]) > 2000 {
 			return nil, errors.New("question options cannot be empty")
 		}
 	}
@@ -370,10 +390,12 @@ func (s *Server) uploadAppearance(w http.ResponseWriter, r *http.Request) {
 	if !requireSuper(w, r) {
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 21<<20)
 	if err := r.ParseMultipartForm(20 << 20); err != nil {
 		webutil.Detail(w, http.StatusBadRequest, "Invalid upload")
 		return
 	}
+	defer r.MultipartForm.RemoveAll()
 	assetType := strings.ToLower(strings.TrimSpace(r.FormValue("asset_type")))
 	file, header, err := r.FormFile("file")
 	if err != nil {
@@ -385,7 +407,7 @@ func (s *Server) uploadAppearance(w http.ResponseWriter, r *http.Request) {
 		extensions map[string]bool
 		maxSize    int64
 	}{
-		"logo": {map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".gif": true, ".svg": true}, 5 << 20},
+		"logo": {map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".gif": true}, 5 << 20},
 		"font": {map[string]bool{".woff2": true, ".woff": true, ".ttf": true, ".otf": true}, 20 << 20},
 	}
 	rule, ok := rules[assetType]
@@ -403,13 +425,20 @@ func (s *Server) uploadAppearance(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, "File is empty or too large")
 		return
 	}
+	if err := validateAppearanceAsset(assetType, extension, content); err != nil {
+		webutil.Detail(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	targetDir := filepath.Join(s.cfg.UploadDir, "appearance", assetType)
 	if err := ensureUploadDir(targetDir); err != nil {
 		internalError(w, err)
 		return
 	}
 	random := make([]byte, 12)
-	_, _ = rand.Read(random)
+	if _, err := rand.Read(random); err != nil {
+		internalError(w, err)
+		return
+	}
 	filename := assetType + "-" + hex.EncodeToString(random) + extension
 	if err := os.WriteFile(filepath.Join(targetDir, filename), content, 0o644); err != nil {
 		internalError(w, err)

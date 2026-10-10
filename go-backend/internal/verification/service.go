@@ -1,0 +1,69 @@
+package verification
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"telegram-verify/go-backend/internal/actions"
+	"telegram-verify/go-backend/internal/database"
+	"telegram-verify/go-backend/internal/telegram"
+)
+
+var ErrStale = errors.New("verification request is no longer current")
+
+func Lock(ctx context.Context, db *database.DB, chatID, userID int64) (func(), error) {
+	return db.AcquireLock(ctx, database.ScopedLockName("verify", fmt.Sprintf("%d:%d", chatID, userID)), 5*time.Second)
+}
+func LockToken(ctx context.Context, db *database.DB, token string) (func(), error) {
+	var chatID, userID int64
+	if err := db.QueryRowContext(ctx, "SELECT chat_id,user_id FROM quiz_tokens WHERE token=?", token).Scan(&chatID, &userID); err != nil {
+		return nil, err
+	}
+	return Lock(ctx, db, chatID, userID)
+}
+
+// Decide runs under the member lock. The recorded intent survives process failure.
+func Decide(ctx context.Context, db *database.DB, tg *telegram.Client, token, decision string) error {
+	if decision != "approve" && decision != "decline" {
+		return fmt.Errorf("invalid verification decision")
+	}
+	var chatID, userID int64
+	var used bool
+	var status, prior string
+	if err := db.QueryRowContext(ctx, `SELECT q.chat_id,q.user_id,q.used,q.status,COALESCE(q.decision,'') FROM quiz_tokens q JOIN verification_current c ON c.token=q.token WHERE q.token=?`, token).Scan(&chatID, &userID, &used, &status, &prior); err != nil {
+		return fmt.Errorf("%w: %v", ErrStale, err)
+	}
+	if used {
+		if prior == decision && status == decision+"d" {
+			return nil
+		}
+		return ErrStale
+	}
+	if prior != "" && prior != decision {
+		return ErrStale
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE quiz_tokens SET decision=?,status='deciding' WHERE token=? AND used=0", decision, token); err != nil {
+		return err
+	}
+	actionCtx := actions.WithEvent(ctx, db, "verify:"+token)
+	method := "approveChatJoinRequest"
+	if decision == "decline" {
+		method = "declineChatJoinRequest"
+	}
+	err := tg.Call(actionCtx, method, map[string]any{"chat_id": chatID, "user_id": userID}, nil)
+	if errors.Is(err, actions.ErrUnknown) {
+		member, lookupErr := tg.GetChatMember(ctx, chatID, userID)
+		state, _ := member["status"].(string)
+		if lookupErr == nil && decision == "approve" && (state == "member" || state == "administrator" || state == "creator" || state == "restricted" && member["is_member"] == true) {
+			err = nil
+		}
+	}
+	if err != nil {
+		_, _ = db.ExecContext(ctx, "UPDATE quiz_tokens SET status='retry',last_error=?,retry_at=UTC_TIMESTAMP()+INTERVAL 30 SECOND WHERE token=? AND used=0", err.Error(), token)
+		return err
+	}
+	_, err = db.ExecContext(ctx, "UPDATE quiz_tokens SET used=1,status=?,last_error=NULL,retry_at=NULL WHERE token=? AND used=0", decision+"d", token)
+	return err
+}

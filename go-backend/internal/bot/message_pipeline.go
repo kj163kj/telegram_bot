@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"regexp"
 	"strings"
@@ -52,18 +53,15 @@ func (r *Runtime) handleContent(ctx context.Context, message *Message) error {
 	if text == "" {
 		return nil
 	}
-	if command, _ := parseCommand(text); ignoredCommands[command] {
-		return nil
-	}
-	if handled, err := r.keywordReply(ctx, message, text); err != nil || handled {
-		return err
-	}
 	if message.From.IsBot {
 		settings, _ := r.spamSettings(ctx, message.Chat.ID)
 		if !truthy(settings["include_bots"]) {
 			return nil
 		}
-		_, err := r.aiReview(ctx, message, text)
+		if handled, err := r.aiReview(ctx, message, text); err != nil || handled {
+			return err
+		}
+		_, err := r.keywordReply(ctx, message, text)
 		return err
 	}
 	if handled, err := r.keywordRule(ctx, message, text); err != nil || handled {
@@ -73,7 +71,8 @@ func (r *Runtime) handleContent(ctx context.Context, message *Message) error {
 		return err
 	}
 	r.rememberContext(message)
-	return nil
+	_, err := r.keywordReply(ctx, message, text)
+	return err
 }
 
 func (r *Runtime) recordGroupMessage(ctx context.Context, message *Message) error {
@@ -153,6 +152,9 @@ func (r *Runtime) keywordRule(ctx context.Context, message *Message, text string
 		if !matched {
 			continue
 		}
+		if !r.mayPunish(ctx, message.Chat.ID, message.From.ID) {
+			return true, nil
+		}
 		deleted := false
 		if boolValue(row["delete_message"]) {
 			deleted = r.deleteMessage(ctx, message.Chat.ID, message.MessageID)
@@ -186,6 +188,9 @@ func (r *Runtime) messageControl(ctx context.Context, message *Message) (bool, e
 		return false, nil
 	}
 	settings := rows[0]
+	if message.From != nil && !r.mayPunish(ctx, message.Chat.ID, message.From.ID) {
+		return false, nil
+	}
 	var enabledTypes map[string]bool
 	_ = json.Unmarshal([]byte(stringValue(settings["auto_delete_types_json"])), &enabledTypes)
 	controlledType := matchingControlledType(message, settings, enabledTypes)
@@ -195,7 +200,7 @@ func (r *Runtime) messageControl(ctx context.Context, message *Message) (bool, e
 		}
 		return r.handleLongTextLimit(ctx, message, settings)
 	}
-	if boolValue(settings["rate_limit_enabled"]) && message.From != nil && !message.From.IsBot && !isChatAdmin(ctx, r.tg, message.Chat.ID, message.From.ID) {
+	if message.EditDate == 0 && boolValue(settings["rate_limit_enabled"]) && message.From != nil && !message.From.IsBot && !isChatAdmin(ctx, r.tg, message.Chat.ID, message.From.ID) {
 		return r.applyRateLimit(ctx, message, settings)
 	}
 	return false, nil
@@ -470,23 +475,32 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 	}
 	status := stringValue(result["status"])
 	if status == "clean" {
+		_ = r.logAI(ctx, message, text, result)
 		return false, nil
 	}
 	rule := bundleRule(bundle, stringValue(result["type_key"]))
-	if status == "violation" && rule != nil {
+	confidence, valid := result["confidence"].(float64)
+	if !valid || math.IsNaN(confidence) || confidence < 0 || confidence > 1 || (status != "violation" && status != "uncertain") {
+		result["status"] = "uncertain"
+		result["reason"] = "invalid model result"
+		return true, r.createAIReview(ctx, message, text, result)
+	}
+	if status == "violation" && rule != nil && confidence >= 0.90 {
+		if !r.mayPunish(ctx, message.Chat.ID, message.From.ID) {
+			return true, r.createAIReview(ctx, message, text, result)
+		}
 		deleted := r.deleteMessage(ctx, message.Chat.ID, message.MessageID)
-		_, _ = r.applyContentAction(ctx, message.Chat.ID, message.From.ID, stringValue(rule["action"]), intValue(rule["duration_minutes"], 30), "AI识别")
+		_, actionErr := r.applyContentAction(ctx, message.Chat.ID, message.From.ID, stringValue(rule["action"]), intValue(rule["duration_minutes"], 30), "AI识别")
+		if actionErr != nil {
+			result["action_error"] = actionErr.Error()
+			_ = r.logAI(ctx, message, text, result)
+			return true, actionErr
+		}
 		r.sendAIReply(ctx, message, settings, rule, result)
 		_ = r.logAI(ctx, message, text, map[string]any{"status": status, "message_deleted": deleted, "action": rule["action"], "type_key": result["type_key"], "confidence": result["confidence"]})
 		return true, nil
 	}
-	if status == "uncertain" {
-		_ = r.deleteMessage(ctx, message.Chat.ID, message.MessageID)
-		_ = r.restrict(ctx, message.Chat.ID, message.From.ID, nil)
-		_ = r.logAI(ctx, message, text, result)
-		return true, nil
-	}
-	return false, nil
+	return true, r.createAIReview(ctx, message, text, result)
 }
 
 func (r *Runtime) spamSettings(ctx context.Context, chatID int64) (map[string]string, error) {

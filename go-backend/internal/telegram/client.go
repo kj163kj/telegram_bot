@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"telegram-verify/go-backend/internal/actions"
 )
 
 type TokenLoader interface {
@@ -55,6 +57,13 @@ func NewClient(baseURL string, tokens TokenLoader, timeout time.Duration) *Clien
 }
 
 func (c *Client) Call(ctx context.Context, method string, payload any, result any) error {
+	if strings.HasPrefix(method, "get") || method == "answerCallbackQuery" || method == "setWebhook" || method == "deleteWebhook" {
+		return c.call(ctx, method, payload, result)
+	}
+	return actions.Execute(ctx, method, payload, result, func(frozen json.RawMessage, target any) error { return c.call(ctx, method, frozen, target) }, func(err error) bool { var apiErr *APIError; return errors.As(err, &apiErr) })
+}
+
+func (c *Client) call(ctx context.Context, method string, payload any, result any) error {
 	token, err := c.tokens.BotToken(ctx)
 	if err != nil {
 		return err

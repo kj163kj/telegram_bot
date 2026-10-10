@@ -86,6 +86,11 @@ func NewRuntime(cfg config.Config, db *database.DB, data *store.Store) *Runtime 
 }
 
 func (r *Runtime) Run(ctx context.Context) error {
+	release, err := r.db.AcquireLock(ctx, "nmverify_single_bot_instance", 0)
+	if err != nil {
+		return fmt.Errorf("another Bot instance is running: %w", err)
+	}
+	defer release()
 	if len(r.cfg.WebhookSecret) < 32 || len(r.cfg.WebhookSecret) > 256 || strings.IndexFunc(r.cfg.WebhookSecret, func(c rune) bool {
 		return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-')
 	}) >= 0 {
@@ -99,7 +104,7 @@ func (r *Runtime) Run(ctx context.Context) error {
 	if err := r.configureTelegram(runCtx); err != nil {
 		return fmt.Errorf("configure Telegram: %w", err)
 	}
-	if _, err := r.db.ExecContext(runCtx, "UPDATE telegram_update_queue SET status='pending',available_at=UTC_TIMESTAMP() WHERE status='processing'"); err != nil {
+	if _, err := r.db.ExecContext(runCtx, "UPDATE telegram_update_queue SET status='pending',available_at=UTC_TIMESTAMP() WHERE status='processing' AND (lease_until IS NULL OR lease_until<UTC_TIMESTAMP())"); err != nil {
 		return fmt.Errorf("recover Telegram queue: %w", err)
 	}
 	if err := r.initializeVerificationExpiry(runCtx); err != nil {
@@ -128,12 +133,9 @@ func (r *Runtime) Run(ctx context.Context) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		_ = server.Shutdown(shutdownCtx)
-		if truthy(os.Getenv("BOT_MANAGE_WEBHOOK")) || os.Getenv("BOT_MANAGE_WEBHOOK") == "" {
-			_ = r.tg.Call(shutdownCtx, "deleteWebhook", map[string]any{"drop_pending_updates": false}, nil)
-		}
 	}()
 	slog.Info("Go Telegram Bot listening", "address", r.cfg.BotListenAddr, "webhook", r.cfg.WebhookPath)
-	err := server.ListenAndServe()
+	err = server.ListenAndServe()
 	cancelRun()
 	workers.Wait()
 	if errors.Is(err, http.ErrServerClosed) {

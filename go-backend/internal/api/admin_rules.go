@@ -348,7 +348,7 @@ func (s *Server) listAIModels(w http.ResponseWriter, r *http.Request) {
 	if !requireSuper(w, r) {
 		return
 	}
-	items, err := s.store.QueryMaps(r.Context(), "SELECT id, name, api_format, model, base_url, api_key, stream_enabled, active, created_at, updated_at FROM ai_models ORDER BY active DESC, id DESC")
+	items, err := s.store.QueryMaps(r.Context(), "SELECT id, name, api_format, model, base_url, (api_key<>'') AS has_secret, stream_enabled, active, created_at, updated_at FROM ai_models ORDER BY active DESC, id DESC")
 	if err != nil {
 		internalError(w, err)
 		return
@@ -411,7 +411,7 @@ func (s *Server) updateAIModel(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		result, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET name=?, api_format=?, model=?, base_url=?, api_key=?, stream_enabled=?, active=? WHERE id=?", payload.Name, payload.APIFormat, payload.Model, payload.BaseURL, payload.APIKey, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0), id)
+		result, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET name=?, api_format=?, model=?, base_url=?, api_key=COALESCE(NULLIF(?,''),api_key), stream_enabled=?, active=? WHERE id=?", payload.Name, payload.APIFormat, payload.Model, payload.BaseURL, payload.APIKey, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0), id)
 		if err == nil {
 			changed, _ = result.RowsAffected()
 		}

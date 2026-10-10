@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"telegram-verify/go-backend/internal/auth"
 	webutil "telegram-verify/go-backend/internal/web"
@@ -63,11 +65,8 @@ func normalizeAdminInput(payload *adminUserInput, creating bool) error {
 	if payload.Role != "group_admin" && payload.Role != "super_admin" {
 		return errors.New("Invalid admin role")
 	}
-	if creating && payload.Password != "" && len(payload.Password) < 6 {
-		return errors.New("password must contain at least 6 characters")
-	}
-	if payload.Password != "" && len(payload.Password) < 6 {
-		return errors.New("password must contain at least 6 characters")
+	if payload.Password != "" && (len(payload.Password) < 16 || len(payload.Password) > 72) {
+		return errors.New("password must contain 16 to 72 bytes")
 	}
 	unique := make(map[int64]bool)
 	chatIDs := make([]int64, 0, len(payload.ChatIDs))
@@ -100,10 +99,17 @@ func (s *Server) createAdminUser(w http.ResponseWriter, r *http.Request) {
 	password := payload.Password
 	if password == "" {
 		buffer := make([]byte, 24)
-		_, _ = rand.Read(buffer)
+		if _, err := rand.Read(buffer); err != nil {
+			internalError(w, err)
+			return
+		}
 		password = hex.EncodeToString(buffer)
 	}
-	hash, _ := auth.HashPassword(password)
+	hash, hashErr := auth.HashPassword(password)
+	if hashErr != nil {
+		internalError(w, hashErr)
+		return
+	}
 	var id int64
 	err := s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
 		result, err := tx.ExecContext(r.Context(), `
@@ -129,6 +135,12 @@ func (s *Server) updateAdminUser(w http.ResponseWriter, r *http.Request) {
 	if !requireSuper(w, r) {
 		return
 	}
+	release, err := s.store.DB().AcquireLock(r.Context(), "nmverify_admin_account_changes", 5*time.Second)
+	if err != nil {
+		writeAPIError(w, err)
+		return
+	}
+	defer release()
 	id, ok := pathInt64(w, r, "adminID")
 	if !ok {
 		return
@@ -150,15 +162,26 @@ func (s *Server) updateAdminUser(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusNotFound, "Admin user not found")
 		return
 	}
-	err := s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
+	err = s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
+		if payload.Role != "super_admin" || payload.Active == 0 {
+			if err := protectLastSuper(r.Context(), tx, id); err != nil {
+				return err
+			}
+		}
 		var err error
 		if payload.Password != "" {
-			hash, _ := auth.HashPassword(payload.Password)
+			hash, hashErr := auth.HashPassword(payload.Password)
+			if hashErr != nil {
+				return hashErr
+			}
 			_, err = tx.ExecContext(r.Context(), "UPDATE admins SET username=?, password_hash=?, role=?, telegram_user_id=?, display_name=?, active=?, first_login_completed=? WHERE id=?", payload.Username, hash, payload.Role, payload.TelegramUserID, payload.DisplayName, boolInt(payload.Active != 0), boolInt(payload.FirstLoginCompleted != 0), id)
 		} else {
 			_, err = tx.ExecContext(r.Context(), "UPDATE admins SET username=?, role=?, telegram_user_id=?, display_name=?, active=?, first_login_completed=? WHERE id=?", payload.Username, payload.Role, payload.TelegramUserID, payload.DisplayName, boolInt(payload.Active != 0), boolInt(payload.FirstLoginCompleted != 0), id)
 		}
 		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(r.Context(), "UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP() WHERE admin_id=?", id); err != nil {
 			return err
 		}
 		return replacePermissions(r.Context(), tx, id, payload.ChatIDs)
@@ -174,6 +197,12 @@ func (s *Server) deleteAdminUser(w http.ResponseWriter, r *http.Request) {
 	if !requireSuper(w, r) {
 		return
 	}
+	release, lockErr := s.store.DB().AcquireLock(r.Context(), "nmverify_admin_account_changes", 5*time.Second)
+	if lockErr != nil {
+		writeAPIError(w, lockErr)
+		return
+	}
+	defer release()
 	id, ok := pathInt64(w, r, "adminID")
 	if !ok {
 		return
@@ -204,6 +233,12 @@ func (s *Server) deleteAdminUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	err = s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
+		if err := protectLastSuper(r.Context(), tx, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(r.Context(), "DELETE FROM admin_sessions WHERE admin_id=?", id); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(r.Context(), "DELETE FROM admin_group_permissions WHERE admin_id = ?", id); err != nil {
 			return err
 		}
@@ -218,4 +253,29 @@ func (s *Server) deleteAdminUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+}
+
+func protectLastSuper(ctx context.Context, tx *sql.Tx, targetID int64) error {
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM admins WHERE role='super_admin' AND active=1 FOR UPDATE")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	count := 0
+	targetActive := false
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		count++
+		targetActive = targetActive || id == targetID
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if targetActive && count <= 1 {
+		return errors.New("至少保留一个启用的超级管理员")
+	}
+	return nil
 }

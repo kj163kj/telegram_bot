@@ -1,0 +1,68 @@
+# Group Bot Optimization
+
+Baseline: `0df7963886b7080f6e21d04864ab452eb0cada57`.
+Branch: `feat/group-moderation-reliability`. Direct merge and push; no PR.
+Production has not been changed during this implementation.
+
+This is an implementation ledger, not a completion claim. "Implemented"
+requires final integration, race and browser regression before release.
+
+| Plan item | Current state | Remaining work |
+| --- | --- | --- |
+| 1 | Implemented | Final snapshot regression |
+| 2 | Partial | Review management UI and notifications recovery |
+| 3 | Implemented | Disabled Telegram account regression |
+| 4 | Implemented | Message version checks for asynchronous AI |
+| 5 | Implemented | Preserve order when AI moves to separate workers |
+| 6 | Implemented | Unknown/foreign command browser and bot regression |
+| 7 | Implemented | Superseded attempt regression |
+| 8 | Partial | Recover terminal cleanup steps |
+| 9 | Partial | Validate every configuration duration at write time |
+| 10 | Partial | Restriction snapshot concurrency and restore regression |
+| 11 | Partial | Crash recovery for scheduled permission transitions |
+| 12 | Partial | Atomic warning revocation and escalation recovery |
+| 13 | Partial | Recheck callback and backend Telegram permissions |
+| 14 | Partial | Expose separate notification/management/backend grants |
+| 15 | Partial | Persist trusted result targets and callback policy checks |
+| 16 | Partial | Reconcile unknown outcomes and notification recovery |
+| 17 | Partial | AI workers, task heartbeats and lease tests |
+| 18 | Partial | Show cleanup success/failure/skipped counts |
+| 19 | Implemented | Failure queue interface and lease regression |
+| 20 | Pending | Deduplicate leave transitions and honor group status |
+| 21 | Pending | Shared group approval service and policy version |
+| 22 | Implemented | Provider/hostname/action/time/replay regression |
+| 23 | Partial | Validate required channel permissions before enabling |
+| 24 | Partial | Refresh pending state and network/browser regression |
+| 25 | Partial | Abort stale loads and disable unloaded forms |
+| 26 | Partial | Versioned incremental configuration writes and UI guards |
+| 27 | Implemented | Pagination/import/export browser regression |
+| 28 | Pending | Priority, preview, cooldown and normalized cached matching |
+| 29 | Pending | Model testing, budgets, breaker and context TTL |
+| 30 | Pending | Configuration schema and default inheritance controls |
+| 31 | Implemented | Last super administrator and password regression |
+| 32 | Partial | Recent identity UI and session regression |
+| 33 | Pending | Database aggregates with explicit time range |
+| 34 | Partial | Secret replacement UI and asset regression |
+| 35 | Pending | Retention/capacity maintenance and index validation |
+| 36 | Pending | Business health/metrics, CI and recovery runbook |
+| 37 | Pending | Raid alerts and manual protection |
+| 38 | Pending | Observation period and repeated advertisement observation |
+| 39 | Pending | Persistent reports/appeals and once-only decisions |
+| 40 | Partial | Migration, topic rules and capability-aware commands |
+
+## Verification
+
+- Portable Go and Node installed outside the repository.
+- Go unit tests and vet passed before the latest API additions.
+- Isolated MySQL tests passed for verification, moderation, expiry,
+  snapshot immutability, concurrent decisions and queue fairness.
+- Frontend production build passed before the latest question manager edits.
+- Final race tests, browser tests, deployment and 24-hour observation pending.
+
+## Release Gate
+
+Back up the database, deployment configuration and old images before each
+production release. Use additive migrations. Start with a test group and
+one-group observation for 24 hours before wider rollout. Keep one Bot instance.
+Revert code with `git revert`; database rollback requires stopped writes and
+verified backups. Never purge unfinished tasks.

@@ -8,9 +8,11 @@ POST /api/quiz/validate-token
 POST /api/quiz/captcha-verify
 POST /api/quiz/turnstile-verify
 GET /api/quiz/questions
+GET /api/quiz/status
 POST /api/quiz/submit
 POST /api/quiz/channel-membership
 POST /api/admin/login
+POST /api/admin/logout
 POST /api/admin/telegram-login
 POST /api/admin/passkey-login/options
 POST /api/admin/passkey-login/verify
@@ -31,7 +33,10 @@ GET /api/admin/groups/{chatID}/settings
 PUT /api/admin/groups/{chatID}/settings
 PATCH /api/admin/groups/{chatID}/status
 GET /api/admin/questions
+GET /api/admin/questions/export
 POST /api/admin/questions
+POST /api/admin/questions/import
+POST /api/admin/reauthenticate
 PUT /api/admin/questions/{questionID}
 DELETE /api/admin/questions/{questionID}
 PATCH /api/admin/questions/{questionID}/toggle

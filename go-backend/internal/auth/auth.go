@@ -2,7 +2,11 @@ package auth
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -34,12 +38,19 @@ type AdminLoader interface {
 	AdminByID(context.Context, int64) (*Admin, error)
 }
 
+type SessionStore interface {
+	CreateSession(context.Context, string, int64, string, time.Time, time.Time) error
+	SessionValid(context.Context, string, int64, string) (bool, error)
+	RevokeSession(context.Context, string) error
+}
+
 type Service struct {
 	secret []byte
 	admins AdminLoader
 }
 
 type contextKey struct{}
+type claimsKey struct{}
 
 func New(secret string, admins AdminLoader) *Service {
 	return &Service{secret: []byte(secret), admins: admins}
@@ -56,14 +67,27 @@ func VerifyPassword(password, encoded string) bool {
 
 func (s *Service) CreateToken(admin Admin) (string, error) {
 	now := time.Now().UTC()
+	buffer := make([]byte, 32)
+	if _, err := rand.Read(buffer); err != nil {
+		return "", err
+	}
+	sessionID := hex.EncodeToString(buffer)
 	claims := Claims{
 		AdminID: admin.ID,
 		Role:    roleOrDefault(admin.Role),
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        sessionID,
 			Subject:   admin.Username,
 			ExpiresAt: jwt.NewNumericDate(now.Add(24 * time.Hour)),
 			IssuedAt:  jwt.NewNumericDate(now),
 		},
+	}
+	if sessions, ok := s.admins.(SessionStore); ok {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := sessions.CreateSession(ctx, sessionID, admin.ID, PasswordFingerprint(admin.PasswordHash), now, now.Add(24*time.Hour)); err != nil {
+			return "", err
+		}
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
 }
@@ -102,8 +126,27 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 			writeUnauthorized(w)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), contextKey{}, *admin)))
+		if sessions, ok := s.admins.(SessionStore); ok {
+			valid, err := sessions.SessionValid(r.Context(), claims.ID, admin.ID, PasswordFingerprint(admin.PasswordHash))
+			if err != nil || !valid {
+				writeUnauthorized(w)
+				return
+			}
+		}
+		ctx := context.WithValue(r.Context(), contextKey{}, *admin)
+		ctx = context.WithValue(ctx, claimsKey{}, *claims)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func PasswordFingerprint(value string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(value))) }
+func SessionID(ctx context.Context) string {
+	claims, _ := ctx.Value(claimsKey{}).(Claims)
+	return claims.ID
+}
+func Recent(ctx context.Context) bool {
+	claims, ok := ctx.Value(claimsKey{}).(Claims)
+	return ok && claims.IssuedAt != nil && time.Since(claims.IssuedAt.Time) < 5*time.Minute
 }
 
 func AdminFromContext(ctx context.Context) (Admin, bool) {

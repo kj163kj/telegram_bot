@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"telegram-verify/go-backend/internal/auth"
+	"telegram-verify/go-backend/internal/verification"
 	webutil "telegram-verify/go-backend/internal/web"
 )
 
@@ -294,6 +295,12 @@ func (s *Server) manualResolve(w http.ResponseWriter, r *http.Request, action st
 		return
 	}
 	query := `SELECT token,user_id,chat_id,COALESCE(join_request_query_id,''),COALESCE(tg_user_chat_id,0),COALESCE(group_message_id,0),COALESCE(private_message_id,0),COALESCE(turnstile_verified,0),COALESCE(human_verification_completed,0),COALESCE(channel_join_verified,0),COALESCE(telegram_init_data_hash,''),COALESCE(verification_mode,'full_quiz'),COALESCE(username,''),COALESCE(first_name,''),COALESCE(used,0),expires_at FROM quiz_tokens WHERE user_id=? AND chat_id=? AND used=0`
+	release, lockErr := verification.Lock(r.Context(), s.store.DB(), payload.ChatID, userID)
+	if lockErr != nil {
+		writeAPIError(w, lockErr)
+		return
+	}
+	defer release()
 	args := []any{userID, payload.ChatID}
 	if payload.Token != nil && *payload.Token != "" {
 		query += " AND token=?"
@@ -315,9 +322,8 @@ func (s *Server) manualResolve(w http.ResponseWriter, r *http.Request, action st
 		internalError(w, err)
 		return
 	}
-	_, _ = s.store.DB().Exec(r.Context(), "UPDATE quiz_tokens SET used=1 WHERE user_id=? AND chat_id=? AND used=0", userID, payload.ChatID)
 	if action == "approve" {
-		_, _ = s.store.DB().Exec(r.Context(), "DELETE FROM quiz_logs WHERE user_id=? AND chat_id=? AND passed=0", userID, payload.ChatID)
+		_, _ = s.store.DB().Exec(r.Context(), "DELETE FROM verification_cooldowns WHERE user_id=? AND chat_id=?", userID, payload.ChatID)
 	}
 	_ = s.deleteVerificationMessage(r.Context(), &token)
 	_ = s.logEvent(r.Context(), "verification", "manual_"+action, &token, map[string]any{"action": action, "result": action + "d"})

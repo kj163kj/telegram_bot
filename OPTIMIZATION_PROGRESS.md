@@ -41,9 +41,9 @@ requires final integration, race and browser regression before release.
 | 30 | Partial | Settings whitelist/types/cross-field constraints and inheritance implemented; batch preview pending |
 | 31 | Implemented | Last super administrator and password regression |
 | 32 | Partial | Recent identity UI and atomic session revocation implemented; final session/browser regression pending |
-| 33 | Pending | Database aggregates with explicit time range |
+| 33 | Implemented | Explicit 7-day default/90-day maximum range and database aggregation for verification, moderation and AI metrics |
 | 34 | Partial | Setup secret redaction/atomic setup and replacement UI implemented; asset regression pending |
-| 35 | Pending | Retention/capacity maintenance and index validation |
+| 35 | Partial | Core indexes and cooldown/context bounds added; scheduled retention maintenance remains |
 | 36 | Pending | Business health/metrics, CI and recovery runbook |
 | 37 | Pending | Raid alerts and manual protection |
 | 38 | Pending | Observation period and repeated advertisement observation |

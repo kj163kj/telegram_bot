@@ -26,7 +26,7 @@ const moderationMetrics = [
 const aiReviewMetrics = [
   { key: 'clean', label: '正常', description: '未发现违规内容', icon: CircleCheck },
   { key: 'violation', label: '违规', description: '已执行自动处置', icon: ShieldAlert },
-  { key: 'uncertain', label: '待复核', description: '已拦截并通知管理', icon: SearchCheck },
+  { key: 'uncertain', label: '待复核', description: '保留消息，等待管理复核', icon: SearchCheck },
   { key: 'error', label: '审查错误', description: '模型或接口异常', icon: X }
 ]
 
@@ -81,6 +81,7 @@ export default function Dashboard({ chatId = 0, group }) {
 
   return (
     <div className="admin-page dashboard-page">
+      <p className="nm-section-description">统计范围：{stats?.date_from ? new Date(stats.date_from).toLocaleDateString('zh-CN') : '最近 7 天'} 至 {stats?.date_to ? new Date(stats.date_to).toLocaleDateString('zh-CN') : '现在'}</p>
       <header className="nm-manager-toolbar">
         <div className="nm-manager-title">
           <span className="nm-manager-mini-icon"><BarChart3 size={16} /></span>

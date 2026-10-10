@@ -160,7 +160,8 @@ func (r *Runtime) executeModerationText(ctx context.Context, message *Message, c
 		return "", err
 	}
 	text := commandSuccess(command, targetName, targetID, reason, duration, warningCount, settings)
-	r.logCommand(ctx, message, command, targetID, reason, result, "")
+	details := map[string]any{"error": "", "duration_seconds": duration}
+	_ = r.logValues(ctx, "command", "command_used", message.Chat.ID, message.From, map[string]any{"actor_user_id": message.From.ID, "target_user_id": targetID, "command": "/" + command, "reason": reason, "result": result, "details": details})
 	return text, nil
 }
 
@@ -738,20 +739,8 @@ func (r *Runtime) removeWarning(ctx context.Context, chatID, userID int64) (*int
 }
 func (r *Runtime) applyWarnAction(ctx context.Context, chatID, userID int64, settings map[string]string) error {
 	action := settings["warn_action"]
-	switch action {
-	case "temp_mute":
-		return r.restrict(ctx, chatID, userID, untilTime(intSetting(settings, "warn_action_duration_minutes", 10)*60))
-	case "perm_mute":
-		return r.restrict(ctx, chatID, userID, nil)
-	case "ban":
-		return r.tg.BanChatMember(ctx, chatID, userID, false)
-	case "kick":
-		if err := r.tg.BanChatMember(ctx, chatID, userID, false); err != nil {
-			return err
-		}
-		return r.tg.UnbanChatMember(ctx, chatID, userID)
-	}
-	return nil
+	_, err := r.applyContentAction(ctx, chatID, userID, action, intSetting(settings, "warn_action_duration_minutes", 10), "累计警告达到门槛")
+	return err
 }
 func (r *Runtime) restrict(ctx context.Context, chatID, userID int64, until *time.Time) error {
 	release, err := r.db.AcquireLock(ctx, database.ScopedLockName("restriction", fmt.Sprintf("%d:%d", chatID, userID)), 5*time.Second)

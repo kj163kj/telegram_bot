@@ -490,7 +490,20 @@ func (r *Runtime) deleteMessageErr(ctx context.Context, chatID, messageID int64)
 	}
 	return r.tg.DeleteMessage(ctx, chatID, messageID)
 }
-func (r *Runtime) applyContentAction(ctx context.Context, chatID, userID int64, action string, minutes int, reason string) (int, error) {
+func (r *Runtime) applyContentAction(ctx context.Context, chatID, userID int64, action string, minutes int, reason string) (count int, err error) {
+	defer func() {
+		if action == "" || action == "none" {
+			return
+		}
+		result := "success"
+		if err != nil {
+			result = "failed"
+		}
+		logErr := r.logValues(ctx, "moderation", "content_action", chatID, &User{ID: userID}, map[string]any{"target_user_id": userID, "action": action, "result": result, "reason": reason})
+		if err == nil {
+			err = logErr
+		}
+	}()
 	if err := r.checkMessageCurrent(ctx); err != nil {
 		return 0, err
 	}

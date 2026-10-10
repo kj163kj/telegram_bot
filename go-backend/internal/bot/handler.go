@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -591,7 +592,11 @@ func (r *Runtime) logValues(ctx context.Context, category, event string, chatID 
 		username = user.Username
 		first = user.FirstName
 	}
-	_, err := r.db.ExecContext(ctx, `INSERT INTO admin_logs (category,event_type,chat_id,user_id,username,first_name,actor_user_id,target_user_id,command,action,result,reason,message_text,details_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, category, event, chatID, uid, nullString(username), nullString(first), fields["actor_user_id"], fields["target_user_id"], fields["command"], fields["action"], fields["result"], fields["reason"], fields["message_text"], mustJSON(fields))
+	var auditKey any
+	if key := actions.Event(ctx); key != "" {
+		auditKey = fmt.Sprintf("%x", sha256.Sum256([]byte(mustJSON([]any{key, category, event, chatID, uid, fields["target_user_id"], fields["action"], fields["result"]}))))
+	}
+	_, err := r.db.ExecContext(ctx, `INSERT IGNORE INTO admin_logs (category,event_type,chat_id,user_id,username,first_name,actor_user_id,target_user_id,command,action,result,reason,message_text,details_json,keyword_rule_id,keyword_pattern,audit_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, category, event, chatID, uid, nullString(username), nullString(first), fields["actor_user_id"], fields["target_user_id"], fields["command"], fields["action"], fields["result"], fields["reason"], fields["message_text"], mustJSON(fields), fields["keyword_rule_id"], fields["keyword_pattern"], auditKey)
 	return err
 }
 

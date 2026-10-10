@@ -1,0 +1,122 @@
+package bot
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"time"
+
+	"telegram-verify/go-backend/internal/telegram"
+)
+
+func (r *Runtime) retentionMaintenance(ctx context.Context) error {
+	queries := []string{
+		"DELETE FROM moderation_message_log WHERE created_at<UTC_TIMESTAMP()-INTERVAL 48 HOUR LIMIT 1000",
+		"DELETE FROM bot_result_messages WHERE created_at<UTC_TIMESTAMP()-INTERVAL 48 HOUR LIMIT 1000",
+		"DELETE FROM message_processing WHERE status='done' AND created_at<UTC_TIMESTAMP()-INTERVAL 48 HOUR LIMIT 1000",
+		"DELETE FROM content_jobs WHERE status IN ('done','superseded') AND updated_at<UTC_TIMESTAMP()-INTERVAL 48 HOUR LIMIT 1000",
+		"DELETE FROM content_jobs WHERE status='failed' AND updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY LIMIT 1000",
+		"DELETE FROM message_versions WHERE updated_at<UTC_TIMESTAMP()-INTERVAL 48 HOUR AND NOT EXISTS (SELECT 1 FROM content_jobs j WHERE j.chat_id=message_versions.chat_id AND j.message_id=message_versions.message_id AND j.status IN ('pending','processing')) LIMIT 1000",
+		"DELETE FROM ai_call_results WHERE created_at<UTC_TIMESTAMP()-INTERVAL 90 DAY LIMIT 1000",
+		"DELETE FROM action_ledger WHERE status='succeeded' AND updated_at<UTC_TIMESTAMP()-INTERVAL 90 DAY LIMIT 1000",
+		"DELETE FROM admin_logs WHERE created_at<UTC_TIMESTAMP()-INTERVAL 90 DAY LIMIT 1000",
+		"DELETE FROM keyword_cooldowns WHERE available_at<UTC_TIMESTAMP()-INTERVAL 1 DAY LIMIT 1000",
+		"DELETE FROM verification_cooldowns WHERE until_at<UTC_TIMESTAMP()-INTERVAL 1 DAY LIMIT 1000",
+		"DELETE FROM command_confirmations WHERE status IN ('done','cancelled') AND updated_at<UTC_TIMESTAMP()-INTERVAL 90 DAY LIMIT 1000",
+		"DELETE FROM command_confirmations WHERE status='pending' AND expires_at<UTC_TIMESTAMP()-INTERVAL 1 DAY LIMIT 1000",
+		"DELETE FROM member_leave_events WHERE status='done' AND updated_at<UTC_TIMESTAMP()-INTERVAL 90 DAY LIMIT 1000",
+		"DELETE FROM bot_message_delete_queue WHERE status='failed' AND updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY LIMIT 1000",
+		"UPDATE moderation_reviews SET evidence='',result_json=JSON_OBJECT('redacted',true) WHERE status IN ('resolved','rejected') AND updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY AND evidence<>'' LIMIT 1000",
+		"DELETE FROM quiz_tokens WHERE used=1 AND status IN ('passed','failed','approved','declined','superseded','legacy_completed','expired') AND expires_at<UTC_TIMESTAMP()-INTERVAL 1 DAY AND NOT EXISTS (SELECT 1 FROM verification_completions c WHERE c.token=quiz_tokens.token AND c.status<>'done') LIMIT 1000",
+	}
+	for _, query := range queries {
+		if _, err := r.db.ExecContext(ctx, query); err != nil {
+			return fmt.Errorf("retention maintenance: %w", err)
+		}
+	}
+	r.messageControlCache.PruneExpired()
+	r.keywordReplyCache.PruneExpired()
+	r.keywordRuleCache.PruneExpired()
+	r.spamSettingsCache.PruneExpired()
+	r.spamRulesCache.PruneExpired()
+	r.moderationCache.PruneExpired()
+	r.groupTouchMu.Lock()
+	for id, at := range r.groupTouches {
+		if time.Since(at) > time.Hour {
+			delete(r.groupTouches, id)
+		}
+	}
+	r.groupTouchMu.Unlock()
+	return nil
+}
+
+func (r *Runtime) checkWebhook(ctx context.Context) error {
+	var info map[string]any
+	if err := r.tg.Call(ctx, "getWebhookInfo", nil, &info); err != nil {
+		return err
+	}
+	site, err := r.store.Setting(ctx, "site_url", "")
+	if err != nil {
+		return err
+	}
+	if info["url"] != site+r.cfg.WebhookPath {
+		return fmt.Errorf("webhook URL differs from configured site")
+	}
+	if telegram.Int64(info["last_error_date"]) > time.Now().Add(-5*time.Minute).Unix() {
+		return fmt.Errorf("Telegram reports a recent webhook delivery error")
+	}
+	return nil
+}
+
+func (r *Runtime) businessHealth(w http.ResponseWriter, req *http.Request) {
+	ctx, cancel := context.WithTimeout(req.Context(), 3*time.Second)
+	defer cancel()
+	state := map[string]any{"ok": true, "service": "go-bot"}
+	status := http.StatusOK
+	if r.db.PingContext(ctx) != nil {
+		state["ok"] = false
+		status = 503
+		state["database"] = "unavailable"
+	} else {
+		state["database"] = "ready"
+		tasks, err := r.queryMaps(ctx, "SELECT task_name,heartbeat_at,success_at,failures FROM task_heartbeats ORDER BY task_name")
+		if err != nil {
+			state["ok"] = false
+			status = 503
+		} else {
+			state["tasks"] = tasks
+		}
+		var ready int
+		if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM task_heartbeats WHERE task_name IN ('message_delete','verification_expiry','scheduled_restrictions','content_worker','webhook') AND heartbeat_at>=UTC_TIMESTAMP()-INTERVAL 2 MINUTE AND last_error IS NULL").Scan(&ready); err != nil || ready != 5 {
+			state["ok"] = false
+			status = 503
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(state)
+}
+
+func (r *Runtime) businessMetrics(w http.ResponseWriter, req *http.Request) {
+	ctx, cancel := context.WithTimeout(req.Context(), 3*time.Second)
+	defer cancel()
+	queries := map[string]string{
+		"telegram_pending":    "SELECT COUNT(*) FROM telegram_update_queue WHERE status='pending'",
+		"telegram_failed":     "SELECT COUNT(*) FROM telegram_update_queue WHERE status='failed'",
+		"content_pending":     "SELECT COUNT(*) FROM content_jobs WHERE status IN ('pending','processing')",
+		"content_failed":      "SELECT COUNT(*) FROM content_jobs WHERE status='failed'",
+		"reviews_pending":     "SELECT COUNT(*) FROM moderation_reviews WHERE status IN ('pending','in_progress')",
+		"actions_unknown":     "SELECT COUNT(*) FROM action_ledger WHERE status IN ('running','unknown')",
+		"deletion_failed":     "SELECT COUNT(*) FROM bot_message_delete_queue WHERE status='failed'",
+		"ai_calls_today":      "SELECT COALESCE(SUM(call_count),0) FROM ai_model_usage WHERE usage_day=UTC_DATE()",
+		"ai_failures_today":   "SELECT COALESCE(SUM(failure_count),0) FROM ai_model_usage WHERE usage_day=UTC_DATE()",
+		"ai_latency_ms_today": "SELECT COALESCE(SUM(latency_ms),0) FROM ai_model_usage WHERE usage_day=UTC_DATE()",
+	}
+	for name, query := range queries {
+		var count int64
+		if err := r.db.QueryRowContext(ctx, query).Scan(&count); err == nil {
+			fmt.Fprintf(w, "nmverify_%s %d\n", name, count)
+		}
+	}
+}

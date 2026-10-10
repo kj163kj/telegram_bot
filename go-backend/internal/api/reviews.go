@@ -50,6 +50,22 @@ func (s *Server) resolveReview(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, 400, "invalid resolution status")
 		return
 	}
+	if len(p.Resolution) > 4096 {
+		webutil.Detail(w, 400, "resolution too long")
+		return
+	}
+	var chatID int64
+	if err := s.store.DB().QueryRowContext(r.Context(), "SELECT chat_id FROM moderation_reviews WHERE id=?", id).Scan(&chatID); err != nil {
+		if err == sql.ErrNoRows {
+			webutil.Detail(w, 404, "review not found")
+		} else {
+			internalError(w, err)
+		}
+		return
+	}
+	if !s.requireChat(w, r, chatID) {
+		return
+	}
 	result, err := s.store.DB().ExecContext(r.Context(), "UPDATE moderation_reviews SET status=?,assigned_to=?,resolution=? WHERE id=? AND status IN ('pending','in_progress')", p.Status, currentAdmin(r).ID, p.Resolution, id)
 	if err != nil {
 		internalError(w, err)

@@ -1,0 +1,53 @@
+name: Verify
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: integration-only-9876
+          MYSQL_DATABASE: nmverify_integration
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pintegration-only-9876"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      NMVERIFY_RUN_MYSQL_TESTS: '1'
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_PORT: '3306'
+      MYSQL_USER: root
+      MYSQL_PASSWORD: integration-only-9876
+      MYSQL_DATABASE: nmverify_integration
+      INITIAL_ADMIN_USERNAME: integration_admin
+      INITIAL_ADMIN_PASSWORD: integration-test-password-9876
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache-dependency-path: go-backend/go.sum
+      - run: go test -p 1 ./... && go vet ./...
+        working-directory: go-backend
+      - run: go test -race -p 1 ./...
+        working-directory: go-backend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium && npm run test:e2e
+        working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-test-results
+          path: frontend/test-results

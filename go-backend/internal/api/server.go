@@ -73,6 +73,15 @@ func (s *Server) routes() chi.Router {
 		webutil.JSON(w, http.StatusOK, map[string]any{"ok": true, "service": "go-api"})
 	})
 	router.Get("/metrics", s.web.Metrics)
+	router.Get("/health/ready", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		if s.store.DB().PingContext(ctx) != nil {
+			webutil.JSON(w, 503, map[string]any{"ok": false, "database": "unavailable"})
+			return
+		}
+		webutil.JSON(w, 200, map[string]any{"ok": true, "database": "ready"})
+	})
 	if s.cfg.EnablePprof {
 		router.HandleFunc("/debug/pprof/", pprof.Index)
 		router.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)

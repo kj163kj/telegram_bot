@@ -16,7 +16,7 @@ const moderationMetricSQL = `CASE
  WHEN action='temp_mute' THEN 'temp_mute'
  WHEN command IN ('/ban','/dban') THEN 'banned'
  WHEN command='/kick' THEN 'kicked'
- WHEN command='/mute' AND CAST(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(details_json,'$.duration_seconds')),'0') AS SIGNED)>0 THEN 'temp_mute'
+ WHEN command='/mute' AND CAST(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(details_json,'$.details.duration_seconds')),'0') AS SIGNED)>0 THEN 'temp_mute'
  WHEN command='/mute' THEN 'perm_mute'
  ELSE NULL END`
 

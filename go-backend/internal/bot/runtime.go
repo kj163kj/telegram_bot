@@ -155,7 +155,9 @@ func (r *Runtime) handler() http.Handler {
 		stats := r.db.Stats()
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		_, _ = fmt.Fprintf(w, "nmverify_db_open_connections %d\nnmverify_db_in_use_connections %d\nnmverify_db_idle_connections %d\n", stats.OpenConnections, stats.InUse, stats.Idle)
+		r.businessMetrics(w, req)
 	})
+	mux.HandleFunc("/health/ready", r.businessHealth)
 	mux.HandleFunc("/internal/cache/invalidate", r.handleCacheInvalidation)
 	mux.HandleFunc("/internal/ai/test", r.handleModelTest)
 	if r.cfg.EnablePprof {
@@ -306,6 +308,8 @@ func (r *Runtime) runTasks(ctx context.Context) {
 	start(r.scheduledRestrictionsLoop)
 	start(r.adminSyncLoop)
 	start(r.telegramConfigLoop)
+	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Minute, "retention", r.retentionMaintenance) })
+	start(func(ctx context.Context) { r.runInterval(ctx, time.Minute, "webhook", r.checkWebhook) })
 	for i := 0; i < envInt("BOT_AI_WORKERS", 4); i++ {
 		start(r.contentWorker)
 	}
@@ -368,9 +372,24 @@ func (r *Runtime) telegramConfigLoop(ctx context.Context) {
 }
 
 func (r *Runtime) runInterval(ctx context.Context, interval time.Duration, taskName string, fn func(context.Context) error) {
+	var lastBeat time.Time
 	for {
-		if err := fn(ctx); err != nil {
+		err := runTaskSafely(ctx, fn)
+		if err != nil {
 			slog.Warn("Go Bot background task failed", "task", taskName, "error", err)
+		}
+		var detail any
+		if err != nil {
+			detail = truncate(err.Error(), 2000)
+		}
+		if err != nil || time.Since(lastBeat) > 30*time.Second {
+			_, saveErr := r.db.ExecContext(ctx, "INSERT INTO task_heartbeats (task_name,heartbeat_at,success_at,last_error,failures) VALUES (?,UTC_TIMESTAMP(),IF(? IS NULL,UTC_TIMESTAMP(),NULL),?,?) ON DUPLICATE KEY UPDATE heartbeat_at=UTC_TIMESTAMP(),success_at=IF(VALUES(last_error) IS NULL,UTC_TIMESTAMP(),success_at),last_error=VALUES(last_error),failures=failures+VALUES(failures)", taskName, detail, detail, boolInt(err != nil))
+			if saveErr != nil && ctx.Err() == nil {
+				slog.Warn("task heartbeat failed", "task", taskName, "error", saveErr)
+			}
+			if saveErr == nil {
+				lastBeat = time.Now()
+			}
 		}
 		timer := time.NewTimer(interval)
 		select {
@@ -380,6 +399,15 @@ func (r *Runtime) runInterval(ctx context.Context, interval time.Duration, taskN
 		case <-timer.C:
 		}
 	}
+}
+
+func runTaskSafely(ctx context.Context, fn func(context.Context) error) (err error) {
+	defer func() {
+		if value := recover(); value != nil {
+			err = fmt.Errorf("background task panic: %v", value)
+		}
+	}()
+	return fn(ctx)
 }
 
 func envInt(key string, fallback int) int {

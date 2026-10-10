@@ -201,6 +201,10 @@ func (s *Server) saveGroupSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func configurationError(w http.ResponseWriter, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		webutil.Detail(w, 404, "configuration no longer exists")
+		return
+	}
 	if errors.Is(err, configuration.ErrConflict) {
 		webutil.Detail(w, http.StatusConflict, "配置已被修改，请刷新后重新提交")
 		return
@@ -347,11 +351,11 @@ func (s *Server) updateQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 	legacy := legacyOptions(options)
 	encoded, _ := json.Marshal(options)
-	result, err := s.store.DB().Exec(r.Context(), `
+	result, err := s.rowExec(r, "questions", "id", id, `
 UPDATE questions SET chat_id=?, content=?, option_a=?, option_b=?, option_c=?, option_d=?, answer=?, options_json=?, answer_index=?, active=? WHERE id=?`,
 		payload.ChatID, strings.TrimSpace(payload.Content), legacy[0], legacy[1], legacy[2], legacy[3], optionLabel(payload.AnswerIndex), string(encoded), payload.AnswerIndex, boolInt(payload.Active != 0), id)
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	changed, _ := result.RowsAffected()
@@ -375,9 +379,9 @@ func (s *Server) toggleQuestion(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.requireResource(w, r, "questions", id) {
 		return
 	}
-	result, err := s.store.DB().Exec(r.Context(), "UPDATE questions SET active = CASE active WHEN 1 THEN 0 ELSE 1 END WHERE id = ?", id)
+	result, err := s.rowExec(r, "questions", "id", id, "UPDATE questions SET active = CASE active WHEN 1 THEN 0 ELSE 1 END WHERE id = ?", id)
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	changed, _ := result.RowsAffected()
@@ -445,9 +449,9 @@ func (s *Server) deleteResource(w http.ResponseWriter, r *http.Request, table, p
 	if !ok || !s.requireResource(w, r, table, id) {
 		return
 	}
-	result, err := s.store.DB().Exec(r.Context(), "DELETE FROM "+table+" WHERE id = ?", id)
+	result, err := s.rowExec(r, table, "id", id, "DELETE FROM "+table+" WHERE id = ?", id)
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	changed, _ := result.RowsAffected()

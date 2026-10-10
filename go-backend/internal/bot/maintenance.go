@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"telegram-verify/go-backend/internal/telegram"
@@ -88,7 +89,11 @@ func (r *Runtime) businessHealth(w http.ResponseWriter, req *http.Request) {
 			state["tasks"] = tasks
 		}
 		var ready int
-		if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM task_heartbeats WHERE task_name IN ('message_delete','verification_expiry','scheduled_restrictions','content_worker','webhook') AND heartbeat_at>=UTC_TIMESTAMP()-INTERVAL 2 MINUTE AND last_error IS NULL").Scan(&ready); err != nil || ready != 5 {
+		args := []any{"message_delete", "verification_expiry", "scheduled_restrictions", "webhook"}
+		for i := 0; i < contentWorkerCount(); i++ {
+			args = append(args, fmt.Sprintf("content_worker_%d", i))
+		}
+		if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM task_heartbeats WHERE task_name IN ("+strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")+") AND heartbeat_at>=UTC_TIMESTAMP()-INTERVAL 2 MINUTE AND last_error IS NULL", args...).Scan(&ready); err != nil || ready != len(args) {
 			state["ok"] = false
 			status = 503
 		}
@@ -96,6 +101,17 @@ func (r *Runtime) businessHealth(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(state)
+}
+
+func contentWorkerCount() int {
+	n := envInt("BOT_AI_WORKERS", 4)
+	if n < 1 {
+		return 1
+	}
+	if n > 16 {
+		return 16
+	}
+	return n
 }
 
 func (r *Runtime) businessMetrics(w http.ResponseWriter, req *http.Request) {

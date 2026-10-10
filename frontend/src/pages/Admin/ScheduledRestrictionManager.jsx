@@ -130,7 +130,7 @@ export default function ScheduledRestrictionManager({ chatId = 0, group }) {
     setError('')
     try {
       if (editor.id) {
-        await adminApi.updateScheduledRestriction(editor.id, payload)
+        await adminApi.updateScheduledRestriction(editor.id, { ...payload, expected_version: editor.version })
       } else {
         await adminApi.createScheduledRestriction(chatId, payload)
       }

@@ -33,7 +33,7 @@ export default function GroupBotAdminsManager({ chatId = 0, group }) {
     setSaving(true)
     setError('')
     try {
-      if (editor.id) await adminApi.updateGroupBotAdmin(editor.id, payload)
+      if (editor.id) await adminApi.updateGroupBotAdmin(editor.id, { ...payload, expected_version: editor.version })
       else await adminApi.createGroupBotAdmin(chatId, payload)
       setEditor(null)
       await load()

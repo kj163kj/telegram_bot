@@ -77,6 +77,12 @@ export default function Admin({ appearance, onAppearanceChange }) {
   const visibleSettingsFeatures = isSuperAdmin ? settingsFeatures : []
 
   useEffect(() => {
+    const report = (event) => setError(event.detail.message)
+    window.addEventListener('api-error', report)
+    return () => window.removeEventListener('api-error', report)
+  }, [])
+
+  useEffect(() => {
     if (!token) {
       setCurrentUser(null)
       setSetupState(null)

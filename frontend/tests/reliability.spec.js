@@ -1,5 +1,20 @@
 import { test, expect } from '@playwright/test'
 
+test('message control patches preserve loaded versions even after another read', async ({ page }) => {
+  let submitted, expectedVersion, reads = 0
+  await page.route('**/api/**', async (route) => {
+    if (route.request().url().endsWith('/api/admin/groups/-1/message-control')) {
+      if (route.request().method() === 'PUT') { submitted = route.request().postDataJSON(); expectedVersion = route.request().headers()['x-expected-version']; await route.fulfill({ status: 409, json: { detail: 'conflict' } }) }
+      else await route.fulfill({ json: { version: ++reads, chat_id: -1, long_text_reply: 'original', auto_delete_types: { links: true } } })
+    } else await route.fulfill({ json: {} })
+  })
+  await page.goto('/admin/login')
+  const result = await page.evaluate(async () => { const { adminApi } = await import('/src/api.js'); const original = await adminApi.messageControl(-1); await adminApi.messageControl(-1); const draft = { ...original, long_text_reply: 'changed' }; try { await adminApi.saveMessageControl(-1, draft) } catch (error) { return { status: error.status, draft: draft.long_text_reply } } })
+  expect(submitted).toEqual({ values: { long_text_reply: 'changed' }, expected_version: 1 })
+  expect(expectedVersion).toBe('1')
+  expect(result).toEqual({ status: 409, draft: 'changed' })
+})
+
 test('versioned settings send only changed values and retain drafts on conflict', async ({ page }) => {
   let submitted
   await page.route('**/api/**', async (route) => {

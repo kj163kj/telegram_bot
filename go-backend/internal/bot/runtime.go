@@ -311,8 +311,9 @@ func (r *Runtime) runTasks(ctx context.Context) {
 	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Minute, "retention", r.retentionMaintenance) })
 	start(func(ctx context.Context) { r.runInterval(ctx, time.Minute, "webhook", r.checkWebhook) })
 	start(func(ctx context.Context) { r.runInterval(ctx, 5*time.Second, "warning_recovery", r.recoverWarnings) })
-	for i := 0; i < envInt("BOT_AI_WORKERS", 4); i++ {
-		start(r.contentWorker)
+	for i := 0; i < contentWorkerCount(); i++ {
+		index := i
+		start(func(ctx context.Context) { r.contentWorker(ctx, index) })
 	}
 	start(func(ctx context.Context) {
 		r.runInterval(ctx, 5*time.Second, "guard_leave", func(ctx context.Context) error {

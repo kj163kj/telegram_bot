@@ -85,8 +85,8 @@ func (r *Runtime) handleContent(ctx context.Context, message *Message) error {
 	return err
 }
 
-func (r *Runtime) contentWorker(ctx context.Context) {
-	r.runInterval(ctx, 100*time.Millisecond, "content_worker", func(ctx context.Context) error { return r.processNextContentJob(ctx) })
+func (r *Runtime) contentWorker(ctx context.Context, index int) {
+	r.runInterval(ctx, 100*time.Millisecond, fmt.Sprintf("content_worker_%d", index), func(ctx context.Context) error { return r.processNextContentJob(ctx) })
 }
 
 func (r *Runtime) processNextContentJob(ctx context.Context) error {

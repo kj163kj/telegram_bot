@@ -437,6 +437,7 @@ function AiModelSettings() {
     }
     const payload = {
       ...form,
+      expected_version: editing?.version,
       name: form.name.trim(),
       model: form.model.trim(),
       base_url: form.base_url.trim(),

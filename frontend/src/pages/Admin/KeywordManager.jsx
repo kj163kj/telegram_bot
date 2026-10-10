@@ -141,6 +141,7 @@ export default function KeywordManager({ chatId = 0, group }) {
     }
 
     const payload = section === 'reply' ? replyPayload(form, chatId) : detectionPayload(form, chatId)
+    if (editing) payload.expected_version = editing.version
     if (editing) {
       if (section === 'reply') await adminApi.updateKeywordReply(editing.id, payload)
       else await adminApi.updateKeywordRule(editing.id, payload)
@@ -156,6 +157,7 @@ export default function KeywordManager({ chatId = 0, group }) {
   }
 
   async function remove(id, targetSection = section) {
+    if (!window.confirm('删除这条关键词规则？')) return
     if (targetSection === 'reply') await adminApi.deleteKeywordReply(id)
     else await adminApi.deleteKeywordRule(id)
     await load()

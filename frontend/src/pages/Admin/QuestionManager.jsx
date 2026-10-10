@@ -88,7 +88,7 @@ export default function QuestionManager({ chatId = 0, group }) {
       setError('请填写题目和至少两个选项')
       return
     }
-    const payload = { ...form, content: form.content.trim(), options, chat_id: chatId, active: Number(form.active ?? 1) }
+    const payload = { ...form, content: form.content.trim(), options, chat_id: chatId, active: Number(form.active ?? 1), expected_version: editing?.version }
     await mutate(async () => {
       if (editing) await adminApi.updateQuestion(editing.id, payload)
       else await adminApi.createQuestion(payload)

@@ -48,20 +48,20 @@ export default function SpamFilterManager({ chatId = 0, group }) {
   async function saveSettingsValue(value) {
     const next = { ...settings, [settingEditor.key]: value }
     if (!stringSettingKeys.has(settingEditor.key)) next[settingEditor.key] = Number(value)
-    await adminApi.saveSpamFilterSettings(chatId, next)
-    setSettings(next)
+    const saved = await adminApi.saveSpamFilterSettings(chatId, next)
+    setSettings(saved)
     setSettingEditor(null)
   }
 
   async function toggleSetting(key) {
     const next = { ...settings, [key]: settings[key] ? 0 : 1 }
-    await adminApi.saveSpamFilterSettings(chatId, next)
-    setSettings(next)
+    try { const saved = await adminApi.saveSpamFilterSettings(chatId, next); setSettings(saved) } catch (err) { setError(err.message) }
   }
 
   async function saveRule(event) {
     event.preventDefault()
     await adminApi.updateSpamFilterRule(editor.id, {
+      expected_version: editor.version,
       label: editor.label,
       prompt: editor.prompt,
       action: editor.action,

@@ -104,7 +104,7 @@ func (s *Server) listKeywordRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, err := s.store.QueryMaps(r.Context(), `
-	SELECT id, chat_id, pattern, match_type, match_mode, action, duration_minutes, reply_text, priority,
+	SELECT version,id, chat_id, pattern, match_type, match_mode, action, duration_minutes, reply_text, priority,
        delete_message, ai_enabled, ignore_admins, active, created_at, updated_at
 FROM keyword_rules WHERE chat_id = ? ORDER BY active DESC, id DESC`, chatID)
 	if err != nil {
@@ -147,11 +147,11 @@ func (s *Server) updateKeywordRule(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	result, err := s.store.DB().Exec(r.Context(), `
+	result, err := s.rowExec(r, "keyword_rules", "id", id, `
 UPDATE keyword_rules SET chat_id=?, pattern=?, match_type=?, match_mode=?, action=?, duration_minutes=?, reply_text=?, delete_message=?, ai_enabled=?, ignore_admins=?, active=?,priority=? WHERE id=?`,
 		payload.ChatID, payload.Pattern, payload.MatchType, payload.MatchMode, payload.Action, payload.DurationMinutes, payload.ReplyText, boolInt(payload.DeleteMessage != 0), boolInt(payload.AIEnabled != 0), boolInt(payload.IgnoreAdmins != 0), boolInt(payload.Active != 0), payload.Priority, id)
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	if changed, _ := result.RowsAffected(); changed == 0 {
@@ -243,7 +243,7 @@ func (s *Server) listKeywordReplies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, err := s.store.QueryMaps(r.Context(), `
-	SELECT id, chat_id, pattern, match_type, match_mode, parse_mode, reply_text, buttons_json, ai_enabled, ignore_admins, active,priority,cooldown_seconds, created_at, updated_at
+	SELECT version,id, chat_id, pattern, match_type, match_mode, parse_mode, reply_text, buttons_json, ai_enabled, ignore_admins, active,priority,cooldown_seconds, created_at, updated_at
 FROM keyword_replies WHERE chat_id = ? ORDER BY active DESC, id DESC`, chatID)
 	if err != nil {
 		internalError(w, err)
@@ -292,11 +292,11 @@ func (s *Server) updateKeywordReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	buttons, _ := json.Marshal(payload.Buttons)
-	result, err := s.store.DB().Exec(r.Context(), `
+	result, err := s.rowExec(r, "keyword_replies", "id", id, `
 UPDATE keyword_replies SET chat_id=?, pattern=?, match_type=?, match_mode=?, parse_mode=?, reply_text=?, buttons_json=?, ai_enabled=?, ignore_admins=?, active=?,priority=?,cooldown_seconds=? WHERE id=?`,
 		payload.ChatID, payload.Pattern, payload.MatchType, payload.MatchMode, payload.ParseMode, payload.ReplyText, string(buttons), boolInt(payload.AIEnabled != 0), boolInt(payload.IgnoreAdmins != 0), boolInt(payload.Active != 0), payload.Priority, payload.CooldownSeconds, id)
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	if changed, _ := result.RowsAffected(); changed == 0 {
@@ -319,9 +319,9 @@ func (s *Server) toggleResource(w http.ResponseWriter, r *http.Request, table, p
 	if !ok || !s.requireResource(w, r, table, id) {
 		return
 	}
-	result, err := s.store.DB().Exec(r.Context(), "UPDATE "+table+" SET active = CASE active WHEN 1 THEN 0 ELSE 1 END WHERE id = ?", id)
+	result, err := s.rowExec(r, table, "id", id, "UPDATE "+table+" SET active = CASE active WHEN 1 THEN 0 ELSE 1 END WHERE id = ?", id)
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	if changed, _ := result.RowsAffected(); changed != 1 {
@@ -376,7 +376,7 @@ func (s *Server) listAIModels(w http.ResponseWriter, r *http.Request) {
 	if !requireSuper(w, r) {
 		return
 	}
-	items, err := s.store.QueryMaps(r.Context(), "SELECT m.id,m.name,m.api_format,m.model,m.base_url,(m.api_key<>'') AS has_secret,m.stream_enabled,m.active,m.timeout_seconds,m.daily_call_limit,m.created_at,m.updated_at,COALESCE(u.call_count,0) AS calls_today,COALESCE(u.failure_count,0) AS failures_today,b.open_until FROM ai_models m LEFT JOIN ai_model_usage u ON u.model_id=m.id AND u.usage_day=UTC_DATE() LEFT JOIN ai_model_breakers b ON b.model_id=m.id ORDER BY m.active DESC,m.id DESC")
+	items, err := s.store.QueryMaps(r.Context(), "SELECT m.version,m.id,m.name,m.api_format,m.model,m.base_url,(m.api_key<>'') AS has_secret,m.stream_enabled,m.active,m.timeout_seconds,m.daily_call_limit,m.created_at,m.updated_at,COALESCE(u.call_count,0) AS calls_today,COALESCE(u.failure_count,0) AS failures_today,b.open_until FROM ai_models m LEFT JOIN ai_model_usage u ON u.model_id=m.id AND u.usage_day=UTC_DATE() LEFT JOIN ai_model_breakers b ON b.model_id=m.id ORDER BY m.active DESC,m.id DESC")
 	if err != nil {
 		internalError(w, err)
 		return
@@ -433,20 +433,21 @@ func (s *Server) updateAIModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var changed int64
-	err := s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
+	err := s.rowTx(r, "ai_models", "id", id, func(tx *sql.Tx) error {
 		if payload.Active != 0 {
-			if _, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET active = 0 WHERE id <> ?", id); err != nil {
+			if _, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET active = 0,version=version+1 WHERE id <> ? AND active=1", id); err != nil {
 				return err
 			}
 		}
 		result, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET name=?, api_format=?, model=?, base_url=?, api_key=COALESCE(NULLIF(?,''),api_key), stream_enabled=?, active=?,timeout_seconds=?,daily_call_limit=? WHERE id=?", payload.Name, payload.APIFormat, payload.Model, payload.BaseURL, payload.APIKey, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0), payload.TimeoutSeconds, payload.DailyCallLimit, id)
 		if err == nil {
-			changed, _ = result.RowsAffected()
+			_, _ = result.RowsAffected()
+			changed = 1
 		}
 		return err
 	})
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	if changed == 0 {
@@ -480,9 +481,9 @@ func (s *Server) setAIModelActive(w http.ResponseWriter, r *http.Request, active
 		webutil.Detail(w, http.StatusNotFound, "AI model not found")
 		return
 	}
-	err := s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
+	err := s.rowTx(r, "ai_models", "id", id, func(tx *sql.Tx) error {
 		if active {
-			if _, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET active = 0"); err != nil {
+			if _, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET active = 0,version=version+1 WHERE active=1 AND id<>?", id); err != nil {
 				return err
 			}
 		}
@@ -490,7 +491,7 @@ func (s *Server) setAIModelActive(w http.ResponseWriter, r *http.Request, active
 		return err
 	})
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
@@ -504,9 +505,9 @@ func (s *Server) deleteAIModel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	result, err := s.store.DB().Exec(r.Context(), "DELETE FROM ai_models WHERE id = ?", id)
+	result, err := s.rowExec(r, "ai_models", "id", id, "DELETE FROM ai_models WHERE id = ?", id)
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	if changed, _ := result.RowsAffected(); changed != 1 {

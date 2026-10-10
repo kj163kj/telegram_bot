@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -67,14 +68,25 @@ func TestMySQLLoginContract(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("settings status=%d body=%s", response.Code, response.Body.String())
 	}
+	var rowVersion int64
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodGet} {
 		request = httptest.NewRequest(method, "/api/admin/groups/0/message-control", strings.NewReader(`{"long_text_reply":"test reply","rate_limit_reply":"rate reply"}`))
 		request.Header.Set("Authorization", "Bearer "+token)
+		if method == http.MethodPut {
+			request.Header.Set("X-Expected-Version", fmt.Sprint(rowVersion))
+		}
 		response = httptest.NewRecorder()
 		server.ServeHTTP(response, request)
 		if response.Code != http.StatusOK {
 			t.Fatalf("message-control %s status=%d body=%s", method, response.Code, response.Body.String())
 		}
+		var saved struct {
+			Version int64 `json:"version"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &saved); err != nil {
+			t.Fatal(err)
+		}
+		rowVersion = saved.Version
 	}
 	legacyHash, err := auth.HashPassword("123456")
 	if err != nil {

@@ -10,7 +10,7 @@ import (
 
 func resetModerationFixture(t *testing.T, db *database.DB, chatID int64) {
 	t.Helper()
-	for _, table := range []string{"message_processing", "warning_events", "moderation_warnings", "member_restriction_snapshots", "bot_result_messages"} {
+	for _, table := range []string{"message_processing", "warning_events", "warning_revocations", "moderation_warnings", "member_restriction_snapshots", "bot_result_messages"} {
 		if _, err := db.ExecContext(context.Background(), "DELETE FROM "+table+" WHERE chat_id=?", chatID); err != nil {
 			t.Fatal(err)
 		}

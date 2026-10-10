@@ -95,6 +95,10 @@ func (s *Server) listPasskeys(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) passkeyRegistrationOptions(w http.ResponseWriter, r *http.Request) {
+	if !auth.Recent(r.Context()) {
+		webutil.Detail(w, http.StatusForbidden, "recent_authentication_required")
+		return
+	}
 	admin := currentAdmin(r)
 	user, _, err := s.passkeyUser(r.Context(), admin)
 	if err != nil {
@@ -129,6 +133,10 @@ type passkeyRegistrationRequest struct {
 }
 
 func (s *Server) passkeyRegistrationVerify(w http.ResponseWriter, r *http.Request) {
+	if !auth.Recent(r.Context()) {
+		webutil.Detail(w, http.StatusForbidden, "recent_authentication_required")
+		return
+	}
 	var payload passkeyRegistrationRequest
 	if !decode(w, r, &payload) {
 		return
@@ -166,7 +174,7 @@ func (s *Server) passkeyRegistrationVerify(w http.ResponseWriter, r *http.Reques
 	if name == "" {
 		name = "Passkey"
 	}
-	result, err := s.store.DB().Exec(r.Context(), `INSERT INTO admin_passkeys (admin_id,credential_id,public_key,sign_count,name,transports_json) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE public_key=VALUES(public_key),sign_count=VALUES(sign_count),name=VALUES(name),transports_json=VALUES(transports_json)`, admin.ID, credentialID, credential.PublicKey, credential.Authenticator.SignCount, name, string(transports))
+	result, err := s.store.DB().Exec(r.Context(), `INSERT INTO admin_passkeys (admin_id,credential_id,public_key,sign_count,name,transports_json) VALUES (?,?,?,?,?,?)`, admin.ID, credentialID, credential.PublicKey, credential.Authenticator.SignCount, name, string(transports))
 	if err != nil {
 		webutil.Detail(w, http.StatusBadRequest, "Passkey is already bound to another account")
 		return
@@ -185,6 +193,10 @@ type passkeyLoginOptionsRequest struct {
 func (s *Server) passkeyLoginOptions(w http.ResponseWriter, r *http.Request) {
 	var payload passkeyLoginOptionsRequest
 	if !decode(w, r, &payload) {
+		return
+	}
+	if !s.allowPasswordLogin(r, payload.Username) {
+		webutil.Detail(w, http.StatusTooManyRequests, "Too many login attempts")
 		return
 	}
 	admin, err := s.store.AdminByUsername(r.Context(), payload.Username)
@@ -225,6 +237,10 @@ type passkeyLoginVerifyRequest struct {
 }
 
 func (s *Server) passkeyLoginVerify(w http.ResponseWriter, r *http.Request) {
+	if !s.allowPasswordLogin(r, "passkey:"+r.RemoteAddr) {
+		webutil.Detail(w, http.StatusTooManyRequests, "Too many login attempts")
+		return
+	}
 	var payload passkeyLoginVerifyRequest
 	if !decode(w, r, &payload) {
 		return
@@ -270,6 +286,10 @@ func (s *Server) passkeyLoginVerify(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deletePasskey(w http.ResponseWriter, r *http.Request) {
+	if !auth.Recent(r.Context()) {
+		webutil.Detail(w, http.StatusForbidden, "recent_authentication_required")
+		return
+	}
 	id, ok := pathInt64(w, r, "passkeyID")
 	if !ok {
 		return

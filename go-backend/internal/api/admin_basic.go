@@ -17,6 +17,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"telegram-verify/go-backend/internal/configuration"
+	"telegram-verify/go-backend/internal/database"
 	"telegram-verify/go-backend/internal/store"
 	"telegram-verify/go-backend/internal/telegram"
 	webutil "telegram-verify/go-backend/internal/web"
@@ -26,12 +28,23 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	if !requireSuper(w, r) {
 		return
 	}
-	values, err := s.store.Settings(r.Context())
+	values, _, version, err := s.store.VersionedSettings(r.Context(), nil)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	webutil.JSON(w, http.StatusOK, values)
+	secretState := map[string]bool{}
+	for _, key := range secretSettingKeys {
+		secretState[key] = values[key] != ""
+		delete(values, key)
+	}
+	response := map[string]any{}
+	for key, value := range values {
+		response[key] = value
+	}
+	response["has_secret"] = secretState
+	response["_version"] = version
+	webutil.JSON(w, http.StatusOK, response)
 }
 
 func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
@@ -39,21 +52,40 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		Values map[string]any `json:"values"`
+		Values          map[string]any `json:"values"`
+		ExpectedVersion *int64         `json:"expected_version"`
 	}
 	if !decode(w, r, &payload) {
 		return
 	}
+	if payload.ExpectedVersion == nil {
+		webutil.Detail(w, http.StatusBadRequest, "expected_version is required")
+		return
+	}
 	values := store.StringMap(payload.Values)
-	if err := validateSettings(values); err != nil {
+	if !validateSettingTypes(w, payload.Values) {
+		return
+	}
+	for _, key := range secretSettingKeys {
+		if values[key] == "" {
+			delete(values, key)
+		}
+	}
+	delete(values, "has_secret")
+	if err := configuration.ValidatePatch(values, false); err != nil {
 		webutil.Detail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.store.UpdateSettings(r.Context(), values); err != nil {
-		internalError(w, err)
+	if err := s.validateChannelPatch(r.Context(), nil, values, nil); err != nil {
+		webutil.Detail(w, 400, err.Error())
 		return
 	}
-	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+	version, err := s.store.UpdateSettingsAtVersion(r.Context(), values, payload.ExpectedVersion)
+	if err != nil {
+		configurationError(w, err)
+		return
+	}
+	webutil.JSON(w, http.StatusOK, map[string]any{"success": true, "version": version})
 }
 
 func validateSettings(values map[string]string) error {
@@ -74,7 +106,7 @@ func validateSettings(values map[string]string) error {
 
 func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) {
 	admin := currentAdmin(r)
-	allowed, err := s.store.AllowedChatIDs(r.Context(), admin)
+	allowed, err := s.authorizedChatIDs(r.Context(), admin)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -105,12 +137,16 @@ func (s *Server) getGroupSettings(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.requireChat(w, r, chatID) {
 		return
 	}
-	values, err := s.store.GroupSettings(r.Context(), chatID)
+	values, overrides, version, err := s.store.VersionedSettings(r.Context(), &chatID)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	webutil.JSON(w, http.StatusOK, values)
+	response := map[string]any{"_version": version, "_overrides": overrides}
+	for key, value := range values {
+		response[key] = value
+	}
+	webutil.JSON(w, http.StatusOK, response)
 }
 
 func (s *Server) saveGroupSettings(w http.ResponseWriter, r *http.Request) {
@@ -119,21 +155,77 @@ func (s *Server) saveGroupSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		Values map[string]any `json:"values"`
+		Values          map[string]any `json:"values"`
+		ExpectedVersion *int64         `json:"expected_version"`
+		Inherit         []string       `json:"inherit"`
 	}
 	if !decode(w, r, &payload) {
 		return
 	}
 	values := store.StringMap(payload.Values)
-	if err := validateSettings(values); err != nil {
+	if !validateSettingTypes(w, payload.Values) {
+		return
+	}
+	if payload.ExpectedVersion == nil {
+		webutil.Detail(w, http.StatusBadRequest, "expected_version is required")
+		return
+	}
+	if err := configuration.ValidatePatch(values, true); err != nil {
 		webutil.Detail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.store.UpdateGroupSettings(r.Context(), chatID, values); err != nil {
-		internalError(w, err)
+	for _, key := range payload.Inherit {
+		allowed := false
+		for _, candidate := range database.GroupDefaultKeys() {
+			allowed = allowed || candidate == key
+		}
+		if !allowed {
+			webutil.Detail(w, http.StatusBadRequest, "invalid inherited key")
+			return
+		}
+		if _, ok := values[key]; ok {
+			webutil.Detail(w, http.StatusBadRequest, "cannot override and inherit the same key")
+			return
+		}
+	}
+	if err := s.validateChannelPatch(r.Context(), &chatID, values, payload.Inherit); err != nil {
+		webutil.Detail(w, 400, err.Error())
 		return
 	}
-	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+	version, err := s.store.UpdateGroupSettingsAtVersion(r.Context(), chatID, values, payload.Inherit, payload.ExpectedVersion)
+	if err != nil {
+		configurationError(w, err)
+		return
+	}
+	webutil.JSON(w, http.StatusOK, map[string]any{"success": true, "version": version})
+}
+
+func configurationError(w http.ResponseWriter, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		webutil.Detail(w, 404, "configuration no longer exists")
+		return
+	}
+	if errors.Is(err, configuration.ErrConflict) {
+		webutil.Detail(w, http.StatusConflict, "配置已被修改，请刷新后重新提交")
+		return
+	}
+	if errors.Is(err, configuration.ErrInvalid) {
+		webutil.Detail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	internalError(w, err)
+}
+
+func validateSettingTypes(w http.ResponseWriter, values map[string]any) bool {
+	for _, value := range values {
+		switch value.(type) {
+		case string, json.Number, float64, bool:
+		default:
+			webutil.Detail(w, http.StatusBadRequest, "setting values must be scalar")
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Server) setGroupStatus(w http.ResponseWriter, r *http.Request) {
@@ -161,6 +253,8 @@ func (s *Server) registerQuestionRoutes(router chi.Router) {
 	router.Put("/questions/{questionID}", s.updateQuestion)
 	router.Delete("/questions/{questionID}", s.deleteQuestion)
 	router.Patch("/questions/{questionID}/toggle", s.toggleQuestion)
+	router.Get("/questions/export", s.exportQuestions)
+	router.Post("/questions/import", s.importQuestions)
 }
 
 type questionInput struct {
@@ -177,13 +271,15 @@ func (s *Server) listQuestions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page := maxInt(queryInt(r, "page", 1), 1)
+	page = minInt(page, 100000)
 	pageSize := minInt(maxInt(queryInt(r, "page_size", 20), 1), 100)
 	var total int
-	if err := s.store.DB().QueryRowContext(r.Context(), "SELECT COUNT(*) FROM questions WHERE chat_id = ?", chatID).Scan(&total); err != nil {
+	search := strings.NewReplacer("$", "$$", "%", "$%", "_", "$_").Replace(truncate(r.URL.Query().Get("q"), 256))
+	if err := s.store.DB().QueryRowContext(r.Context(), "SELECT COUNT(*) FROM questions WHERE chat_id = ? AND content LIKE ? ESCAPE '$'", chatID, "%"+search+"%").Scan(&total); err != nil {
 		internalError(w, err)
 		return
 	}
-	items, err := s.store.QueryMaps(r.Context(), "SELECT * FROM questions WHERE chat_id = ? ORDER BY id DESC LIMIT ? OFFSET ?", chatID, pageSize, (page-1)*pageSize)
+	items, err := s.store.QueryMaps(r.Context(), "SELECT * FROM questions WHERE chat_id = ? AND content LIKE ? ESCAPE '$' ORDER BY id DESC LIMIT ? OFFSET ?", chatID, "%"+search+"%", pageSize, (page-1)*pageSize)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -200,13 +296,13 @@ func (s *Server) listQuestions(w http.ResponseWriter, r *http.Request) {
 
 func validateQuestion(payload questionInput) ([]string, error) {
 	payload.Content = strings.TrimSpace(payload.Content)
-	if payload.Content == "" || len(payload.Options) < 2 || len(payload.Options) > 26 {
+	if payload.Content == "" || len(payload.Content) > 8000 || len(payload.Options) < 2 || len(payload.Options) > 26 {
 		return nil, errors.New("question content and 2-26 options are required")
 	}
 	options := make([]string, len(payload.Options))
 	for index, option := range payload.Options {
 		options[index] = strings.TrimSpace(option)
-		if options[index] == "" {
+		if options[index] == "" || len(options[index]) > 2000 {
 			return nil, errors.New("question options cannot be empty")
 		}
 	}
@@ -245,7 +341,7 @@ func (s *Server) updateQuestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload questionInput
-	if !decode(w, r, &payload) || !s.requireChat(w, r, payload.ChatID) || !s.requireResource(w, r, "questions", id) {
+	if !s.requireResource(w, r, "questions", id) || !s.decodeRowUpdate(w, r, "questions", id, &payload) || !s.requireChat(w, r, payload.ChatID) {
 		return
 	}
 	options, err := validateQuestion(payload)
@@ -255,11 +351,11 @@ func (s *Server) updateQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 	legacy := legacyOptions(options)
 	encoded, _ := json.Marshal(options)
-	result, err := s.store.DB().Exec(r.Context(), `
+	result, err := s.rowExec(r, "questions", "id", id, `
 UPDATE questions SET chat_id=?, content=?, option_a=?, option_b=?, option_c=?, option_d=?, answer=?, options_json=?, answer_index=?, active=? WHERE id=?`,
 		payload.ChatID, strings.TrimSpace(payload.Content), legacy[0], legacy[1], legacy[2], legacy[3], optionLabel(payload.AnswerIndex), string(encoded), payload.AnswerIndex, boolInt(payload.Active != 0), id)
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	changed, _ := result.RowsAffected()
@@ -283,9 +379,9 @@ func (s *Server) toggleQuestion(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.requireResource(w, r, "questions", id) {
 		return
 	}
-	result, err := s.store.DB().Exec(r.Context(), "UPDATE questions SET active = CASE active WHEN 1 THEN 0 ELSE 1 END WHERE id = ?", id)
+	result, err := s.rowExec(r, "questions", "id", id, "UPDATE questions SET active = CASE active WHEN 1 THEN 0 ELSE 1 END WHERE id = ?", id)
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	changed, _ := result.RowsAffected()
@@ -353,9 +449,9 @@ func (s *Server) deleteResource(w http.ResponseWriter, r *http.Request, table, p
 	if !ok || !s.requireResource(w, r, table, id) {
 		return
 	}
-	result, err := s.store.DB().Exec(r.Context(), "DELETE FROM "+table+" WHERE id = ?", id)
+	result, err := s.rowExec(r, table, "id", id, "DELETE FROM "+table+" WHERE id = ?", id)
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	changed, _ := result.RowsAffected()
@@ -370,10 +466,12 @@ func (s *Server) uploadAppearance(w http.ResponseWriter, r *http.Request) {
 	if !requireSuper(w, r) {
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 21<<20)
 	if err := r.ParseMultipartForm(20 << 20); err != nil {
 		webutil.Detail(w, http.StatusBadRequest, "Invalid upload")
 		return
 	}
+	defer r.MultipartForm.RemoveAll()
 	assetType := strings.ToLower(strings.TrimSpace(r.FormValue("asset_type")))
 	file, header, err := r.FormFile("file")
 	if err != nil {
@@ -385,7 +483,7 @@ func (s *Server) uploadAppearance(w http.ResponseWriter, r *http.Request) {
 		extensions map[string]bool
 		maxSize    int64
 	}{
-		"logo": {map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".gif": true, ".svg": true}, 5 << 20},
+		"logo": {map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".gif": true}, 5 << 20},
 		"font": {map[string]bool{".woff2": true, ".woff": true, ".ttf": true, ".otf": true}, 20 << 20},
 	}
 	rule, ok := rules[assetType]
@@ -403,13 +501,20 @@ func (s *Server) uploadAppearance(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, "File is empty or too large")
 		return
 	}
+	if err := validateAppearanceAsset(assetType, extension, content); err != nil {
+		webutil.Detail(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	targetDir := filepath.Join(s.cfg.UploadDir, "appearance", assetType)
 	if err := ensureUploadDir(targetDir); err != nil {
 		internalError(w, err)
 		return
 	}
 	random := make([]byte, 12)
-	_, _ = rand.Read(random)
+	if _, err := rand.Read(random); err != nil {
+		internalError(w, err)
+		return
+	}
 	filename := assetType + "-" + hex.EncodeToString(random) + extension
 	if err := os.WriteFile(filepath.Join(targetDir, filename), content, 0o644); err != nil {
 		internalError(w, err)

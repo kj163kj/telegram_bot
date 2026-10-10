@@ -32,7 +32,13 @@ func TestMySQLModerationCommand(t *testing.T) {
 		result := any(true)
 		switch {
 		case strings.HasSuffix(request.URL.Path, "/getChatMember"):
-			result = map[string]any{"status": "administrator", "user": map[string]any{"id": 910001}}
+			var p map[string]any
+			_ = json.NewDecoder(request.Body).Decode(&p)
+			status := "member"
+			if int64(p["user_id"].(float64)) == 910001 {
+				status = "administrator"
+			}
+			result = map[string]any{"status": status, "user": map[string]any{"id": p["user_id"]}}
 		case strings.HasSuffix(request.URL.Path, "/sendMessage"):
 			result = map[string]any{"message_id": 700001, "chat": map[string]any{"id": -910001}, "text": "ok"}
 		}
@@ -88,6 +94,7 @@ func TestMySQLModerationCommand(t *testing.T) {
 	}
 	_, _ = db.ExecContext(ctx, "DELETE FROM telegram_update_queue WHERE update_id=?", updateID)
 	chatID := int64(-910001)
+	resetModerationFixture(t, db, chatID)
 	_, _ = db.ExecContext(ctx, "DELETE FROM moderation_warnings WHERE chat_id=?", chatID)
 	message := &Message{MessageID: 100, Chat: Chat{ID: chatID, Type: "supergroup", Title: "Integration"}, From: &User{ID: 910001, FirstName: "Admin"}, Text: "/warn spam", ReplyToMessage: &Message{MessageID: 99, Chat: Chat{ID: chatID, Type: "supergroup"}, From: &User{ID: 910002, FirstName: "Target"}, Text: "spam"}}
 	if err := runtime.handle(ctx, Update{ID: 910001, Message: message}); err != nil {

@@ -7,21 +7,114 @@ export const defaultAppearance = {
   site_font_url: ''
 }
 
-async function request(path, options = {}) {
+const mutations = new Map()
+const settingsSnapshot = Symbol('settingsSnapshot')
+const rowSnapshot = Symbol('rowSnapshot')
+const entityVersions = new Map()
+const entitySnapshots = new Map()
+let pendingRequests = 0
+const adminReads = new Set()
+export function cancelAdminReads() { for (const controller of adminReads) controller.abort(); adminReads.clear() }
+export function hasPendingMutation() { return mutations.size > 0 }
+
+function request(path, options = {}) {
+  const base = path.replace(/\/(toggle|activate|deactivate)$/, '')
+  if (options.method === 'PUT' && entitySnapshots.has(path) && typeof options.body === 'string') {
+    const body = JSON.parse(options.body)
+    const prior = entitySnapshots.get(path)
+    if (!body.values) {
+      const version = body.expected_version ?? body.version ?? prior.version
+      if (version !== prior.version) return Promise.reject(new Error('配置已更新，请刷新后重试'))
+      const values = Object.fromEntries(Object.entries(body).filter(([key, value]) => !['id', 'chat_id', 'version', 'expected_version', 'created_at', 'updated_at', 'has_secret'].includes(key) && !(key === 'api_key' && !value) && JSON.stringify(value) !== JSON.stringify(prior[key])))
+      options = { ...options, body: JSON.stringify({ values, expected_version: version }) }
+    }
+  }
+  if (typeof options.body === 'string' && ['PUT', 'PATCH'].includes(options.method)) {
+    const body = JSON.parse(options.body)
+    if (Number.isSafeInteger(body.expected_version)) options = { ...options, headers: { ...options.headers, 'X-Expected-Version': String(body.expected_version) } }
+  }
+  if (['PUT', 'PATCH', 'DELETE'].includes(options.method) && !options.headers?.['X-Expected-Version'] && entityVersions.has(base)) options = { ...options, headers: { ...options.headers, 'X-Expected-Version': String(entityVersions.get(base)) } }
+  const mutation = !['GET', 'HEAD'].includes(options.method || 'GET')
+  const key = `${options.method || 'GET'}:${path}`
+  if (mutation && mutations.has(key)) {
+    const active = mutations.get(key)
+    if (active.body === options.body) return active.operation
+    return Promise.reject(new Error('正在保存，请稍后重试'))
+  }
+  pendingRequests += 1
+  window.dispatchEvent(new CustomEvent('api-pending', { detail: pendingRequests }))
+  const operation = performRequest(path, options).finally(() => {
+    if (mutation) mutations.delete(key)
+    pendingRequests -= 1
+    window.dispatchEvent(new CustomEvent('api-pending', { detail: pendingRequests }))
+  })
+  if (mutation) mutations.set(key, { body: options.body, operation })
+  return operation
+}
+
+async function performRequest(path, options = {}) {
+  const submittingForm = document.activeElement?.closest('form')
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
   const headers = {
+    ...(path.startsWith('/api/quiz/') && window.Telegram?.WebApp?.initData ? { 'X-Telegram-Init-Data': window.Telegram.WebApp.initData } : {}),
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers || {})
   }
-  const response = await fetch(`${API_BASE}${path}`, {
+  const controller = new AbortController()
+  const adminRead = path.startsWith('/api/admin/') && !['/api/admin/me', '/api/admin/groups', '/api/admin/setup-status'].includes(path) && ['GET', 'HEAD'].includes(options.method || 'GET')
+  if (adminRead) adminReads.add(controller)
+  const timer = setTimeout(() => controller.abort(new Error('请求超时，请重试')), 25000)
+  const abort = () => controller.abort(options.signal?.reason)
+  options.signal?.addEventListener('abort', abort, { once: true })
+  if (options.signal?.aborted) abort()
+  let response
+  try { response = await fetch(`${API_BASE}${path}`, {
     ...options,
-    headers
-  })
+    headers,
+    signal: controller.signal
+  }) } finally { clearTimeout(timer); options.signal?.removeEventListener('abort', abort); adminReads.delete(controller) }
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
-    throw new Error(data.detail || `请求失败 (${response.status})`)
+    const error = new Error(data.detail || `请求失败 (${response.status})`)
+    error.status = response.status
+    error.code = data.code
+    error.requestId = data.request_id || response.headers.get('X-Request-ID')
+    if (path.startsWith('/api/admin/')) window.dispatchEvent(new CustomEvent('api-error', { detail: { message: error.message } }))
+    if (response.status === 401 && path.startsWith('/api/admin/') && options.headers?.Authorization) {
+      localStorage.removeItem('admin_token')
+      window.dispatchEvent(new Event('admin-session-expired'))
+    }
+    throw error
   }
+  rememberVersions(path, data)
+  if (!['GET', 'HEAD'].includes(options.method || 'GET') && submittingForm && !path.endsWith('/keyword-preview') && !path.endsWith('/test')) window.dispatchEvent(new CustomEvent('admin-draft-saved', { detail: { form: submittingForm } }))
   return data
+}
+
+function rememberVersions(path, data) {
+  const clean = path.split('?')[0]
+  if (Number.isSafeInteger(data.version)) entityVersions.set(clean, data.version)
+  const collections = { '/api/admin/questions': 'questions', '/api/admin/keyword-rules': 'keyword-rules', '/api/admin/keyword-replies': 'keyword-replies', '/api/admin/ai-models': 'ai-models' }
+  let resource = collections[clean]
+  if (/\/scheduled-restrictions$/.test(clean)) resource = 'scheduled-restrictions'
+  if (/\/bot-admins$/.test(clean)) resource = 'bot-admins'
+  const remember = (name, item) => { if (Number.isSafeInteger(item.version)) { const key = `/api/admin/${name}/${item.id}`; entityVersions.set(key, item.version); entitySnapshots.set(key, JSON.parse(JSON.stringify(item))) } }
+  if (resource) for (const item of data.items || []) remember(resource, item)
+  if (/\/spam-filter$/.test(clean)) for (const item of data.rules || []) remember('spam-filter/rules', item)
+  if (entityVersions.size > 5000) { entityVersions.clear(); entitySnapshots.clear() }
+}
+
+function attachRow(path, values) {
+  values[rowSnapshot] = { path, values: JSON.parse(JSON.stringify(values)) }
+  return values
+}
+async function loadRow(path, signal) { return attachRow(path, await request(path, { headers: authHeaders(), signal })) }
+async function saveRow(path, values) {
+  const prior = values[rowSnapshot]
+  if (!prior || prior.path !== path || !Number.isSafeInteger(values.version)) throw new Error('配置尚未加载，请刷新后重试')
+  const patch = Object.fromEntries(Object.entries(values).filter(([key, value]) => !['version', 'chat_id', 'id', 'created_at', 'updated_at'].includes(key) && JSON.stringify(prior.values[key]) !== JSON.stringify(value)))
+  const result = await request(path, { method: 'PUT', headers: { ...authHeaders(), 'X-Expected-Version': String(values.version) }, body: JSON.stringify({ values: patch, expected_version: values.version }) })
+  return attachRow(path, result)
 }
 
 function authHeaders() {
@@ -29,7 +122,31 @@ function authHeaders() {
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
+async function loadSettings(path, signal) {
+  const values = await request(path, { headers: authHeaders(), signal })
+  values[settingsSnapshot] = { path, values: Object.fromEntries(Object.entries(values)) }
+  return values
+}
+
+async function saveSettings(path, values, inherit = []) {
+  const baseline = values[settingsSnapshot]
+  if (!baseline || baseline.path !== path || !Number.isSafeInteger(values._version)) throw new Error('配置尚未加载，请刷新后重试')
+  const patch = Object.fromEntries(Object.entries(values).filter(([key, value]) => !key.startsWith('_') && key !== 'has_secret' && baseline.values[key] !== value))
+  const result = await request(path, { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ values: patch, expected_version: values._version, inherit }) })
+  values._version = result.version
+  for (const key of Object.keys(patch)) {
+    if (values._overrides) values._overrides = { ...values._overrides, [key]: true }
+    if (values.has_secret && key in values.has_secret) {
+      values.has_secret = { ...values.has_secret, [key]: !!values[key] }
+      delete values[key]
+    }
+  }
+  values[settingsSnapshot] = { path, values: Object.fromEntries(Object.entries(values)) }
+  return result
+}
+
 export const quizApi = {
+  status: (token) => request(`/api/quiz/status?token=${encodeURIComponent(token)}`),
   appearance: () => request('/api/quiz/appearance'),
   config: (token) => request(`/api/quiz/config?token=${encodeURIComponent(token)}`),
   validateToken: (token, initData) => request('/api/quiz/validate-token', {
@@ -52,6 +169,17 @@ export const quizApi = {
 }
 
 export const adminApi = {
+  groupCapabilities: (chatId, signal) => request(`/api/admin/groups/${chatId}/capabilities`, { headers: authHeaders(), signal }),
+  takeoverReview: (id) => request(`/api/admin/reviews/${id}/takeover`, { method: 'POST', headers: authHeaders() }),
+  previewBulkSettings: (payload) => request('/api/admin/groups/settings/preview', { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload) }),
+  applyBulkSettings: (payload) => request('/api/admin/groups/settings/apply', { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload) }),
+  protection: (chatId, signal) => request(`/api/admin/groups/${chatId}/protection`, { headers: authHeaders(), signal }),
+  setProtection: (chatId, active, version, minutes = 10) => request(`/api/admin/groups/${chatId}/protection`, { method: 'PUT', headers: { ...authHeaders(), 'X-Expected-Version': String(version) }, body: JSON.stringify({ active, minutes, expected_version: version }) }),
+  failedTasks: (chatId = 0) => request(`/api/admin/failed-tasks?chat_id=${encodeURIComponent(chatId)}`, { headers: authHeaders() }),
+  retryFailedTask: (item) => request(`/api/admin/failed-tasks/${item.kind}/${encodeURIComponent(item.id)}/retry`, { method: 'POST', headers: authHeaders() }),
+  reconcileAction: (item) => request('/api/admin/actions/reconcile', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ event_key: item.id, step_key: item.step_key }) }),
+  logout: () => request('/api/admin/logout', { method: 'POST', headers: authHeaders() }),
+  reauthenticate: (password) => request('/api/admin/reauthenticate', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ password }) }),
   login: (username, password) => request('/api/admin/login', {
     method: 'POST',
     body: JSON.stringify({ username, password })
@@ -117,18 +245,17 @@ export const adminApi = {
     body: JSON.stringify({ chat_id: chatId, token })
   }),
   groups: () => request('/api/admin/groups', { headers: authHeaders() }),
-  groupSettings: (chatId) => request(`/api/admin/groups/${chatId}/settings`, { headers: authHeaders() }),
-  saveGroupSettings: (chatId, values) => request(`/api/admin/groups/${chatId}/settings`, {
-    method: 'PUT',
-    headers: authHeaders(),
-    body: JSON.stringify({ values })
-  }),
+  groupSettings: (chatId, signal) => loadSettings(`/api/admin/groups/${chatId}/settings`, signal),
+  saveGroupSettings: (chatId, values) => saveSettings(`/api/admin/groups/${chatId}/settings`, values),
+  restoreGroupDefaults: (chatId, values, keys) => saveSettings(`/api/admin/groups/${chatId}/settings`, values, keys),
   setGroupStatus: (chatId, enabled) => request(`/api/admin/groups/${chatId}/status`, {
     method: 'PATCH',
     headers: authHeaders(),
     body: JSON.stringify({ enabled })
   }),
-  questions: (chatId = 0) => request(`/api/admin/questions?page_size=100&chat_id=${encodeURIComponent(chatId)}`, { headers: authHeaders() }),
+  questions: (chatId = 0, page = 1, q = '', signal) => request(`/api/admin/questions?page_size=50&page=${page}&q=${encodeURIComponent(q)}&chat_id=${encodeURIComponent(chatId)}`, { headers: authHeaders(), signal }),
+  exportQuestions: (chatId) => request(`/api/admin/questions/export?chat_id=${encodeURIComponent(chatId)}`, { headers: authHeaders() }),
+  importQuestions: (chatId, items, dryRun = true) => request('/api/admin/questions/import', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ chat_id: chatId, items, dry_run: dryRun }) }),
   createQuestion: (payload) => request('/api/admin/questions', {
     method: 'POST',
     headers: authHeaders(),
@@ -185,25 +312,27 @@ export const adminApi = {
     method: 'PATCH',
     headers: authHeaders()
   }),
-  settings: () => request('/api/admin/settings', { headers: authHeaders() }),
-  saveSettings: (values) => request('/api/admin/settings', {
-    method: 'PUT',
-    headers: authHeaders(),
-    body: JSON.stringify({ values })
-  }),
+  settings: (signal) => loadSettings('/api/admin/settings', signal),
+  saveSettings: (values) => saveSettings('/api/admin/settings', values),
   groupGuard: () => request('/api/admin/group-guard', { headers: authHeaders() }),
-  saveGroupGuardMode: (mode) => request('/api/admin/group-guard/mode', {
+  keywordPreview: (payload) => request('/api/admin/keyword-preview', {method:'POST', headers:authHeaders(), body:JSON.stringify(payload)}),
+  reviews: (chatId = 0, status = 'pending', signal) => request(`/api/admin/reviews?chat_id=${encodeURIComponent(chatId)}&status=${encodeURIComponent(status)}`, { headers: authHeaders(), signal }),
+  claimReview: (id) => request(`/api/admin/reviews/${id}/claim`, { method: 'POST', headers: authHeaders() }),
+  releaseReview: (id) => request(`/api/admin/reviews/${id}/release`, { method: 'POST', headers: authHeaders() }),
+  retryReview: (id) => request(`/api/admin/reviews/${id}/retry`, { method: 'POST', headers: authHeaders() }),
+  resolveReview: (id, status, resolution = '', action = 'none', minutes = 0) => request(`/api/admin/reviews/${id}/resolve`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ status, resolution, action, minutes }) }),
+  saveGroupGuardMode: (mode, expected_version) => request('/api/admin/group-guard/mode', {
     method: 'PUT',
     headers: authHeaders(),
-    body: JSON.stringify({ mode })
+    body: JSON.stringify({ mode, expected_version })
   }),
-  approveGroupGuardRequest: (id) => request(`/api/admin/group-guard/requests/${id}/approve`, {
+  approveGroupGuardRequest: (id, expected_version) => request(`/api/admin/group-guard/requests/${id}/approve`, {
     method: 'POST',
-    headers: authHeaders()
+    headers: authHeaders(), body: JSON.stringify({ expected_version })
   }),
-  denyGroupGuardRequest: (id) => request(`/api/admin/group-guard/requests/${id}/deny`, {
+  denyGroupGuardRequest: (id, expected_version) => request(`/api/admin/group-guard/requests/${id}/deny`, {
     method: 'POST',
-    headers: authHeaders()
+    headers: authHeaders(), body: JSON.stringify({ expected_version })
   }),
   uploadAppearance: (assetType, file) => {
     const form = new FormData()
@@ -216,6 +345,7 @@ export const adminApi = {
     })
   },
   aiModels: () => request('/api/admin/ai-models', { headers: authHeaders() }),
+  testAiModel: (id) => request(`/api/admin/ai-models/${id}/test`, { method: 'POST', headers: authHeaders() }),
   createAiModel: (payload) => request('/api/admin/ai-models', {
     method: 'POST',
     headers: authHeaders(),
@@ -253,12 +383,8 @@ export const adminApi = {
     method: 'DELETE',
     headers: authHeaders()
   }),
-  spamFilter: (chatId) => request(`/api/admin/groups/${chatId}/spam-filter`, { headers: authHeaders() }),
-  saveSpamFilterSettings: (chatId, payload) => request(`/api/admin/groups/${chatId}/spam-filter/settings`, {
-    method: 'PUT',
-    headers: authHeaders(),
-    body: JSON.stringify(payload)
-  }),
+  spamFilter: async (chatId, signal) => { const data = await request(`/api/admin/groups/${chatId}/spam-filter`, { headers: authHeaders(), signal }); data.settings = attachRow(`/api/admin/groups/${chatId}/spam-filter/settings`, data.settings); return data },
+  saveSpamFilterSettings: (chatId, payload) => saveRow(`/api/admin/groups/${chatId}/spam-filter/settings`, payload),
   updateSpamFilterRule: (id, payload) => request(`/api/admin/spam-filter/rules/${id}`, {
     method: 'PUT',
     headers: authHeaders(),
@@ -279,18 +405,10 @@ export const adminApi = {
     method: 'DELETE',
     headers: authHeaders()
   }),
-  moderationCommands: (chatId) => request(`/api/admin/groups/${chatId}/moderation-commands`, { headers: authHeaders() }),
-  saveModerationCommands: (chatId, payload) => request(`/api/admin/groups/${chatId}/moderation-commands`, {
-    method: 'PUT',
-    headers: authHeaders(),
-    body: JSON.stringify(payload)
-  }),
-  messageControl: (chatId) => request(`/api/admin/groups/${chatId}/message-control`, { headers: authHeaders() }),
-  saveMessageControl: (chatId, payload) => request(`/api/admin/groups/${chatId}/message-control`, {
-    method: 'PUT',
-    headers: authHeaders(),
-    body: JSON.stringify(payload)
-  }),
+  moderationCommands: (chatId, signal) => loadRow(`/api/admin/groups/${chatId}/moderation-commands`, signal),
+  saveModerationCommands: (chatId, payload) => saveRow(`/api/admin/groups/${chatId}/moderation-commands`, payload),
+  messageControl: (chatId, signal) => loadRow(`/api/admin/groups/${chatId}/message-control`, signal),
+  saveMessageControl: (chatId, payload) => saveRow(`/api/admin/groups/${chatId}/message-control`, payload),
   scheduledRestrictions: (chatId) => request(`/api/admin/groups/${chatId}/scheduled-restrictions`, { headers: authHeaders() }),
   createScheduledRestriction: (chatId, payload) => request(`/api/admin/groups/${chatId}/scheduled-restrictions`, {
     method: 'POST',

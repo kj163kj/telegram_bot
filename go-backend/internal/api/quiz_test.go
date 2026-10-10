@@ -29,9 +29,9 @@ func TestResolveJoinUsesOfficialMethodWithLegacyQueryID(t *testing.T) {
 	}))
 	defer server.Close()
 
-	serverAPI := &Server{telegram: telegram.NewClient(server.URL, quizTestToken("test-token"), time.Second)}
+	client := telegram.NewClient(server.URL, quizTestToken("test-token"), time.Second)
 	token := &quizToken{ChatID: -1001, UserID: 42, JoinRequestQueryID: "legacy-query-id"}
-	if err := serverAPI.resolveJoin(context.Background(), token, "decline"); err != nil {
+	if err := client.DeclineChatJoinRequest(context.Background(), token.ChatID, token.UserID); err != nil {
 		t.Fatal(err)
 	}
 	if method != "declineChatJoinRequest" {

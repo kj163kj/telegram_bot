@@ -15,6 +15,7 @@ import {
   X
 } from 'lucide-react'
 import { adminApi } from '../../api.js'
+import ReviewQueue from './ReviewQueue.jsx'
 
 const moderationMetrics = [
   { key: 'banned', label: '已封禁', description: '封禁及封禁删除', icon: Ban },
@@ -26,27 +27,31 @@ const moderationMetrics = [
 const aiReviewMetrics = [
   { key: 'clean', label: '正常', description: '未发现违规内容', icon: CircleCheck },
   { key: 'violation', label: '违规', description: '已执行自动处置', icon: ShieldAlert },
-  { key: 'uncertain', label: '待复核', description: '已拦截并通知管理', icon: SearchCheck },
+  { key: 'uncertain', label: '待复核', description: '保留消息，等待管理复核', icon: SearchCheck },
   { key: 'error', label: '审查错误', description: '模型或接口异常', icon: X }
 ]
 
-export default function Dashboard({ chatId = 0, group }) {
+export default function Dashboard({ chatId = 0, group, currentUser }) {
   const [section, setSection] = useState('verification')
   const [selectedMetric, setSelectedMetric] = useState('banned')
   const [selectedAiStatus, setSelectedAiStatus] = useState('violation')
   const [stats, setStats] = useState(null)
   const [pending, setPending] = useState([])
+  const [tasks, setTasks] = useState([])
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   async function load() {
     setError('')
     try {
-      const [statsData, pendingData] = await Promise.all([
+      const [statsData, pendingData, taskData] = await Promise.all([
         adminApi.stats(chatId),
-        adminApi.pending()
+        adminApi.pending(),
+        adminApi.failedTasks(chatId)
       ])
       setStats(statsData)
       setPending(pendingData.items || [])
+      setTasks(taskData.items || [])
     } catch (err) {
       setError(err.message)
     }
@@ -57,13 +62,21 @@ export default function Dashboard({ chatId = 0, group }) {
   }, [chatId])
 
   async function approve(item) {
-    await adminApi.approve(item.user_id, item.chat_id, item.token)
-    setPending((items) => items.filter((row) => row.token !== item.token))
+    await act(async () => { await adminApi.approve(item.user_id, item.chat_id, item.token); setPending((items) => items.filter((row) => row.token !== item.token)) })
   }
 
   async function decline(item) {
-    await adminApi.decline(item.user_id, item.chat_id, item.token)
-    setPending((items) => items.filter((row) => row.token !== item.token))
+    await act(async () => { await adminApi.decline(item.user_id, item.chat_id, item.token); setPending((items) => items.filter((row) => row.token !== item.token)) })
+  }
+
+  async function act(operation) {
+    if (busy) return
+    setBusy(true); setError('')
+    try { await operation() } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+
+  async function recoverTask(item) {
+    await act(async () => { await (item.kind === 'action' ? adminApi.reconcileAction(item) : adminApi.retryFailedTask(item)); await load() })
   }
 
   const currentChatId = Number(chatId)
@@ -81,6 +94,9 @@ export default function Dashboard({ chatId = 0, group }) {
 
   return (
     <div className="admin-page dashboard-page">
+      <p className="nm-section-description">统计范围：{stats?.date_from ? new Date(stats.date_from).toLocaleDateString('zh-CN') : '最近 7 天'} 至 {stats?.date_to ? new Date(stats.date_to).toLocaleDateString('zh-CN') : '现在'}</p>
+      <ReviewQueue chatId={chatId} currentUser={currentUser} />
+      {!!tasks.length && <section className="review-queue"><header><strong>失败与待核对任务</strong><span className="badge warn">{tasks.length}</span></header>{tasks.slice(0,10).map((item) => <article className="question-card nm-question-item" key={`${item.kind}:${item.id}:${item.step_key || ''}`}><strong>{({ content: '消息审核', update: 'Telegram 更新', deletion: '消息清理', notification: '通知', action: '动作结果未知' })[item.kind]}</strong><p>{item.last_error || item.method}</p><button className="secondary-button compact" disabled={busy || item.status === 'needs_review'} onClick={() => recoverTask(item)}><RefreshCw size={14} />{item.kind === 'action' ? '查询核对' : '重试'}</button></article>)}</section>}
       <header className="nm-manager-toolbar">
         <div className="nm-manager-title">
           <span className="nm-manager-mini-icon"><BarChart3 size={16} /></span>

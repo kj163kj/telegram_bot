@@ -47,7 +47,7 @@ export default function GroupGuardSettings() {
     setBusy(`mode:${mode}`)
     setError('')
     try {
-      const next = await adminApi.saveGroupGuardMode(mode)
+      const next = await adminApi.saveGroupGuardMode(mode, data.expected_version)
       setData(next)
     } catch (err) {
       setError(err.message)
@@ -61,8 +61,8 @@ export default function GroupGuardSettings() {
     setBusy(`${action}:${request.id}`)
     setError('')
     try {
-      if (action === 'approve') await adminApi.approveGroupGuardRequest(request.id)
-      else await adminApi.denyGroupGuardRequest(request.id)
+      if (action === 'approve') await adminApi.approveGroupGuardRequest(request.id, request.request_version)
+      else await adminApi.denyGroupGuardRequest(request.id, request.request_version)
       await load()
     } catch (err) {
       setError(err.message)
@@ -83,7 +83,7 @@ export default function GroupGuardSettings() {
               className={active ? 'group-guard-mode active' : 'group-guard-mode'}
               type="button"
               key={mode.value}
-              disabled={!!busy}
+              disabled={!!busy || data.expected_version == null}
               onClick={() => chooseMode(mode.value)}
             >
               <span className="group-guard-mode-icon"><Icon size={17} /></span>
@@ -111,6 +111,12 @@ export default function GroupGuardSettings() {
       </header>
 
       <section className="settings-list group-guard-request-list">
+        {(data.requests || []).filter((item) => ['pending', 'failed', 'needs_review'].includes(item.leave_status)).map((item) => (
+          <article className="question-card nm-question-item" key={`leave:${item.id}`}>
+            <strong>{item.group_title || item.chat_id} · {item.leave_status === 'pending' ? '等待退出重试' : '退出需处理'}</strong>
+            {item.leave_error && <p className="error-text">{item.leave_error}</p>}
+          </article>
+        ))}
         {pending.map((request) => (
           <article className="question-card nm-question-item group-guard-request" key={request.id}>
             <header>

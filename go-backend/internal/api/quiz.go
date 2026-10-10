@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -17,7 +18,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"telegram-verify/go-backend/internal/actions"
 	"telegram-verify/go-backend/internal/database"
+	"telegram-verify/go-backend/internal/verification"
 	webutil "telegram-verify/go-backend/internal/web"
 )
 
@@ -38,12 +41,15 @@ type quizToken struct {
 	FirstName                  string
 	Used                       bool
 	ExpiresAt                  time.Time
+	Status                     string
 }
 
 func (s *Server) quizRoutes(router chi.Router) {
+	router.Use(s.quizRateLimit)
 	router.Get("/notice", s.quizNotice)
 	router.Get("/appearance", s.appearance)
 	router.Get("/config", s.quizConfig)
+	router.Get("/status", s.quizStatus)
 	router.Post("/validate-token", s.validateQuizToken)
 	router.Post("/captcha-verify", s.captchaVerify)
 	router.Post("/turnstile-verify", s.captchaVerify)
@@ -104,6 +110,9 @@ FROM quiz_tokens WHERE token=?`, token)
 	if !allowUsed && !item.ExpiresAt.After(time.Now().UTC()) {
 		return nil, webutil.Error{Status: http.StatusUnauthorized, Detail: "Token expired"}
 	}
+	if err := s.store.DB().QueryRowContext(ctx, "SELECT status FROM quiz_tokens WHERE token=?", token).Scan(&item.Status); err != nil {
+		return nil, err
+	}
 	return &item, nil
 }
 
@@ -117,7 +126,7 @@ func writeAPIError(w http.ResponseWriter, err error) {
 }
 
 func (s *Server) quizConfig(w http.ResponseWriter, r *http.Request) {
-	token, err := s.token(r.Context(), r.URL.Query().Get("token"), false)
+	token, err := s.token(r.Context(), r.URL.Query().Get("token"), true)
 	if err != nil {
 		writeAPIError(w, err)
 		return
@@ -163,7 +172,7 @@ func (s *Server) validateQuizToken(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &p) {
 		return
 	}
-	token, err := s.token(r.Context(), p.Token, false)
+	token, err := s.token(r.Context(), p.Token, true)
 	if err != nil {
 		writeAPIError(w, err)
 		return
@@ -183,7 +192,7 @@ func (s *Server) validateQuizToken(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.logEvent(r.Context(), "verification", "mini_app_auth", token, map[string]any{"result": "success", "details_json": mustJSON(map[string]any{"verification_mode": token.VerificationMode})})
 	group, _ := s.store.QueryMap(r.Context(), "SELECT COALESCE(title,'') AS title,COALESCE(username,'') AS username FROM `groups` WHERE chat_id=?", token.ChatID)
-	webutil.JSON(w, http.StatusOK, map[string]any{"valid": true, "first_name": nullableString(token.FirstName), "username": nullableString(token.Username), "group_name": fallbackString(stringValue(group["title"]), strconv.FormatInt(token.ChatID, 10)), "group_username": stringValue(group["username"]), "verification_mode": fallbackString(token.VerificationMode, "full_quiz"), "human_verification_completed": token.HumanVerificationCompleted, "channel_join_verified": token.ChannelJoinVerified})
+	webutil.JSON(w, http.StatusOK, map[string]any{"valid": true, "status": token.Status, "expired": !token.ExpiresAt.After(time.Now().UTC()), "approved": token.Status == "approved", "captcha_verified": token.TurnstileVerified, "first_name": nullableString(token.FirstName), "username": nullableString(token.Username), "group_name": fallbackString(stringValue(group["title"]), strconv.FormatInt(token.ChatID, 10)), "group_username": stringValue(group["username"]), "verification_mode": fallbackString(token.VerificationMode, "full_quiz"), "human_verification_completed": token.HumanVerificationCompleted, "channel_join_verified": token.ChannelJoinVerified})
 }
 
 type captchaRequest struct {
@@ -213,6 +222,9 @@ func (s *Server) captchaVerify(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusUnauthorized, "Telegram Mini App authentication is required")
 		return
 	}
+	if !s.requireQuizIdentity(w, r, token) {
+		return
+	}
 	if token.HumanVerificationCompleted {
 		webutil.Detail(w, http.StatusConflict, "Human verification is already completed")
 		return
@@ -221,11 +233,16 @@ func (s *Server) captchaVerify(w http.ResponseWriter, r *http.Request) {
 	if responseToken == "" {
 		responseToken = p.CFToken
 	}
-	provider := p.Provider
-	if provider == "" {
-		provider, _ = s.store.Setting(r.Context(), "captcha_provider", "turnstile")
+	provider, err := s.store.Setting(r.Context(), "captcha_provider", "turnstile")
+	if err != nil {
+		internalError(w, err)
+		return
 	}
-	seenKey := provider + ":" + responseToken
+	if p.Provider != "" && p.Provider != provider {
+		webutil.Detail(w, http.StatusBadRequest, "Captcha provider does not match server configuration")
+		return
+	}
+	seenKey := fmt.Sprintf("%x", sha256.Sum256([]byte(provider+":"+responseToken)))
 	if responseToken == "" {
 		webutil.Detail(w, http.StatusBadRequest, "Captcha verification failed")
 		return
@@ -248,7 +265,18 @@ func (s *Server) captchaVerify(w http.ResponseWriter, r *http.Request) {
 	if s.captchaChecks.Add(1)%1024 == 0 {
 		s.captchaSeen.PruneExpired()
 	}
-	if _, err := s.store.DB().Exec(r.Context(), "UPDATE quiz_tokens SET turnstile_verified=1 WHERE token=? AND used=0", p.Token); err != nil {
+	if err := s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(r.Context(), "INSERT IGNORE INTO captcha_consumed (token_hash,expires_at) VALUES (?,UTC_TIMESTAMP()+INTERVAL 10 MINUTE)", seenKey)
+		if err != nil {
+			return err
+		}
+		affected, _ := result.RowsAffected()
+		if affected != 1 {
+			return webutil.Error{Status: http.StatusBadRequest, Detail: "Captcha already consumed"}
+		}
+		_, err = tx.ExecContext(r.Context(), "UPDATE quiz_tokens SET turnstile_verified=1 WHERE token=? AND used=0", p.Token)
+		return err
+	}); err != nil {
 		internalError(w, err)
 		return
 	}
@@ -294,6 +322,21 @@ func (s *Server) verifyCaptcha(ctx context.Context, provider, token, remoteIP, a
 	if !boolMap(result, "success") {
 		return false, nil
 	}
+	site, err := s.store.Setting(ctx, "site_url", s.cfg.FrontendOrigin)
+	if err != nil {
+		return false, err
+	}
+	parsed, err := url.Parse(site)
+	if err != nil || parsed.Hostname() == "" || !strings.EqualFold(stringValue(result["hostname"]), parsed.Hostname()) {
+		return false, nil
+	}
+	issued, err := time.Parse(time.RFC3339, stringValue(result["challenge_ts"]))
+	if err != nil || time.Since(issued) > 5*time.Minute || issued.After(time.Now().Add(30*time.Second)) {
+		return false, nil
+	}
+	if provider == "turnstile" && stringValue(result["action"]) != "telegram_join_verify" {
+		return false, nil
+	}
 	if provider == "recaptcha_v3" {
 		expected, _ := s.store.Setting(ctx, "recaptcha_action", "telegram_join_verify")
 		if expected != "" && stringValue(result["action"]) != expected {
@@ -308,6 +351,11 @@ func (s *Server) verifyCaptcha(ctx context.Context, provider, token, remoteIP, a
 }
 
 func (s *Server) quizQuestions(w http.ResponseWriter, r *http.Request) {
+	release, ok := s.lockQuizToken(w, r, r.URL.Query().Get("token"))
+	if !ok {
+		return
+	}
+	defer release()
 	token, err := s.token(r.Context(), r.URL.Query().Get("token"), false)
 	if err != nil {
 		writeAPIError(w, err)
@@ -315,6 +363,9 @@ func (s *Server) quizQuestions(w http.ResponseWriter, r *http.Request) {
 	}
 	if token.TelegramInitDataHash == "" {
 		webutil.Detail(w, http.StatusUnauthorized, "Telegram Mini App authentication is required")
+		return
+	}
+	if !s.requireQuizIdentity(w, r, token) {
 		return
 	}
 	if token.HumanVerificationCompleted {
@@ -329,31 +380,19 @@ func (s *Server) quizQuestions(w http.ResponseWriter, r *http.Request) {
 		webutil.JSON(w, http.StatusOK, map[string]any{"questions": []any{}})
 		return
 	}
-	countText, _ := s.store.GroupSetting(r.Context(), token.ChatID, "quiz_count", "10")
-	count, _ := strconv.Atoi(countText)
-	if count < 1 {
-		count = 1
-	}
-	items, err := s.store.QueryMaps(r.Context(), "SELECT id,content,option_a,option_b,option_c,option_d,options_json FROM questions WHERE active=1 AND chat_id=? ORDER BY RAND() LIMIT ?", token.ChatID, count)
+	items, _, err := s.createQuizSnapshot(r.Context(), token)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	if len(items) == 0 && token.ChatID != 0 {
-		items, err = s.store.QueryMaps(r.Context(), "SELECT id,content,option_a,option_b,option_c,option_d,options_json FROM questions WHERE active=1 AND chat_id=0 ORDER BY RAND() LIMIT ?", count)
-		if err != nil {
-			internalError(w, err)
-			return
-		}
-	}
 	result := make([]map[string]any, 0, len(items))
 	for _, item := range items {
-		options := questionOptions(item)
+		options := item.Options
 		public := make([]map[string]string, 0, len(options))
 		for i, text := range options {
 			public = append(public, map[string]string{"key": strconv.Itoa(i), "label": optionLabel(i), "text": text})
 		}
-		result = append(result, map[string]any{"id": item["id"], "content": item["content"], "options": public})
+		result = append(result, map[string]any{"id": item.ID, "content": item.Content, "options": public})
 	}
 	webutil.JSON(w, http.StatusOK, map[string]any{"questions": result})
 }
@@ -373,7 +412,7 @@ func (s *Server) submitQuiz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	token, err := s.token(r.Context(), p.Token, false)
+	token, err := s.token(r.Context(), p.Token, true)
 	if err != nil {
 		writeAPIError(w, err)
 		return
@@ -382,10 +421,31 @@ func (s *Server) submitQuiz(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusUnauthorized, "Telegram Mini App authentication is required")
 		return
 	}
-	if token.HumanVerificationCompleted {
-		webutil.Detail(w, http.StatusConflict, "Human verification is already completed")
+	if !s.requireQuizIdentity(w, r, token) {
 		return
 	}
+	if token.Used {
+		var raw []byte
+		if err := s.store.DB().QueryRowContext(r.Context(), "SELECT outcome_json FROM quiz_tokens WHERE token=?", token.Token).Scan(&raw); err != nil {
+			internalError(w, err)
+			return
+		}
+		if len(raw) > 0 && (token.Status == "approved" || token.Status == "declined") {
+			var outcome map[string]any
+			if json.Unmarshal(raw, &outcome) == nil {
+				outcome["approved"] = token.Status == "approved"
+				webutil.JSON(w, http.StatusOK, outcome)
+				return
+			}
+		}
+		webutil.Detail(w, http.StatusConflict, "Verification is no longer active")
+		return
+	}
+	if !token.ExpiresAt.After(time.Now().UTC()) {
+		webutil.Detail(w, http.StatusUnauthorized, "Token expired")
+		return
+	}
+	r = r.WithContext(actions.WithEvent(r.Context(), s.store.DB(), "verify:"+token.Token))
 	if token.VerificationMode == "auto_approve" {
 		webutil.Detail(w, http.StatusConflict, "Join request already handled")
 		return
@@ -407,20 +467,15 @@ func (s *Server) submitQuiz(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, "No answers submitted")
 		return
 	}
-	ids := make([]int64, 0, len(p.Answers))
-	args := []any{token.ChatID}
-	for id := range p.Answers {
-		ids = append(ids, id)
-		args = append(args, id)
-	}
-	items, err := s.store.QueryMaps(r.Context(), "SELECT id,answer,answer_index FROM questions WHERE active=1 AND chat_id IN (?,0) AND id IN ("+placeholders(len(ids))+")", args...)
+	questions, _, err := s.loadQuizSnapshot(r.Context(), token)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	correct := map[int64]string{}
-	for _, item := range items {
-		correct[telegramInt(item["id"])] = strconv.FormatInt(telegramInt(item["answer_index"]), 10)
+	correct, err := validateQuizAnswers(questions, p.Answers)
+	if err != nil {
+		webutil.Detail(w, http.StatusBadRequest, err.Error())
+		return
 	}
 	result, err := s.grade(r.Context(), token, p.Answers, correct)
 	if err != nil {
@@ -441,22 +496,43 @@ func (s *Server) grade(ctx context.Context, token *quizToken, submitted map[int6
 			correctCount++
 		}
 	}
-	requiredText, _ := s.store.GroupSetting(ctx, token.ChatID, "required_correct_count", "")
-	required, _ := strconv.Atoi(requiredText)
-	if required < 1 {
-		rateText, _ := s.store.GroupSetting(ctx, token.ChatID, "pass_rate", "0.9")
-		rate, _ := strconv.ParseFloat(rateText, 64)
-		required = maxInt(int(math.Ceil(float64(total)*rate)), 1)
+	_, required, err := s.loadQuizSnapshot(ctx, token)
+	if err != nil {
+		return nil, err
 	}
-	required = minInt(required, total)
 	passed := correctCount >= required
-	if _, err := s.store.DB().Exec(ctx, "INSERT INTO quiz_logs (user_id,chat_id,username,first_name,total,correct,passed) VALUES (?,?,?,?,?,?,?)", token.UserID, token.ChatID, nullableString(token.Username), nullableString(token.FirstName), total, correctCount, boolInt(passed)); err != nil {
+	err = s.store.DB().InTx(ctx, func(tx *sql.Tx) error {
+		var existing []byte
+		if err := tx.QueryRowContext(ctx, "SELECT submitted_answers FROM quiz_tokens WHERE token=? FOR UPDATE", token.Token).Scan(&existing); err != nil {
+			return err
+		}
+		if len(existing) > 0 {
+			var prior map[int64]string
+			if err := json.Unmarshal(existing, &prior); err != nil {
+				return err
+			}
+			if mustJSON(prior) != mustJSON(submitted) {
+				return webutil.Error{Status: http.StatusConflict, Detail: "Answers already submitted"}
+			}
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO quiz_logs (verification_token,user_id,chat_id,username,first_name,total,correct,passed) VALUES (?,?,?,?,?,?,?,?)", token.Token, token.UserID, token.ChatID, nullableString(token.Username), nullableString(token.FirstName), total, correctCount, boolInt(passed)); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE quiz_tokens SET submitted_answers=?,human_verification_completed=?,status='graded' WHERE token=? AND used=0", mustJSON(submitted), boolInt(passed), token.Token)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	approved := false
 	channelRequired := false
 	channelVerified := false
 	cooldownSeconds := 0
+	initialOutcome := map[string]any{"passed": passed, "approved": false, "human_verification_completed": passed, "correct": correctCount, "total": total, "required_correct_count": required, "score": math.Round(float64(correctCount)/float64(total)*10000) / 10000}
+	if _, err := s.store.DB().Exec(ctx, "UPDATE quiz_tokens SET outcome_json=? WHERE token=?", mustJSON(initialOutcome), token.Token); err != nil {
+		return nil, err
+	}
 	if passed {
 		if _, err := s.store.DB().Exec(ctx, "UPDATE quiz_tokens SET human_verification_completed=1 WHERE token=? AND used=0", token.Token); err != nil {
 			return nil, err
@@ -476,16 +552,9 @@ func (s *Server) grade(ctx context.Context, token *quizToken, submitted map[int6
 			minutes = 0
 		}
 		cooldownSeconds = minutes * 60
-		s.deleteVerificationMessage(ctx, token)
-		declineErr := s.resolveJoin(ctx, token, "decline")
-		banErr := s.banVerificationFailure(ctx, token, cooldownSeconds)
-		if declineErr != nil || banErr != nil {
-			slog.Error("verification rejection Telegram action failed", "token", token.Token, "chat_id", token.ChatID, "user_id", token.UserID, "decline_error", declineErr, "ban_error", banErr)
-		}
-		if _, err := s.store.DB().Exec(ctx, "UPDATE quiz_tokens SET used=1 WHERE token=? AND used=0", token.Token); err != nil {
+		if err := s.resolveJoin(verification.WithCompletion(ctx, "failure", cooldownSeconds), token, "decline"); err != nil {
 			return nil, err
 		}
-		_, _ = s.sendVerificationNotifications(ctx, token, "failure", cooldownSeconds)
 	}
 	score := math.Round(float64(correctCount)/float64(total)*10000) / 10000
 	_ = s.logEvent(ctx, "verification", "quiz_submit", token, map[string]any{"result": func() string {
@@ -502,17 +571,22 @@ func (s *Server) grade(ctx context.Context, token *quizToken, submitted map[int6
 		}
 		return "decline"
 	}(), "details_json": mustJSON(map[string]any{"total": total, "correct": correctCount, "required_correct_count": required, "submitted": submitted, "correct_answers": correct})})
-	return map[string]any{"passed": passed, "approved": approved, "human_verification_completed": passed, "channel_join_required": channelRequired, "channel_join_verified": channelVerified, "correct": correctCount, "total": total, "score": score, "required_correct_count": required, "cooldown_seconds": cooldownSeconds}, nil
+	outcome := map[string]any{"passed": passed, "approved": approved, "human_verification_completed": passed, "channel_join_required": channelRequired, "channel_join_verified": channelVerified, "correct": correctCount, "total": total, "score": score, "required_correct_count": required, "cooldown_seconds": cooldownSeconds}
+	_, err = s.store.DB().Exec(ctx, "UPDATE quiz_tokens SET outcome_json=? WHERE token=?", mustJSON(outcome), token.Token)
+	return outcome, err
 }
 
 func (s *Server) passWithoutQuestions(ctx context.Context, token *quizToken) (map[string]any, error) {
-	if _, err := s.store.DB().Exec(ctx, "INSERT INTO quiz_logs (user_id,chat_id,username,first_name,total,correct,passed) VALUES (?,?,?,?,0,0,1)", token.UserID, token.ChatID, nullableString(token.Username), nullableString(token.FirstName)); err != nil {
+	if _, err := s.store.DB().Exec(ctx, "INSERT IGNORE INTO quiz_logs (verification_token,user_id,chat_id,username,first_name,total,correct,passed) VALUES (?,?,?,?,?,0,0,1)", token.Token, token.UserID, token.ChatID, nullableString(token.Username), nullableString(token.FirstName)); err != nil {
 		return nil, err
 	}
 	if _, err := s.store.DB().Exec(ctx, "UPDATE quiz_tokens SET human_verification_completed=1 WHERE token=? AND used=0", token.Token); err != nil {
 		return nil, err
 	}
 	token.HumanVerificationCompleted = true
+	if _, err := s.store.DB().Exec(ctx, "UPDATE quiz_tokens SET outcome_json=? WHERE token=?", mustJSON(map[string]any{"passed": true, "approved": false, "human_verification_completed": true, "correct": 0, "total": 0, "score": 1, "cooldown_seconds": 0}), token.Token); err != nil {
+		return nil, err
+	}
 	completion, err := s.finalize(ctx, token)
 	if err != nil {
 		return nil, err
@@ -551,17 +625,7 @@ func (s *Server) finalize(ctx context.Context, token *quizToken) (completion, er
 	if err := s.resolveJoin(ctx, token, "approve"); err != nil {
 		return completion{}, err
 	}
-	result, err := s.store.DB().Exec(ctx, "UPDATE quiz_tokens SET used=1 WHERE token=? AND used=0", token.Token)
-	if err != nil {
-		return completion{}, err
-	}
-	changed, _ := result.RowsAffected()
-	if changed != 1 {
-		return completion{}, webutil.Error{Status: http.StatusConflict, Detail: "Token already used"}
-	}
-	deleted := s.deleteVerificationMessage(ctx, token)
-	_, _ = s.sendVerificationNotifications(ctx, token, "success", 0)
-	return completion{Approved: true, ChannelRequired: required, ChannelVerified: verified, MessageDeleted: deleted}, nil
+	return completion{Approved: true, ChannelRequired: required, ChannelVerified: verified}, nil
 }
 
 func verificationReady(humanCompleted, channelRequired, channelVerified bool) bool {
@@ -587,8 +651,11 @@ func (s *Server) channelMembership(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusUnauthorized, "Telegram Mini App authentication is required")
 		return
 	}
+	if !s.requireQuizIdentity(w, r, record) {
+		return
+	}
 	if record.Used {
-		if record.HumanVerificationCompleted && record.ChannelJoinVerified {
+		if record.Status == "approved" {
 			webutil.JSON(w, http.StatusOK, map[string]any{"joined": true, "approved": true, "human_verification_completed": true, "channel_join_required": true, "channel_join_verified": true, "group_message_deleted": true})
 			return
 		}
@@ -644,7 +711,7 @@ func (s *Server) lockQuizToken(w http.ResponseWriter, r *http.Request, token str
 		webutil.Detail(w, http.StatusUnauthorized, "Invalid token")
 		return nil, false
 	}
-	release, err := s.store.DB().AcquireLock(r.Context(), database.ScopedLockName("quiz", token), 5*time.Second)
+	release, err := verification.LockToken(r.Context(), s.store.DB(), token)
 	if errors.Is(err, database.ErrLockUnavailable) {
 		webutil.Detail(w, http.StatusConflict, "Verification is already being processed")
 		return nil, false
@@ -657,15 +724,25 @@ func (s *Server) lockQuizToken(w http.ResponseWriter, r *http.Request, token str
 }
 
 func (s *Server) resolveJoin(ctx context.Context, token *quizToken, result string) error {
-	method := "approveChatJoinRequest"
-	if result == "decline" {
-		method = "declineChatJoinRequest"
-	}
-	return s.telegram.Call(ctx, method, map[string]any{"chat_id": token.ChatID, "user_id": token.UserID}, nil)
+	return verification.Decide(ctx, s.store.DB(), s.telegram, token.Token, result)
 }
 
 func (s *Server) banVerificationFailure(ctx context.Context, token *quizToken, cooldownSeconds int) error {
 	if cooldownSeconds <= 0 {
+		return nil
+	}
+	if cooldownSeconds < 60 || cooldownSeconds > 30*24*3600 {
+		return fmt.Errorf("invalid verification cooldown")
+	}
+	_, err := s.store.DB().Exec(ctx, `INSERT INTO verification_cooldowns (chat_id,user_id,until_at) VALUES (?,?,UTC_TIMESTAMP()+INTERVAL ? SECOND) ON DUPLICATE KEY UPDATE until_at=VALUES(until_at)`, token.ChatID, token.UserID, cooldownSeconds)
+	if err != nil {
+		return err
+	}
+	member, err := s.telegram.GetChatMember(ctx, token.ChatID, token.UserID)
+	if err != nil {
+		return err
+	}
+	if activeMember(member) {
 		return nil
 	}
 	until := time.Now().UTC().Add(time.Duration(cooldownSeconds) * time.Second)

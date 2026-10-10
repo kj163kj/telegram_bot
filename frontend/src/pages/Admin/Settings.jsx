@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bot, BrainCircuit, ChevronRight, Globe2, Image, KeyRound, Palette, Plus, Power, ShieldCheck, Text, Trash2, X } from 'lucide-react'
+import { Bot, BrainCircuit, ChevronRight, Globe2, Image, KeyRound, Palette, Plus, Power, ShieldCheck, Text, Trash2, X, PlugZap } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import GroupGuardSettings from './GroupGuardSettings.jsx'
@@ -25,7 +25,7 @@ const fields = {
   },
   site_logo_url: {
     title: 'Logo 图片',
-    description: '上传 PNG / JPG / WebP / SVG，留空则使用默认 Bot 图标',
+    description: '上传 PNG / JPG / WebP / GIF，留空则使用默认 Bot 图标',
     type: 'file',
     icon: Image
   },
@@ -125,7 +125,9 @@ const blankAiModel = {
   base_url: '',
   api_key: '',
   stream_enabled: 1,
-  active: 0
+  active: 0,
+  timeout_seconds: 15,
+  daily_call_limit: 10000
 }
 
 const sectionCopy = {
@@ -151,7 +153,7 @@ const sectionCopy = {
   },
   ai_models: {
     title: 'AI模型',
-    subtitle: '仅保存模型配置，当前不会参与业务调用。'
+    subtitle: '管理群组审核使用的模型。'
   }
 }
 
@@ -164,12 +166,14 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
   const currentSection = sectionCopy[section] ? section : 'system'
 
   useEffect(() => {
-    adminApi.settings()
+    const controller = new AbortController()
+    adminApi.settings(controller.signal)
       .then((data) => {
         setValues(data)
         setSelectedProvider(data.captcha_provider || 'turnstile')
       })
-      .catch((err) => setError(err.message))
+      .catch((err) => { if (!controller.signal.aborted) setError(err.message) })
+    return () => controller.abort()
   }, [])
 
   useEffect(() => {
@@ -218,12 +222,10 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
   }
 
   async function chooseProvider(provider) {
-    setSelectedProvider(provider.value)
     if (values.captcha_provider === provider.value) return
     setError('')
     const next = { ...values, captcha_provider: provider.value }
-    await adminApi.saveSettings(next)
-    setValues(next)
+    try { await saveSettings(next); setSelectedProvider(provider.value) } catch (err) { setError(err.message) }
   }
 
   async function toggleSelfDelete() {
@@ -231,7 +233,7 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
       ...values,
       self_delete_enabled: String(values.self_delete_enabled) === '1' ? '0' : '1'
     }
-    await saveSettings(next)
+    try { await saveSettings(next) } catch (err) { setError(err.message) }
   }
 
   return (
@@ -241,6 +243,7 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
         subtitle={sectionCopy[currentSection].subtitle}
       />
       {error && <p className="error-text">{error}</p>}
+      <fieldset disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {currentSection === 'appearance' ? (
         <AppearanceSettings values={values} uploading={uploading} onEdit={setEditor} onUpload={uploadAppearanceAsset} />
       ) : currentSection === 'self_delete' ? (
@@ -263,7 +266,7 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
             icon={fields.bot_token.icon}
             title={fields.bot_token.title}
             description={fields.bot_token.description}
-            value={displayValue(values.bot_token, fields.bot_token)}
+            value={values.has_secret?.bot_token ? '已配置' : displayValue(values.bot_token, fields.bot_token)}
             onClick={() => setEditor({ key: 'bot_token', ...fields.bot_token })}
           />
           <SettingRow
@@ -275,6 +278,7 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
           />
         </section>
       )}
+      </fieldset>
       <SettingSheet
         open={!!editor}
         title={editor?.title}
@@ -338,7 +342,7 @@ function AppearanceSettings({ values, uploading, onEdit, onUpload }) {
       <input
         className="appearance-upload-input"
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+        accept="image/png,image/jpeg,image/webp,image/gif"
         ref={logoInputRef}
         onChange={(event) => pickFile('logo', event)}
       />
@@ -382,6 +386,18 @@ function AiModelSettings() {
   const [editing, setEditing] = useState(null)
   const [showEditor, setShowEditor] = useState(false)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const lock = useRef(false)
+  const [testResult, setTestResult] = useState('')
+
+  async function mutate(action) {
+    if (lock.current) return
+    lock.current = true
+    setBusy(true)
+    setError('')
+    try { await action() } catch (err) { setError(err.message) }
+    finally { lock.current = false; setBusy(false) }
+  }
 
   async function load() {
     const data = await adminApi.aiModels()
@@ -402,7 +418,9 @@ function AiModelSettings() {
       base_url: item.base_url || '',
       api_key: item.api_key || '',
       stream_enabled: Number(item.stream_enabled ?? 1),
-      active: Number(item.active ?? 0)
+      active: Number(item.active ?? 0),
+      timeout_seconds: Number(item.timeout_seconds ?? 15),
+      daily_call_limit: Number(item.daily_call_limit ?? 10000)
     } : blankAiModel)
     setShowEditor(true)
   }
@@ -419,6 +437,7 @@ function AiModelSettings() {
     }
     const payload = {
       ...form,
+      expected_version: editing?.version,
       name: form.name.trim(),
       model: form.model.trim(),
       base_url: form.base_url.trim(),
@@ -426,23 +445,27 @@ function AiModelSettings() {
       stream_enabled: Number(form.stream_enabled ? 1 : 0),
       active: Number(form.active ? 1 : 0)
     }
-    if (editing) await adminApi.updateAiModel(editing.id, payload)
-    else await adminApi.createAiModel(payload)
-    setShowEditor(false)
-    setEditing(null)
-    setForm(blankAiModel)
-    await load()
+    await mutate(async () => {
+      if (editing) await adminApi.updateAiModel(editing.id, payload)
+      else await adminApi.createAiModel(payload)
+      setShowEditor(false)
+      setEditing(null)
+      setForm(blankAiModel)
+      await load()
+    })
   }
 
   async function activate(item) {
-    if (item.active) await adminApi.deactivateAiModel(item.id)
-    else await adminApi.activateAiModel(item.id)
-    await load()
+    await mutate(async () => {
+      if (item.active) await adminApi.deactivateAiModel(item.id)
+      else await adminApi.activateAiModel(item.id)
+      await load()
+    })
   }
 
   async function remove(item) {
-    await adminApi.deleteAiModel(item.id)
-    await load()
+    if (!window.confirm(`删除模型 ${item.name}？`)) return
+    await mutate(async () => { await adminApi.deleteAiModel(item.id); await load() })
   }
 
   return (
@@ -460,6 +483,7 @@ function AiModelSettings() {
         </button>
       </header>
       {error && <p className="error-text">{error}</p>}
+      {testResult && <p role="status">{testResult}</p>}
       <section className="settings-list ai-model-list">
         {items.map((item) => (
           <article className="question-card nm-question-item ai-model-card" key={item.id} onDoubleClick={() => openEditor(item)}>
@@ -472,14 +496,23 @@ function AiModelSettings() {
               <span className="answer-chip active">{formatLabel(item.api_format)}</span>
               <span className="answer-chip">{item.model}</span>
               <span className="answer-chip">{item.stream_enabled ? '流式' : '非流式'}</span>
+              <span className="answer-chip">今日 {item.calls_today || 0} / {item.daily_call_limit}</span>
+              <span className="answer-chip">{item.timeout_seconds} 秒超时</span>
+              {item.open_until && new Date(item.open_until) > new Date() && <span className="badge warn">熔断中</span>}
               {item.base_url && <span className="answer-chip">{maskUrl(item.base_url)}</span>}
             </div>
             <footer>
               <button className="secondary-button compact" type="button" onClick={() => openEditor(item)}>编辑</button>
-              <button className="secondary-button compact" type="button" onClick={() => activate(item)}>
+              <button className="secondary-button compact" type="button" disabled={busy} onClick={() => activate(item)}>
                 <Power size={15} />{item.active ? '停用' : '启用'}
               </button>
-              <button className="icon-button danger" type="button" onClick={() => remove(item)} title="删除"><Trash2 size={18} /></button>
+              <button className="icon-button" type="button" disabled={busy} title="测试连接" onClick={() => mutate(async () => {
+                setTestResult('')
+                const result = await adminApi.testAiModel(item.id)
+                setTestResult(`${item.name} · 连接成功 · ${result.latency_ms} ms`)
+                await load()
+              })}><PlugZap size={18} /></button>
+              <button className="icon-button danger" type="button" disabled={busy} onClick={() => remove(item)} title="删除"><Trash2 size={18} /></button>
             </footer>
           </article>
         ))}
@@ -497,8 +530,10 @@ function AiModelSettings() {
       {showEditor && (
         <AiModelEditor
           editing={editing}
+          busy={busy}
+          error={error}
           form={form}
-          onClose={() => setShowEditor(false)}
+          onClose={() => { if (!busy) setShowEditor(false) }}
           onSave={save}
           onUpdate={update}
         />
@@ -507,18 +542,26 @@ function AiModelSettings() {
   )
 }
 
-function AiModelEditor({ editing, form, onClose, onSave, onUpdate }) {
+function AiModelEditor({ editing, form, onClose, onSave, onUpdate, busy, error }) {
   return (
     <div className="sheet-backdrop keyword-backdrop" role="presentation" onMouseDown={onClose}>
       <form className="setting-sheet question-sheet keyword-sheet ai-model-sheet" onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
         <header>
           <div>
             <h2>{editing ? '编辑AI模型' : '新增AI模型'}</h2>
-            <p>仅保存配置。接口格式决定未来调用时使用的请求协议。</p>
           </div>
           <button className="icon-button" type="button" onClick={onClose} title="关闭"><X size={18} /></button>
         </header>
         <section className="nm-form-list">
+          {error && <p className="error-text" role="alert">{error}</p>}
+          <label className="nm-form-item nm-form-item-input">
+            <strong>调用超时（秒）</strong>
+            <input type="number" min="1" max="30" value={form.timeout_seconds} onChange={(event) => onUpdate('timeout_seconds', Number(event.target.value))} />
+          </label>
+          <label className="nm-form-item nm-form-item-input">
+            <strong>每日调用上限</strong>
+            <input type="number" min="1" max="1000000" value={form.daily_call_limit} onChange={(event) => onUpdate('daily_call_limit', Number(event.target.value))} />
+          </label>
           <label className="nm-form-item nm-form-item-input">
             <span>
               <strong>配置名称</strong>
@@ -579,7 +622,7 @@ function AiModelEditor({ editing, form, onClose, onSave, onUpdate }) {
           <span className="nm-switch" aria-hidden="true"><i /></span>
         </button>
         <div className="keyword-sheet-actions">
-          <button className="primary-button" type="submit"><Plus size={18} />{editing ? '保存模型' : '创建模型'}</button>
+          <button className="primary-button" type="submit" disabled={busy}><Plus size={18} />{busy ? '保存中' : editing ? '保存模型' : '创建模型'}</button>
         </div>
       </form>
     </div>
@@ -624,7 +667,7 @@ function CaptchaSettings({ activeProvider, selectedProvider, values, onChoosePro
               icon={meta.icon}
               title={meta.title}
               description={meta.description}
-              value={displayValue(values[key], meta)}
+              value={values.has_secret?.[key] ? '已配置' : displayValue(values[key], meta)}
               onClick={() => onEdit({ key, ...meta })}
             />
           )

@@ -96,12 +96,12 @@ func (s *Server) getSpamFilter(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	settings, err := s.store.QueryMap(r.Context(), "SELECT chat_id, enabled, use_context, context_length, reply_text, include_bots, keyword_gate_mode, keyword_gate_keywords FROM spam_filter_settings WHERE chat_id = ?", chatID)
+	settings, err := s.store.QueryMap(r.Context(), "SELECT version,chat_id, enabled, use_context, context_length, reply_text, include_bots, keyword_gate_mode, keyword_gate_keywords FROM spam_filter_settings WHERE chat_id = ?", chatID)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	rules, err := s.store.QueryMaps(r.Context(), "SELECT id, chat_id, type_key, label, prompt, action, duration_minutes, active FROM spam_filter_rules WHERE chat_id = ? ORDER BY id ASC", chatID)
+	rules, err := s.store.QueryMaps(r.Context(), "SELECT version,id, chat_id, topic_id, type_key, label, prompt, action, duration_minutes, active FROM spam_filter_rules WHERE chat_id = ? ORDER BY id ASC", chatID)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -128,18 +128,33 @@ func (s *Server) saveSpamFilterSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	mode := stringDefault(payload["keyword_gate_mode"], "off")
-	if mode != "off" && mode != "whitelist" && mode != "blacklist" {
-		webutil.Detail(w, http.StatusBadRequest, "invalid keyword gate mode")
-		return
-	}
-	_, err := s.store.DB().Exec(r.Context(), `
-UPDATE spam_filter_settings SET enabled=?, use_context=?, context_length=?, reply_text=?, include_bots=?, keyword_gate_mode=?, keyword_gate_keywords=? WHERE chat_id=?`,
-		boolAny(payload["enabled"]), boolDefault(payload["use_context"], true), boundedAny(payload["context_length"], 5, 0, 30), truncate(stringValue(payload["reply_text"]), 4096), boolAny(payload["include_bots"]), mode, truncate(stringValue(payload["keyword_gate_keywords"]), 4096), chatID)
+	current, err := s.store.QueryMap(r.Context(), "SELECT * FROM spam_filter_settings WHERE chat_id=?", chatID)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+	payload, ok = mergeRowPayload(w, r, payload, current)
+	if !ok {
+		return
+	}
+	mode = stringDefault(payload["keyword_gate_mode"], "off")
+	if mode != "off" && mode != "whitelist" && mode != "blacklist" {
+		webutil.Detail(w, http.StatusBadRequest, "invalid keyword gate mode")
+		return
+	}
+	_, err = s.rowExec(r, "spam_filter_settings", "chat_id", chatID, `
+UPDATE spam_filter_settings SET enabled=?, use_context=?, context_length=?, reply_text=?, include_bots=?, keyword_gate_mode=?, keyword_gate_keywords=? WHERE chat_id=?`,
+		boolAny(payload["enabled"]), boolDefault(payload["use_context"], true), boundedAny(payload["context_length"], 5, 0, 30), truncate(stringValue(payload["reply_text"]), 4096), boolAny(payload["include_bots"]), mode, truncate(stringValue(payload["keyword_gate_keywords"]), 4096), chatID)
+	if err != nil {
+		configurationError(w, err)
+		return
+	}
+	item, err := s.store.QueryMap(r.Context(), "SELECT * FROM spam_filter_settings WHERE chat_id=?", chatID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	webutil.JSON(w, http.StatusOK, item)
 }
 
 func (s *Server) saveSpamFilterRule(w http.ResponseWriter, r *http.Request) {
@@ -151,15 +166,30 @@ func (s *Server) saveSpamFilterRule(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &payload) {
 		return
 	}
+	current, err := s.store.QueryMap(r.Context(), "SELECT * FROM spam_filter_rules WHERE id=?", id)
+	if err != nil {
+		configurationError(w, err)
+		return
+	}
+	payload, ok = mergeRowPayload(w, r, payload, current)
+	if !ok {
+		return
+	}
 	action := stringDefault(payload["action"], "temp_mute")
 	valid := map[string]bool{"temp_mute": true, "perm_mute": true, "kick": true, "ban": true, "ban_delete_all": true}
 	if !valid[action] || stringValue(payload["label"]) == "" || stringValue(payload["prompt"]) == "" {
 		webutil.Detail(w, http.StatusBadRequest, "invalid spam filter rule")
 		return
 	}
-	result, err := s.store.DB().Exec(r.Context(), "UPDATE spam_filter_rules SET label=?, prompt=?, action=?, duration_minutes=?, active=1 WHERE id=?", stringValue(payload["label"]), stringValue(payload["prompt"]), action, maxInt(intAny(payload["duration_minutes"], 1), 1), id)
+	if action == "temp_mute" && !validateDurationField(w, payload, "duration_minutes", 1, 43200) {
+		return
+	}
+	if !validateDurationField(w, payload, "topic_id", 0, 2147483647) {
+		return
+	}
+	result, err := s.rowExec(r, "spam_filter_rules", "id", id, "UPDATE spam_filter_rules SET label=?, prompt=?, action=?, duration_minutes=?, active=?,topic_id=? WHERE id=?", stringValue(payload["label"]), stringValue(payload["prompt"]), action, maxInt(intAny(payload["duration_minutes"], 1), 1), boolAny(payload["active"]), intAny(payload["topic_id"], 0), id)
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	if changed, _ := result.RowsAffected(); changed == 0 {
@@ -170,9 +200,24 @@ func (s *Server) saveSpamFilterRule(w http.ResponseWriter, r *http.Request) {
 }
 
 type botAdminInput struct {
-	UserID int64  `json:"user_id"`
-	Label  string `json:"label"`
-	Active int    `json:"active"`
+	UserID     int64  `json:"user_id"`
+	Label      string `json:"label"`
+	Active     int    `json:"active"`
+	Notify     *int   `json:"notify_enabled"`
+	Management *int   `json:"management_authorized"`
+	Backend    *int   `json:"backend_authorized"`
+}
+
+func validateBotAdmin(payload botAdminInput) error {
+	if payload.UserID <= 0 || payload.UserID > 9007199254740991 || len(payload.Label) > 255 {
+		return errors.New("invalid Telegram user")
+	}
+	for _, flag := range []*int{&payload.Active, payload.Notify, payload.Management, payload.Backend} {
+		if flag != nil && *flag != 0 && *flag != 1 {
+			return errors.New("authorization flags must be 0 or 1")
+		}
+	}
+	return nil
 }
 
 func (s *Server) listGroupBotAdmins(w http.ResponseWriter, r *http.Request) {
@@ -189,7 +234,7 @@ func (s *Server) listGroupBotAdmins(w http.ResponseWriter, r *http.Request) {
 			syncError = "无法从 Telegram 同步群管理员，请确认 Bot 仍在群内且拥有管理员权限"
 		}
 	}
-	items, err := s.store.QueryMaps(r.Context(), "SELECT id, chat_id, user_id, label, active, source, created_at FROM group_bot_admins WHERE chat_id=? ORDER BY active DESC, id DESC", chatID)
+	items, err := s.store.QueryMaps(r.Context(), "SELECT version,id, chat_id, user_id, label, active, source,notify_enabled,management_authorized,backend_authorized,telegram_present, created_at FROM group_bot_admins WHERE chat_id=? ORDER BY active DESC, id DESC", chatID)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -214,13 +259,13 @@ func (s *Server) syncTelegramAdmins(ctx context.Context, chatID int64, members [
 	return s.store.DB().InTx(ctx, func(tx *sql.Tx) error {
 		for id, label := range values {
 			if _, err := tx.ExecContext(ctx, `
-INSERT INTO group_bot_admins (chat_id,user_id,label,active,source) VALUES (?,?,?,1,'telegram')
-ON DUPLICATE KEY UPDATE label=IF(source='telegram',VALUES(label),label), active=1`, chatID, id, label); err != nil {
+INSERT INTO group_bot_admins (chat_id,user_id,label,active,source,telegram_present,backend_authorized) VALUES (?,?,?,1,'telegram',1,0)
+ON DUPLICATE KEY UPDATE label=IF(source='telegram',VALUES(label),label), telegram_present=1`, chatID, id, label); err != nil {
 				return err
 			}
 		}
 		if len(values) == 0 {
-			_, err := tx.ExecContext(ctx, "DELETE FROM group_bot_admins WHERE chat_id=? AND source='telegram'", chatID)
+			_, err := tx.ExecContext(ctx, "UPDATE group_bot_admins SET telegram_present=0 WHERE chat_id=?", chatID)
 			return err
 		}
 		ids := make([]int64, 0, len(values))
@@ -231,7 +276,7 @@ ON DUPLICATE KEY UPDATE label=IF(source='telegram',VALUES(label),label), active=
 		for _, id := range ids {
 			args = append(args, id)
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM group_bot_admins WHERE chat_id=? AND source='telegram' AND user_id NOT IN ("+placeholders(len(ids))+")", args...)
+		_, err := tx.ExecContext(ctx, "UPDATE group_bot_admins SET telegram_present=0 WHERE chat_id=? AND user_id NOT IN ("+placeholders(len(ids))+")", args...)
 		return err
 	})
 }
@@ -245,9 +290,12 @@ func (s *Server) createGroupBotAdmin(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &payload) {
 		return
 	}
+	if err := validateBotAdmin(payload); err != nil {
+		webutil.Detail(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	result, err := s.store.DB().Exec(r.Context(), `
-INSERT INTO group_bot_admins (chat_id,user_id,label,active,source) VALUES (?,?,?,?,'manual')
-ON DUPLICATE KEY UPDATE label=VALUES(label),active=VALUES(active)`, chatID, payload.UserID, strings.TrimSpace(payload.Label), boolInt(payload.Active != 0))
+INSERT INTO group_bot_admins (chat_id,user_id,label,active,source,notify_enabled,management_authorized,backend_authorized) VALUES (?,?,?,?,'manual',COALESCE(?,1),COALESCE(?,0),COALESCE(?,0))`, chatID, payload.UserID, strings.TrimSpace(payload.Label), boolInt(payload.Active != 0), payload.Notify, payload.Management, payload.Backend)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -262,16 +310,30 @@ func (s *Server) updateGroupBotAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload botAdminInput
-	if !decode(w, r, &payload) {
+	if !s.decodeRowUpdate(w, r, "group_bot_admins", id, &payload) {
 		return
 	}
-	result, err := s.store.DB().Exec(r.Context(), "UPDATE group_bot_admins SET user_id=?,label=?,active=? WHERE id=?", payload.UserID, strings.TrimSpace(payload.Label), boolInt(payload.Active != 0), id)
+	if err := validateBotAdmin(payload); err != nil {
+		webutil.Detail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	err := s.rowTx(r, "group_bot_admins", "id", id, func(tx *sql.Tx) error {
+		var priorID int64
+		var source string
+		if err := tx.QueryRowContext(r.Context(), "SELECT user_id,source FROM group_bot_admins WHERE id=? FOR UPDATE", id).Scan(&priorID, &source); err != nil {
+			return err
+		}
+		if source == "telegram" && priorID != payload.UserID {
+			return errors.New("Telegram identity cannot be edited")
+		}
+		if _, err := tx.ExecContext(r.Context(), "UPDATE group_bot_admins SET user_id=?,label=?,active=?,notify_enabled=COALESCE(?,notify_enabled),management_authorized=COALESCE(?,management_authorized),backend_authorized=COALESCE(?,backend_authorized) WHERE id=?", payload.UserID, strings.TrimSpace(payload.Label), payload.Active, payload.Notify, payload.Management, payload.Backend, id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(r.Context(), "UPDATE admin_sessions s JOIN admins a ON a.id=s.admin_id SET s.revoked_at=UTC_TIMESTAMP() WHERE a.authorization_source='telegram' AND a.telegram_user_id IN (?,?)", priorID, payload.UserID)
+		return err
+	})
 	if err != nil {
-		webutil.Detail(w, http.StatusBadRequest, "Group bot admin already exists")
-		return
-	}
-	if changed, _ := result.RowsAffected(); changed == 0 {
-		webutil.Detail(w, http.StatusNotFound, "Group bot admin not found")
+		configurationError(w, err)
 		return
 	}
 	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
@@ -329,6 +391,15 @@ func (s *Server) saveModerationSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	assignments := make([]string, 0)
+	current, err := s.store.QueryMap(r.Context(), "SELECT * FROM moderation_command_settings WHERE chat_id=?", chatID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	payload, ok = mergeRowPayload(w, r, payload, current)
+	if !ok {
+		return
+	}
 	args := make([]any, 0)
 	for _, command := range moderationCommands {
 		roles := normalizeRoles(stringDefault(payload[command+"_allowed_roles"], defaultRoles(command)))
@@ -346,6 +417,9 @@ func (s *Server) saveModerationSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	warnAction := stringDefault(payload["warn_action"], "temp_mute")
+	if warnAction == "temp_mute" && !validateDurationField(w, payload, "warn_action_duration_minutes", 1, 43200) {
+		return
+	}
 	if warnAction != "temp_mute" && warnAction != "perm_mute" && warnAction != "kick" && warnAction != "ban" {
 		webutil.Detail(w, http.StatusBadRequest, "invalid warn_action")
 		return
@@ -365,8 +439,8 @@ func (s *Server) saveModerationSettings(w http.ResponseWriter, r *http.Request) 
 		args = append(args, item.value)
 	}
 	args = append(args, chatID)
-	if _, err := s.store.DB().Exec(r.Context(), "UPDATE moderation_command_settings SET "+strings.Join(assignments, ",")+" WHERE chat_id=?", args...); err != nil {
-		internalError(w, err)
+	if _, err := s.rowExec(r, "moderation_command_settings", "chat_id", chatID, "UPDATE moderation_command_settings SET "+strings.Join(assignments, ",")+" WHERE chat_id=?", args...); err != nil {
+		configurationError(w, err)
 		return
 	}
 	item, _ := s.store.QueryMap(r.Context(), "SELECT * FROM moderation_command_settings WHERE chat_id=?", chatID)
@@ -480,6 +554,16 @@ func (s *Server) saveMessageControl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mode := stringDefault(payload["command_delete_mode"], "off")
+	current, err := s.messageControl(r.Context(), chatID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	payload, ok = mergeRowPayload(w, r, payload, current)
+	if !ok {
+		return
+	}
+	mode = stringDefault(payload["command_delete_mode"], "off")
 	if !map[string]bool{"off": true, "managed": true, "managed_and_unaddressed": true, "all": true}[mode] {
 		webutil.Detail(w, http.StatusBadRequest, "无效的指令消息删除模式")
 		return
@@ -501,7 +585,10 @@ func (s *Server) saveMessageControl(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, "无效的长消息处罚动作")
 		return
 	}
-	longTextActionDuration := boundedAny(payload["long_text_action_duration_seconds"], 60, 30, 86400)
+	if !validateDurationField(w, payload, "long_text_action_duration_seconds", 60, 2592000) || !validateDurationField(w, payload, "rate_limit_restrict_seconds", 60, 2592000) {
+		return
+	}
+	longTextActionDuration := intAny(payload["long_text_action_duration_seconds"], 60)
 	longTextReply := truncate(stringDefault(payload["long_text_reply"], defaultLongTextReply), 4096)
 	rateLimitReply := truncate(stringDefault(payload["rate_limit_reply"], defaultRateLimitReply), 4096)
 	whitelist := []int64{}
@@ -522,9 +609,9 @@ func (s *Server) saveMessageControl(w http.ResponseWriter, r *http.Request) {
 	typesJSON, _ := json.Marshal(types)
 	weightsJSON, _ := json.Marshal(weights)
 	whitelistJSON, _ := json.Marshal(whitelist)
-	_, err := s.store.DB().Exec(r.Context(), `UPDATE message_control_settings SET auto_delete_enabled=?,auto_delete_types_json=?,auto_delete_long_text_length=?,long_text_action=?,long_text_action_duration_seconds=?,long_text_reply=?,channel_whitelist_json=?,command_delete_mode=?,rate_limit_enabled=?,rate_limit_notify=?,rate_limit_media_group_as_one=?,rate_limit_window_seconds=?,rate_limit_max_weight=?,rate_limit_restrict_seconds=?,rate_limit_reply=?,rate_weights_json=? WHERE chat_id=?`, boolAny(payload["auto_delete_enabled"]), string(typesJSON), boundedAny(payload["auto_delete_long_text_length"], 1000, 100, 10000), longTextAction, longTextActionDuration, longTextReply, string(whitelistJSON), mode, boolAny(payload["rate_limit_enabled"]), boolDefault(payload["rate_limit_notify"], true), boolAny(payload["rate_limit_media_group_as_one"]), boundedAny(payload["rate_limit_window_seconds"], 60, 10, 3600), boundedAny(payload["rate_limit_max_weight"], 10, 1, 1000), boundedAny(payload["rate_limit_restrict_seconds"], 60, 30, 86400), rateLimitReply, string(weightsJSON), chatID)
+	_, err = s.rowExec(r, "message_control_settings", "chat_id", chatID, `UPDATE message_control_settings SET auto_delete_enabled=?,auto_delete_types_json=?,auto_delete_long_text_length=?,long_text_action=?,long_text_action_duration_seconds=?,long_text_reply=?,channel_whitelist_json=?,command_delete_mode=?,rate_limit_enabled=?,rate_limit_notify=?,rate_limit_media_group_as_one=?,rate_limit_window_seconds=?,rate_limit_max_weight=?,rate_limit_restrict_seconds=?,rate_limit_reply=?,rate_weights_json=? WHERE chat_id=?`, boolAny(payload["auto_delete_enabled"]), string(typesJSON), boundedAny(payload["auto_delete_long_text_length"], 1000, 100, 10000), longTextAction, longTextActionDuration, longTextReply, string(whitelistJSON), mode, boolAny(payload["rate_limit_enabled"]), boolDefault(payload["rate_limit_notify"], true), boolAny(payload["rate_limit_media_group_as_one"]), boundedAny(payload["rate_limit_window_seconds"], 60, 10, 3600), boundedAny(payload["rate_limit_max_weight"], 10, 1, 1000), intAny(payload["rate_limit_restrict_seconds"], 60), rateLimitReply, string(weightsJSON), chatID)
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	item, _ := s.messageControl(r.Context(), chatID)
@@ -660,7 +747,7 @@ func (s *Server) updateScheduledRestriction(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var p scheduledInput
-	if !decode(w, r, &p) {
+	if !s.decodeRowUpdate(w, r, "scheduled_restriction_tasks", id, &p) {
 		return
 	}
 	if err := normalizeScheduled(&p); err != nil {
@@ -669,9 +756,9 @@ func (s *Server) updateScheduledRestriction(w http.ResponseWriter, r *http.Reque
 	}
 	weekdays, _ := json.Marshal(p.Weekdays)
 	permissions, _ := json.Marshal(p.Permissions)
-	result, err := s.store.DB().Exec(r.Context(), "UPDATE scheduled_restriction_tasks SET name=?,active=?,start_time=?,end_time=?,weekdays_json=?,permissions_json=?,timezone_offset_minutes=?,trigger_message=?,release_message=?,note=? WHERE id=?", p.Name, boolInt(p.Active != 0), p.StartTime, p.EndTime, string(weekdays), string(permissions), p.TimezoneOffset, p.TriggerMessage, p.ReleaseMessage, strings.TrimSpace(p.Note), id)
+	result, err := s.rowExec(r, "scheduled_restriction_tasks", "id", id, "UPDATE scheduled_restriction_tasks SET name=?,active=?,start_time=?,end_time=?,weekdays_json=?,permissions_json=?,timezone_offset_minutes=?,trigger_message=?,release_message=?,note=? WHERE id=?", p.Name, boolInt(p.Active != 0), p.StartTime, p.EndTime, string(weekdays), string(permissions), p.TimezoneOffset, p.TriggerMessage, p.ReleaseMessage, strings.TrimSpace(p.Note), id)
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	if changed, _ := result.RowsAffected(); changed == 0 {
@@ -693,12 +780,12 @@ func (s *Server) toggleScheduledRestriction(w http.ResponseWriter, r *http.Reque
 	}
 	var err error
 	if p.Active == nil {
-		_, err = s.store.DB().Exec(r.Context(), "UPDATE scheduled_restriction_tasks SET active=CASE active WHEN 1 THEN 0 ELSE 1 END WHERE id=?", id)
+		_, err = s.rowExec(r, "scheduled_restriction_tasks", "id", id, "UPDATE scheduled_restriction_tasks SET active=CASE active WHEN 1 THEN 0 ELSE 1 END WHERE id=?", id)
 	} else {
-		_, err = s.store.DB().Exec(r.Context(), "UPDATE scheduled_restriction_tasks SET active=? WHERE id=?", boolInt(*p.Active), id)
+		_, err = s.rowExec(r, "scheduled_restriction_tasks", "id", id, "UPDATE scheduled_restriction_tasks SET active=? WHERE id=?", boolInt(*p.Active), id)
 	}
 	if err != nil {
-		internalError(w, err)
+		configurationError(w, err)
 		return
 	}
 	item, err := s.scheduledItem(r.Context(), id)

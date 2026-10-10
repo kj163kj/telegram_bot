@@ -22,6 +22,7 @@ import (
 	"telegram-verify/go-backend/internal/cache"
 	"telegram-verify/go-backend/internal/config"
 	"telegram-verify/go-backend/internal/database"
+	"telegram-verify/go-backend/internal/groupguard"
 	"telegram-verify/go-backend/internal/migrate"
 	"telegram-verify/go-backend/internal/safehttp"
 	"telegram-verify/go-backend/internal/store"
@@ -86,6 +87,11 @@ func NewRuntime(cfg config.Config, db *database.DB, data *store.Store) *Runtime 
 }
 
 func (r *Runtime) Run(ctx context.Context) error {
+	release, err := r.db.AcquireLock(ctx, "nmverify_single_bot_instance", 0)
+	if err != nil {
+		return fmt.Errorf("another Bot instance is running: %w", err)
+	}
+	defer release()
 	if len(r.cfg.WebhookSecret) < 32 || len(r.cfg.WebhookSecret) > 256 || strings.IndexFunc(r.cfg.WebhookSecret, func(c rune) bool {
 		return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-')
 	}) >= 0 {
@@ -99,7 +105,7 @@ func (r *Runtime) Run(ctx context.Context) error {
 	if err := r.configureTelegram(runCtx); err != nil {
 		return fmt.Errorf("configure Telegram: %w", err)
 	}
-	if _, err := r.db.ExecContext(runCtx, "UPDATE telegram_update_queue SET status='pending',available_at=UTC_TIMESTAMP() WHERE status='processing'"); err != nil {
+	if _, err := r.db.ExecContext(runCtx, "UPDATE telegram_update_queue SET status='pending',available_at=UTC_TIMESTAMP() WHERE status='processing' AND (lease_until IS NULL OR lease_until<UTC_TIMESTAMP())"); err != nil {
 		return fmt.Errorf("recover Telegram queue: %w", err)
 	}
 	if err := r.initializeVerificationExpiry(runCtx); err != nil {
@@ -128,12 +134,9 @@ func (r *Runtime) Run(ctx context.Context) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		_ = server.Shutdown(shutdownCtx)
-		if truthy(os.Getenv("BOT_MANAGE_WEBHOOK")) || os.Getenv("BOT_MANAGE_WEBHOOK") == "" {
-			_ = r.tg.Call(shutdownCtx, "deleteWebhook", map[string]any{"drop_pending_updates": false}, nil)
-		}
 	}()
 	slog.Info("Go Telegram Bot listening", "address", r.cfg.BotListenAddr, "webhook", r.cfg.WebhookPath)
-	err := server.ListenAndServe()
+	err = server.ListenAndServe()
 	cancelRun()
 	workers.Wait()
 	if errors.Is(err, http.ErrServerClosed) {
@@ -152,8 +155,11 @@ func (r *Runtime) handler() http.Handler {
 		stats := r.db.Stats()
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		_, _ = fmt.Fprintf(w, "nmverify_db_open_connections %d\nnmverify_db_in_use_connections %d\nnmverify_db_idle_connections %d\n", stats.OpenConnections, stats.InUse, stats.Idle)
+		r.businessMetrics(w, req)
 	})
+	mux.HandleFunc("/health/ready", r.businessHealth)
 	mux.HandleFunc("/internal/cache/invalidate", r.handleCacheInvalidation)
+	mux.HandleFunc("/internal/ai/test", r.handleModelTest)
 	if r.cfg.EnablePprof {
 		mux.HandleFunc("/debug/pprof/", pprof.Index)
 		mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
@@ -278,7 +284,16 @@ func (r *Runtime) configureTelegram(ctx context.Context) error {
 		{"command": "unban", "description": "解除用户封禁"}, {"command": "unwarn", "description": "解除用户最近一次警告"},
 		{"command": "report", "description": "举报回复的消息"},
 	}
-	if err := r.tg.Call(ctx, "setMyCommands", map[string]any{"commands": commands}, nil); err != nil {
+	if err := r.tg.Call(ctx, "setMyCommands", map[string]any{"commands": commands, "scope": map[string]string{"type": "all_chat_administrators"}}, nil); err != nil {
+		return err
+	}
+	if err := r.tg.Call(ctx, "setMyCommands", map[string]any{"commands": []map[string]string{{"command": "report", "description": "举报回复的消息"}}, "scope": map[string]string{"type": "all_group_chats"}}, nil); err != nil {
+		return err
+	}
+	if err := r.tg.Call(ctx, "setMyCommands", map[string]any{"commands": []map[string]string{{"command": "penalties", "description": "查询处罚记录"}, {"command": "appeal", "description": "提交处罚申诉"}}, "scope": map[string]string{"type": "all_private_chats"}}, nil); err != nil {
+		return err
+	}
+	if err := r.tg.Call(ctx, "deleteMyCommands", map[string]any{"scope": map[string]string{"type": "default"}}, nil); err != nil {
 		return err
 	}
 	r.configMu.Lock()
@@ -302,11 +317,40 @@ func (r *Runtime) runTasks(ctx context.Context) {
 	start(r.scheduledRestrictionsLoop)
 	start(r.adminSyncLoop)
 	start(r.telegramConfigLoop)
+	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Minute, "retention", r.retentionMaintenance) })
+	start(func(ctx context.Context) { r.runInterval(ctx, time.Minute, "webhook", r.checkWebhook) })
+	start(func(ctx context.Context) { r.runInterval(ctx, 5*time.Second, "warning_recovery", r.recoverWarnings) })
+	start(func(ctx context.Context) {
+		r.runInterval(ctx, 5*time.Second, "review_decisions", r.processReviewDecisions)
+	})
+	for i := 0; i < contentWorkerCount(); i++ {
+		index := i
+		start(func(ctx context.Context) { r.contentWorker(ctx, index) })
+	}
+	start(func(ctx context.Context) {
+		r.runInterval(ctx, 5*time.Second, "guard_leave", func(ctx context.Context) error {
+			items, err := r.queryMaps(ctx, "SELECT chat_id FROM group_join_requests WHERE leave_status='pending' AND (leave_retry_at IS NULL OR leave_retry_at<=UTC_TIMESTAMP()) ORDER BY updated_at LIMIT 25")
+			if err != nil {
+				return err
+			}
+			for _, item := range items {
+				if err := groupguard.RecoverLeave(ctx, r.db, r.tg, telegram.Int64(item["chat_id"])); err != nil {
+					slog.Warn("group leave recovery failed", "chat_id", item["chat_id"], "error", err)
+				}
+			}
+			return nil
+		})
+	})
 	workers.Wait()
 }
 
 func (r *Runtime) messageDeleteLoop(ctx context.Context) {
-	r.runInterval(ctx, 5*time.Second, "message_delete", r.processMessageDeletes)
+	r.runInterval(ctx, 5*time.Second, "message_delete", func(ctx context.Context) error {
+		if err := r.processNotifications(ctx); err != nil {
+			return err
+		}
+		return r.processMessageDeletes(ctx)
+	})
 }
 
 func (r *Runtime) verificationExpiryLoop(ctx context.Context) {
@@ -342,9 +386,24 @@ func (r *Runtime) telegramConfigLoop(ctx context.Context) {
 }
 
 func (r *Runtime) runInterval(ctx context.Context, interval time.Duration, taskName string, fn func(context.Context) error) {
+	var lastBeat time.Time
 	for {
-		if err := fn(ctx); err != nil {
+		err := runTaskSafely(ctx, fn)
+		if err != nil {
 			slog.Warn("Go Bot background task failed", "task", taskName, "error", err)
+		}
+		var detail any
+		if err != nil {
+			detail = truncate(err.Error(), 2000)
+		}
+		if err != nil || time.Since(lastBeat) > 30*time.Second {
+			_, saveErr := r.db.ExecContext(ctx, "INSERT INTO task_heartbeats (task_name,heartbeat_at,success_at,last_error,failures) VALUES (?,UTC_TIMESTAMP(),IF(? IS NULL,UTC_TIMESTAMP(),NULL),?,?) ON DUPLICATE KEY UPDATE heartbeat_at=UTC_TIMESTAMP(),success_at=IF(VALUES(last_error) IS NULL,UTC_TIMESTAMP(),success_at),last_error=VALUES(last_error),failures=failures+VALUES(failures)", taskName, detail, detail, boolInt(err != nil))
+			if saveErr != nil && ctx.Err() == nil {
+				slog.Warn("task heartbeat failed", "task", taskName, "error", saveErr)
+			}
+			if saveErr == nil {
+				lastBeat = time.Now()
+			}
 		}
 		timer := time.NewTimer(interval)
 		select {
@@ -354,6 +413,15 @@ func (r *Runtime) runInterval(ctx context.Context, interval time.Duration, taskN
 		case <-timer.C:
 		}
 	}
+}
+
+func runTaskSafely(ctx context.Context, fn func(context.Context) error) (err error) {
+	defer func() {
+		if value := recover(); value != nil {
+			err = fmt.Errorf("background task panic: %v", value)
+		}
+	}()
+	return fn(ctx)
 }
 
 func envInt(key string, fallback int) int {

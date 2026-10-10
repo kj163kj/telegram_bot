@@ -69,10 +69,10 @@ const weightOptions = [1, 2, 3, 4, 5, 8, 10].map((value) => ({
 
 const numericEditors = {
   auto_delete_long_text_length: { title: '长文本字数', description: '达到该字数时视为长文本，范围 100 至 10000', min: 100, max: 10000 },
-  long_text_action_duration_seconds: { title: '长消息处罚时长', description: '临时禁言动作持续秒数，范围 30 至 86400 秒', min: 30, max: 86400 },
+  long_text_action_duration_seconds: { title: '长消息处罚时长', description: '临时禁言时长，范围 60 秒至 30 天', min: 60, max: 2592000 },
   rate_limit_window_seconds: { title: '统计窗口', description: '统计最近多少秒内的消息，范围 10 至 3600 秒', min: 10, max: 3600 },
   rate_limit_max_weight: { title: '最大消息权重', description: '窗口内允许的累计消息权重，范围 1 至 1000', min: 1, max: 1000 },
-  rate_limit_restrict_seconds: { title: '限制时长', description: '超限后禁止发言的秒数，范围 30 至 86400 秒', min: 30, max: 86400 }
+  rate_limit_restrict_seconds: { title: '限制时长', description: '超限后禁言时长，范围 60 秒至 30 天', min: 60, max: 2592000 }
 }
 
 const longTextActions = [

@@ -10,7 +10,10 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"telegram-verify/go-backend/internal/actions"
 )
 
 type TokenLoader interface {
@@ -18,9 +21,13 @@ type TokenLoader interface {
 }
 
 type Client struct {
-	baseURL string
-	tokens  TokenLoader
-	http    *http.Client
+	baseURL      string
+	tokens       TokenLoader
+	http         *http.Client
+	calls        atomic.Uint64
+	failures     atomic.Uint64
+	rateLimited  atomic.Uint64
+	latencyNanos atomic.Uint64
 }
 
 // BotTokenLoader is kept deliberately small so the client can be used by both
@@ -55,6 +62,76 @@ func NewClient(baseURL string, tokens TokenLoader, timeout time.Duration) *Clien
 }
 
 func (c *Client) Call(ctx context.Context, method string, payload any, result any) error {
+	if strings.HasPrefix(method, "get") || method == "answerCallbackQuery" || method == "setWebhook" || method == "deleteWebhook" {
+		return c.call(ctx, method, payload, result)
+	}
+	err := actions.Execute(ctx, method, payload, result, func(frozen json.RawMessage, target any) error { return c.call(ctx, method, frozen, target) }, func(err error) bool { var apiErr *APIError; return errors.As(err, &apiErr) })
+	if errors.Is(err, actions.ErrUnknown) {
+		frozen, loadErr := actions.FrozenPayload(ctx, method, payload)
+		if loadErr != nil {
+			return err
+		}
+		confirmed, lookupErr := c.reconcileMutation(ctx, method, frozen)
+		if lookupErr == nil && confirmed {
+			return actions.Confirm(ctx, method, payload, true)
+		}
+	}
+	return err
+}
+
+func (c *Client) reconcileMutation(ctx context.Context, method string, payload any) (bool, error) {
+	if method != "banChatMember" && method != "unbanChatMember" && method != "restrictChatMember" {
+		return false, nil
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return false, err
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return false, err
+	}
+	member, err := c.GetChatMember(ctx, fields["chat_id"], Int64(fields["user_id"]))
+	if err != nil {
+		return false, err
+	}
+	state, _ := member["status"].(string)
+	switch method {
+	case "banChatMember":
+		if fields["revoke_messages"] == true {
+			return false, nil
+		}
+		return state == "kicked" && Int64(member["until_date"]) == Int64(fields["until_date"]), nil
+	case "unbanChatMember":
+		return state == "left", nil
+	case "restrictChatMember":
+		permissions, ok := fields["permissions"].(map[string]any)
+		if !ok || state != "restricted" || Int64(member["until_date"]) != Int64(fields["until_date"]) {
+			return false, nil
+		}
+		for field, wanted := range permissions {
+			if current, ok := member[field].(bool); !ok || current != wanted {
+				return false, nil
+			}
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+func (c *Client) call(ctx context.Context, method string, payload any, result any) (err error) {
+	started := time.Now()
+	c.calls.Add(1)
+	defer func() {
+		c.latencyNanos.Add(uint64(time.Since(started)))
+		if err != nil {
+			c.failures.Add(1)
+			var apiErr *APIError
+			if errors.As(err, &apiErr) && (apiErr.ErrorCode == 429 || apiErr.StatusCode == 429) {
+				c.rateLimited.Add(1)
+			}
+		}
+	}()
 	token, err := c.tokens.BotToken(ctx)
 	if err != nil {
 		return err
@@ -70,7 +147,7 @@ func (c *Client) Call(ctx context.Context, method string, payload any, result an
 	req.Header.Set("Content-Type", "application/json")
 	response, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return redactedTransportError{cause: err, text: strings.ReplaceAll(err.Error(), token, "[redacted]")}
 	}
 	defer response.Body.Close()
 	responseBody, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
@@ -102,6 +179,18 @@ func (c *Client) Call(ctx context.Context, method string, payload any, result an
 	}
 	return nil
 }
+
+func (c *Client) Metrics() map[string]uint64 {
+	return map[string]uint64{"calls_total": c.calls.Load(), "failures_total": c.failures.Load(), "rate_limited_total": c.rateLimited.Load(), "latency_nanoseconds_total": c.latencyNanos.Load()}
+}
+
+type redactedTransportError struct {
+	cause error
+	text  string
+}
+
+func (e redactedTransportError) Error() string { return e.text }
+func (e redactedTransportError) Unwrap() error { return e.cause }
 
 func (c *Client) SendMessage(ctx context.Context, chatID any, text string, extra map[string]any) (map[string]any, error) {
 	payload := map[string]any{"chat_id": chatID, "text": text}

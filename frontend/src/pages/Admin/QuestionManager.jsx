@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Check, CheckCircle2, Circle, FileQuestion, ListChecks, Pencil, Plus, Power, Trash2, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Check, CheckCircle2, ChevronLeft, ChevronRight, Circle, Download, FileQuestion, ListChecks, Pencil, Plus, Power, Trash2, Upload, X } from 'lucide-react'
 import { adminApi } from '../../api.js'
 
 const blank = {
@@ -15,15 +15,30 @@ export default function QuestionManager({ chatId = 0, group }) {
   const [editing, setEditing] = useState(null)
   const [showEditor, setShowEditor] = useState(false)
   const [error, setError] = useState('')
+  const [page, setPage] = useState(1)
+  const [query, setQuery] = useState('')
+  const [total, setTotal] = useState(0)
+  const [pages, setPages] = useState(1)
+  const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
+  const requestRef = useRef(null)
+  const importRef = useRef(null)
 
   async function load() {
-    const data = await adminApi.questions(chatId)
+    requestRef.current?.abort()
+    const controller = new AbortController()
+    requestRef.current = controller
+    const data = await adminApi.questions(chatId, page, query, controller.signal)
+    if (controller.signal.aborted) return
     setItems(data.items || [])
+    setTotal(data.total || 0)
+    setPages(data.pages || 1)
   }
 
   useEffect(() => {
-    load().catch((err) => setError(err.message))
-  }, [chatId])
+    load().catch((err) => { if (err.name !== 'AbortError') setError(err.message) })
+    return () => requestRef.current?.abort()
+  }, [chatId, page, query])
 
   function update(key, value) {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -43,7 +58,8 @@ export default function QuestionManager({ chatId = 0, group }) {
   function removeOption(index) {
     setForm((prev) => {
       const options = prev.options.filter((_, optionIndex) => optionIndex !== index)
-      return { ...prev, options, answer_index: Math.min(prev.answer_index, options.length - 1) }
+      const answer_index = prev.answer_index === index ? -1 : prev.answer_index > index ? prev.answer_index - 1 : prev.answer_index
+      return { ...prev, options, answer_index }
     })
   }
 
@@ -68,25 +84,61 @@ export default function QuestionManager({ chatId = 0, group }) {
   async function save(event) {
     event.preventDefault()
     const options = form.options.map((option) => option.trim())
-    if (!form.content.trim() || options.length < 2 || options.some((option) => !option)) {
+    if (!form.content.trim() || options.length < 2 || options.some((option) => !option) || form.answer_index < 0) {
       setError('请填写题目和至少两个选项')
       return
     }
-    const payload = { ...form, content: form.content.trim(), options, chat_id: chatId, active: Number(form.active ?? 1) }
-    if (editing) await adminApi.updateQuestion(editing.id, payload)
-    else await adminApi.createQuestion(payload)
-    closeEditor()
-    await load()
+    const payload = { ...form, content: form.content.trim(), options, chat_id: chatId, active: Number(form.active ?? 1), expected_version: editing?.version }
+    await mutate(async () => {
+      if (editing) await adminApi.updateQuestion(editing.id, payload)
+      else await adminApi.createQuestion(payload)
+      closeEditor()
+      await load()
+    })
   }
 
   async function remove(id) {
-    await adminApi.deleteQuestion(id)
-    await load()
+    if (!window.confirm('确认删除这道题目？')) return
+    await mutate(async () => { await adminApi.deleteQuestion(id); await load() })
   }
 
   async function toggle(id) {
-    await adminApi.toggleQuestion(id)
-    await load()
+    await mutate(async () => { await adminApi.toggleQuestion(id); await load() })
+  }
+
+  async function mutate(operation) {
+    if (busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
+    setError('')
+    try { await operation() } catch (err) { setError(err.message) } finally { busyRef.current = false; setBusy(false) }
+  }
+
+  async function exportBank() {
+    await mutate(async () => {
+      const data = await adminApi.exportQuestions(chatId)
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `questions-${chatId}.json`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    })
+  }
+
+  async function importBank(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    await mutate(async () => {
+      if (file.size > 2 * 1024 * 1024) throw new Error('导入文件不能超过 2 MB')
+      const data = JSON.parse(await file.text())
+      const imported = Array.isArray(data) ? data : data.items
+      const preview = await adminApi.importQuestions(chatId, imported, true)
+      if (!window.confirm(`已校验 ${preview.count} 道题目。确认导入当前群？`)) return
+      await adminApi.importQuestions(chatId, imported, false)
+      await load()
+    })
   }
 
   return (
@@ -96,12 +148,16 @@ export default function QuestionManager({ chatId = 0, group }) {
           <span className="nm-manager-mini-icon"><ListChecks size={16} /></span>
           <span>
             <h1>题库管理</h1>
-            <small>{items.length} 道题目</small>
+            <small>{total} 道题目</small>
           </span>
         </div>
-        <button className="primary-button compact nm-manager-add" onClick={() => openEditor()}><Plus size={16} />新增题目</button>
+        <input type="file" accept="application/json,.json" hidden ref={importRef} onChange={importBank} />
+        <button className="icon-button" disabled={busy} title="导出题库" onClick={exportBank}><Download size={18} /></button>
+        <button className="icon-button" disabled={busy} title="导入题库" onClick={() => importRef.current?.click()}><Upload size={18} /></button>
+        <button className="primary-button compact nm-manager-add" disabled={busy} onClick={() => openEditor()}><Plus size={16} />新增题目</button>
       </header>
       {error && <p className="error-text">{error}</p>}
+      <input aria-label="搜索题目" placeholder="搜索题目" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} />
       <div className="manager-layout single-column">
         <section className="settings-list">
           <div className="feature-intro compact-intro">
@@ -126,8 +182,8 @@ export default function QuestionManager({ chatId = 0, group }) {
               </div>
               <footer>
                 <button className="secondary-button compact" onClick={() => openEditor(item)}><Pencil size={15} />编辑</button>
-                <button className="secondary-button compact" onClick={() => toggle(item.id)}><Power size={15} />{item.active ? '停用' : '启用'}</button>
-                <button className="icon-button danger" onClick={() => remove(item.id)} title="删除"><Trash2 size={18} /></button>
+                <button className="secondary-button compact" disabled={busy} onClick={() => toggle(item.id)}><Power size={15} />{item.active ? '停用' : '启用'}</button>
+                <button className="icon-button danger" disabled={busy} onClick={() => remove(item.id)} title="删除"><Trash2 size={18} /></button>
               </footer>
             </article>
           ))}
@@ -140,6 +196,11 @@ export default function QuestionManager({ chatId = 0, group }) {
             </section>
           )}
         </section>
+      </div>
+      <div className="question-actions">
+        <button className="icon-button" title="上一页" disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}><ChevronLeft size={18} /></button>
+        <span>{page} / {pages}</span>
+        <button className="icon-button" title="下一页" disabled={page >= pages || busy} onClick={() => setPage(page + 1)}><ChevronRight size={18} /></button>
       </div>
       {showEditor && (
         <div className="sheet-backdrop" role="presentation" onMouseDown={closeEditor}>
@@ -191,7 +252,7 @@ export default function QuestionManager({ chatId = 0, group }) {
               <span className="nm-switch" aria-hidden="true"><i /></span>
             </button>
             <button className="secondary-button nm-sheet-wide-button" type="button" onClick={addOption}><Plus size={18} />添加选项</button>
-            <button className="primary-button" type="submit">{editing ? <Check size={18} /> : <Plus size={18} />}{editing ? '保存题目' : '创建题目'}</button>
+            <button className="primary-button" disabled={busy} type="submit">{editing ? <Check size={18} /> : <Plus size={18} />}{editing ? '保存题目' : '创建题目'}</button>
           </form>
         </div>
       )}

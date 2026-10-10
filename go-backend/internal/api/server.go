@@ -73,6 +73,15 @@ func (s *Server) routes() chi.Router {
 		webutil.JSON(w, http.StatusOK, map[string]any{"ok": true, "service": "go-api"})
 	})
 	router.Get("/metrics", s.web.Metrics)
+	router.Get("/health/ready", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		if s.store.DB().PingContext(ctx) != nil {
+			webutil.JSON(w, 503, map[string]any{"ok": false, "database": "unavailable"})
+			return
+		}
+		webutil.JSON(w, 200, map[string]any{"ok": true, "database": "ready"})
+	})
 	if s.cfg.EnablePprof {
 		router.HandleFunc("/debug/pprof/", pprof.Index)
 		router.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
@@ -144,6 +153,8 @@ func (s *Server) protectedAdminRoutes(router chi.Router) {
 	router.Get("/setup-status", s.setupStatus)
 	router.Post("/initial-setup", s.initialSetup)
 	router.Get("/me", s.me)
+	router.Post("/logout", s.logout)
+	router.Post("/reauthenticate", s.reauthenticate)
 	router.Post("/change-password", s.changePassword)
 	router.Post("/change-username", s.changeUsername)
 	router.Post("/complete-first-login", s.completeFirstLogin)
@@ -154,11 +165,18 @@ func (s *Server) protectedAdminRoutes(router chi.Router) {
 	router.Get("/settings", s.getSettings)
 	router.Put("/settings", s.saveSettings)
 	router.Get("/groups", s.listGroups)
+	router.Post("/groups/settings/preview", s.previewBulkSettings)
+	router.Post("/groups/settings/apply", s.applyBulkSettings)
 	router.Get("/groups/{chatID}/settings", s.getGroupSettings)
+	router.Get("/groups/{chatID}/capabilities", s.groupCapabilities)
 	router.Put("/groups/{chatID}/settings", s.saveGroupSettings)
 	router.Patch("/groups/{chatID}/status", s.setGroupStatus)
+	router.Get("/groups/{chatID}/protection", s.getProtection)
+	router.Put("/groups/{chatID}/protection", s.setProtection)
 	s.registerQuestionRoutes(router)
 	s.registerRuleRoutes(router)
+	s.reviewRoutes(router)
+	s.taskRoutes(router)
 	s.registerManagementRoutes(router)
 	router.Get("/logs", s.logs)
 	router.Get("/stats", s.stats)
@@ -223,9 +241,10 @@ func requireSuper(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (s *Server) requireChat(w http.ResponseWriter, r *http.Request, chatID int64) bool {
-	allowed, err := s.store.CanAccessChat(r.Context(), currentAdmin(r), chatID)
+	admin := currentAdmin(r)
+	allowed, err := s.chatAuthorization(r.Context(), admin, chatID)
 	if err != nil {
-		internalError(w, err)
+		writeAPIError(w, err)
 		return false
 	}
 	if !allowed {

@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, ClipboardList, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Terminal, Trash2, UserCog, UserRound, Users } from 'lucide-react'
-import { adminApi } from '../../api.js'
+import { adminApi, cancelAdminReads } from '../../api.js'
 import Login from './Login.jsx'
 import Dashboard from './Dashboard.jsx'
 import QuestionManager from './QuestionManager.jsx'
@@ -16,6 +16,9 @@ import ScheduledRestrictionManager from './ScheduledRestrictionManager.jsx'
 import ProfileManager from './ProfileManager.jsx'
 import LeaveSettingsManager from './LeaveSettingsManager.jsx'
 import MessageControlManager from './MessageControlManager.jsx'
+import SafetyManager from './SafetyManager.jsx'
+import BulkSettings from './BulkSettings.jsx'
+import useDraftProtection from './useDraftProtection.js'
 import InitialSetup from './InitialSetup.jsx'
 
 function navigateAdmin(path) {
@@ -24,6 +27,7 @@ function navigateAdmin(path) {
 }
 
 const groupFeatures = [
+  { key: 'safety', label: '群安全', description: '申请量告警与成员观察', icon: ShieldAlert },
   { key: 'dashboard', label: '数据', description: '查看审核状态和待审申请', icon: BarChart3 },
   { key: 'questions', label: '题库', description: '管理当前群的验证题目', icon: ListChecks },
   { key: 'keywords', label: '关键词', description: '检测违规内容并自动处罚', icon: ShieldAlert },
@@ -44,6 +48,7 @@ const rootSections = [
 ]
 
 const settingsFeatures = [
+  { key: 'bulk', label: '批量配置', description: '逐群预览与恢复默认值', icon: ListChecks },
   { key: 'appearance', label: '个性化', description: 'Logo / 名称 / 字体', icon: Palette },
   { key: 'system', label: '系统密钥', description: 'Telegram Bot Token', icon: KeyRound },
   { key: 'self_delete', label: '自删功能', description: '机器人消息定时删除', icon: Trash2 },
@@ -56,6 +61,8 @@ const GROUP_ORDER_KEY = 'admin_group_order_v1'
 const PINNED_GROUPS_KEY = 'admin_pinned_groups_v1'
 
 export default function Admin({ appearance, onAppearanceChange }) {
+  useDraftProtection()
+  const [pendingRequests, setPendingRequests] = useState(0)
   const [token, setToken] = useState(localStorage.getItem('admin_token'))
   const [showLogin, setShowLogin] = useState(() => (
     !localStorage.getItem('admin_token') || window.location.pathname === '/admin/login'
@@ -72,9 +79,19 @@ export default function Admin({ appearance, onAppearanceChange }) {
   const [draggedGroupId, setDraggedGroupId] = useState(null)
   const [error, setError] = useState('')
 
+  useLayoutEffect(() => () => cancelAdminReads(), [rootSection, feature, chatId])
+
   const isSuperAdmin = currentUser?.role === 'super_admin'
   const visibleRootSections = isSuperAdmin ? rootSections : rootSections.filter((item) => !['settings', 'users'].includes(item.key))
   const visibleSettingsFeatures = isSuperAdmin ? settingsFeatures : []
+
+  useEffect(() => {
+    const report = (event) => setError(event.detail.message)
+    const pending = (event) => setPendingRequests(event.detail)
+    window.addEventListener('api-error', report)
+    window.addEventListener('api-pending', pending)
+    return () => { window.removeEventListener('api-error', report); window.removeEventListener('api-pending', pending) }
+  }, [])
 
   useEffect(() => {
     if (!token) {
@@ -110,7 +127,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
       return
     }
     adminApi.setupStatus()
-      .then((data) => setSetupState({ required: Boolean(data.setup_required), values: data.values || {} }))
+      .then((data) => setSetupState({ required: Boolean(data.setup_required), values: { ...data.values, has_secret: data.has_secret || {} } }))
       .catch((err) => setError(err.message))
   }, [token, currentUser])
 
@@ -156,7 +173,8 @@ export default function Admin({ appearance, onAppearanceChange }) {
     )
   }
 
-  function logout() {
+  async function logout() {
+    try { await adminApi.logout() } catch (err) { if (err.status !== 401) { window.alert(err.message); return } }
     localStorage.removeItem('admin_token')
     setToken(null)
     setCurrentUser(null)
@@ -491,20 +509,23 @@ export default function Admin({ appearance, onAppearanceChange }) {
         </section>
 
         <div className="feature-stage-wrap">
-          <div className="admin-stage">
-            {rootSection === 'settings' && <Settings key={`settings-${feature}`} section={feature} onAppearanceChange={onAppearanceChange} />}
-            {rootSection === 'groups' && feature === 'dashboard' && <Dashboard chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'questions' && <QuestionManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'keywords' && <KeywordManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'commands' && <CommandManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'scheduled_restrictions' && <ScheduledRestrictionManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'message_control' && <MessageControlManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'logs' && <LogManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'spam_filter' && <SpamFilterManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'bot_admins' && <GroupBotAdminsManager chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'leave_settings' && <LeaveSettingsManager chatId={chatId || 0} group={selectedGroup} />}
+          <fieldset className="admin-stage" disabled={pendingRequests > 0} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }} aria-busy={pendingRequests > 0}>
+            {rootSection === 'settings' && feature === 'bulk' && <BulkSettings groups={groups} />}
+            {rootSection === 'settings' && feature !== 'bulk' && <Settings key={`settings-${feature}`} section={feature} onAppearanceChange={onAppearanceChange} />}
+            {rootSection === 'groups' && feature === 'dashboard' && <Dashboard key={chatId} chatId={chatId || 0} group={selectedGroup} currentUser={currentUser} />}
+            {rootSection === 'groups' && feature === 'safety' && <SafetyManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'questions' && <QuestionManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'keywords' && <KeywordManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'commands' && <CommandManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'scheduled_restrictions' && <ScheduledRestrictionManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'message_control' && <MessageControlManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'logs' && <LogManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'spam_filter' && <SpamFilterManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'bot_admins' && <GroupBotAdminsManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'leave_settings' && <LeaveSettingsManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'rules' && (
               <GroupManager
+                key={chatId}
                 chatId={chatId || 0}
                 group={selectedGroup}
                 onGroupUpdate={(nextGroup) => {
@@ -512,8 +533,8 @@ export default function Admin({ appearance, onAppearanceChange }) {
                 }}
               />
             )}
-          </div>
-          <div className="feature-modal-root" id="admin-feature-modal-root" />
+          </fieldset>
+          <fieldset className="feature-modal-root" id="admin-feature-modal-root" disabled={pendingRequests > 0} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }} />
         </div>
       </section>}
       {!hasFeaturePane && <div className="feature-modal-root" id="admin-feature-modal-root" />}
@@ -589,11 +610,12 @@ function featureSubtitle(feature, group) {
 
 function settingsSubtitle(feature) {
   return {
+    bulk: '恢复所选群的默认配置',
     appearance: '自定义后台和验证页的 Logo、网站名称与全局字体。',
     system: '配置 Telegram Bot Token，所有群共用这一份 Bot 凭据。',
     self_delete: '最高优先级的全局消息自删规则，机器人发送后按设定时间删除。',
     group_guard: '限制 Bot 被添加到新群，并由超级管理员在私聊或后台处理待审批群组。',
     captcha: '选择一种人机验证服务，并只维护当前服务需要的密钥。',
-    ai_models: '保存多个 AI 模型配置，当前仅用于后台管理，不参与业务调用。'
+    ai_models: '审核模型与调用限额'
   }[feature] || '修改跨群安全配置，所有群即时读取数据库配置。'
 }

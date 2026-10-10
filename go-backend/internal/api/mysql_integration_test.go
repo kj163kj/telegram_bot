@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -67,14 +68,25 @@ func TestMySQLLoginContract(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("settings status=%d body=%s", response.Code, response.Body.String())
 	}
+	var rowVersion int64
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodGet} {
 		request = httptest.NewRequest(method, "/api/admin/groups/0/message-control", strings.NewReader(`{"long_text_reply":"test reply","rate_limit_reply":"rate reply"}`))
 		request.Header.Set("Authorization", "Bearer "+token)
+		if method == http.MethodPut {
+			request.Header.Set("X-Expected-Version", fmt.Sprint(rowVersion))
+		}
 		response = httptest.NewRecorder()
 		server.ServeHTTP(response, request)
 		if response.Code != http.StatusOK {
 			t.Fatalf("message-control %s status=%d body=%s", method, response.Code, response.Body.String())
 		}
+		var saved struct {
+			Version int64 `json:"version"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &saved); err != nil {
+			t.Fatal(err)
+		}
+		rowVersion = saved.Version
 	}
 	legacyHash, err := auth.HashPassword("123456")
 	if err != nil {
@@ -113,7 +125,7 @@ func TestMySQLQuizFlow(t *testing.T) {
 	fakeExternal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if request.URL.Path == "/captcha" {
-			_ = json.NewEncoder(w).Encode(map[string]any{"success": true})
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "hostname": "example.test", "challenge_ts": time.Now().UTC().Format(time.RFC3339), "action": "telegram_join_verify"})
 			return
 		}
 		method := request.URL.Path[strings.LastIndex(request.URL.Path, "/")+1:]
@@ -149,8 +161,9 @@ func TestMySQLQuizFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := store.New(db, time.Second)
+	_, _ = db.ExecContext(ctx, "DELETE FROM captcha_consumed")
 	if err := data.UpdateSettings(ctx, map[string]string{
-		"bot_token": botToken, "captcha_provider": "turnstile", "cf_turnstile_secret": "test-secret",
+		"bot_token": botToken, "captcha_provider": "turnstile", "cf_turnstile_secret": "test-secret", "site_url": "https://example.test",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +184,12 @@ func TestMySQLQuizFlow(t *testing.T) {
 	questionID, _ := result.LastInsertId()
 	token := "quiz-flow-token-920101"
 	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_tokens WHERE token=?", token)
+	_, _ = db.ExecContext(ctx, "DELETE FROM action_ledger WHERE event_key=?", "verify:"+token)
+	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_logs WHERE verification_token=?", token)
+	_, _ = db.ExecContext(ctx, "DELETE FROM verification_completions WHERE token=?", token)
+	_, _ = db.ExecContext(ctx, "DELETE FROM action_ledger WHERE event_key=?", "verify:"+token+":completion")
 	_, err = db.ExecContext(ctx, `INSERT INTO quiz_tokens (token,user_id,chat_id,tg_user_chat_id,group_message_id,username,first_name,verification_mode,expires_at) VALUES (?,?,?,?,?,?,?,?,UTC_TIMESTAMP()+INTERVAL 10 MINUTE)`, token, userID, chatID, userID, 880000, "quiz_user", "Quiz", "full_quiz")
+	_, _ = db.ExecContext(ctx, `INSERT INTO verification_current (chat_id,user_id,token) VALUES (?,?,?) ON DUPLICATE KEY UPDATE token=VALUES(token)`, chatID, userID, token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,13 +230,19 @@ func TestMySQLQuizFlow(t *testing.T) {
 	calls.payloads = nil
 	calls.Unlock()
 	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_tokens WHERE token=?", channelToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM action_ledger WHERE event_key=?", "verify:"+channelToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_logs WHERE verification_token=?", channelToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM verification_completions WHERE token=?", channelToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM action_ledger WHERE event_key=?", "verify:"+channelToken+":completion")
 	_, err = db.ExecContext(ctx, `INSERT INTO quiz_tokens (token,user_id,chat_id,tg_user_chat_id,group_message_id,private_message_id,username,first_name,verification_mode,expires_at) VALUES (?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP()+INTERVAL 10 MINUTE)`, channelToken, userID, chatID, userID, 880020, 880021, "quiz_user", "Quiz", "full_quiz")
+	_, _ = db.ExecContext(ctx, `UPDATE verification_current SET token=? WHERE chat_id=? AND user_id=?`, channelToken, chatID, userID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertJSONStatus(t, handler, http.MethodPost, "/api/quiz/validate-token", map[string]any{"token": channelToken, "init_data": initData}, http.StatusOK, nil)
 	assertJSONStatus(t, handler, http.MethodPost, "/api/quiz/captcha-verify", map[string]any{"token": channelToken, "response_token": "captcha-channel-once", "provider": "turnstile"}, http.StatusOK, nil)
 	channelSubmission := map[string]any{}
+	assertJSONStatus(t, handler, http.MethodGet, "/api/quiz/questions?token="+channelToken, nil, http.StatusOK, nil)
 	assertJSONStatus(t, handler, http.MethodPost, "/api/quiz/submit", map[string]any{"token": channelToken, "answers": map[string]string{strconv.FormatInt(questionID, 10): "0"}}, http.StatusOK, &channelSubmission)
 	if channelSubmission["passed"] != true || channelSubmission["approved"] != false || channelSubmission["channel_join_required"] != true {
 		t.Fatalf("unexpected channel-pending submission response: %#v", channelSubmission)
@@ -260,7 +284,12 @@ func TestMySQLQuizFlow(t *testing.T) {
 	calls.payloads = nil
 	calls.Unlock()
 	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_tokens WHERE token=?", failedToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM action_ledger WHERE event_key=?", "verify:"+failedToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM quiz_logs WHERE verification_token=?", failedToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM verification_completions WHERE token=?", failedToken)
+	_, _ = db.ExecContext(ctx, "DELETE FROM action_ledger WHERE event_key=?", "verify:"+failedToken+":completion")
 	_, err = db.ExecContext(ctx, `INSERT INTO quiz_tokens (token,user_id,chat_id,tg_user_chat_id,group_message_id,private_message_id,username,first_name,verification_mode,expires_at) VALUES (?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP()+INTERVAL 10 MINUTE)`, failedToken, userID, chatID, userID, 880010, 880011, "quiz_user", "Quiz", "full_quiz")
+	_, _ = db.ExecContext(ctx, `UPDATE verification_current SET token=? WHERE chat_id=? AND user_id=?`, failedToken, chatID, userID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,6 +297,7 @@ func TestMySQLQuizFlow(t *testing.T) {
 	assertJSONStatus(t, handler, http.MethodPost, "/api/quiz/validate-token", map[string]any{"token": failedToken, "init_data": failedInitData}, http.StatusOK, nil)
 	assertJSONStatus(t, handler, http.MethodPost, "/api/quiz/captcha-verify", map[string]any{"token": failedToken, "response_token": "captcha-failed-once", "provider": "turnstile"}, http.StatusOK, nil)
 	failedSubmission := map[string]any{}
+	assertJSONStatus(t, handler, http.MethodGet, "/api/quiz/questions?token="+failedToken, nil, http.StatusOK, nil)
 	assertJSONStatus(t, handler, http.MethodPost, "/api/quiz/submit", map[string]any{"token": failedToken, "answers": map[string]string{strconv.FormatInt(questionID, 10): "1"}}, http.StatusOK, &failedSubmission)
 	if failedSubmission["passed"] != false || failedSubmission["approved"] != false {
 		t.Fatalf("unexpected failed submission response: %#v", failedSubmission)
@@ -276,7 +306,7 @@ func TestMySQLQuizFlow(t *testing.T) {
 	failureMethods := append([]string(nil), calls.methods...)
 	failurePayloads := append([]map[string]any(nil), calls.payloads...)
 	calls.Unlock()
-	wantOrder := []string{"deleteMessage", "deleteMessage", "declineChatJoinRequest", "banChatMember", "sendMessage", "sendMessage"}
+	wantOrder := []string{"getChatMember", "declineChatJoinRequest", "getChatMember", "banChatMember", "sendMessage", "sendMessage"}
 	if len(failureMethods) < len(wantOrder) {
 		t.Fatalf("verification failure calls=%v, want prefix %v", failureMethods, wantOrder)
 	}
@@ -285,8 +315,9 @@ func TestMySQLQuizFlow(t *testing.T) {
 			t.Fatalf("verification failure calls=%v, want prefix %v", failureMethods, wantOrder)
 		}
 	}
-	if int64(failurePayloads[0]["message_id"].(float64)) != 880010 || int64(failurePayloads[1]["message_id"].(float64)) != 880011 {
-		t.Fatalf("verification messages were not deleted first: %#v", failurePayloads[:2])
+	var queued int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM bot_message_delete_queue WHERE chat_id IN (?,?) AND message_id IN (880010,880011)", chatID, userID).Scan(&queued); err != nil || queued != 2 {
+		t.Fatalf("cleanup was not persisted: %d %v", queued, err)
 	}
 	banUntil, ok := failurePayloads[3]["until_date"].(float64)
 	if !ok || int64(banUntil) <= time.Now().Unix() {
@@ -309,7 +340,7 @@ func signedInitData(botToken string, userID int64) string {
 	return values.Encode()
 }
 
-func assertJSONStatus(t *testing.T, handler http.Handler, method, path string, payload any, expected int, target any) {
+func assertJSONStatus(t *testing.T, handler http.Handler, method, path string, payload any, expected int, target any, initData ...string) {
 	t.Helper()
 	var body bytes.Buffer
 	if payload != nil {
@@ -319,6 +350,11 @@ func assertJSONStatus(t *testing.T, handler http.Handler, method, path string, p
 	}
 	request := httptest.NewRequest(method, path, &body)
 	request.Header.Set("Content-Type", "application/json")
+	identity := signedInitData("quiz-flow-token", 920101)
+	if len(initData) > 0 {
+		identity = initData[0]
+	}
+	request.Header.Set("X-Telegram-Init-Data", identity)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != expected {

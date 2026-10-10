@@ -10,7 +10,7 @@ export function SettingRow({ icon: Icon, title, description, value, onClick, dan
   ].filter(Boolean).join(' ')
 
   return (
-    <button className={className} type="button" onClick={onClick}>
+    <button className={className} type="button" aria-label={toggle ? `${title} ${value}` : undefined} aria-pressed={toggle ? active : undefined} onClick={onClick}>
       <span className="setting-icon">{Icon && <Icon size={18} />}</span>
       <span className="setting-copy">
         <strong>{title}</strong>
@@ -47,10 +47,14 @@ export function SettingSheet({
   onConfirm
 }) {
   const [draft, setDraft] = useState(value ?? '')
+  const [saving, setSaving] = useState(false)
+  const [submitError, setSubmitError] = useState('')
+  const submitting = useRef(false)
   const fieldRef = useRef(null)
 
   useEffect(() => {
     setDraft(value ?? '')
+    setSubmitError('')
   }, [value, open])
 
   useEffect(() => {
@@ -63,9 +67,14 @@ export function SettingSheet({
 
   if (!open) return null
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
-    onConfirm(draft)
+    if (submitting.current) return
+    submitting.current = true
+    setSaving(true)
+    setSubmitError('')
+    try { await onConfirm(draft) } catch (err) { setSubmitError(err.message) }
+    finally { submitting.current = false; setSaving(false) }
   }
 
   const field = type === 'select' ? (
@@ -127,10 +136,11 @@ export function SettingSheet({
             </div>
           ) : field}
           {error && <p className="error-text nm-setting-sheet-error">{error}</p>}
+          {submitError && <p className="error-text nm-setting-sheet-error">{submitError}</p>}
         </div>
         <footer className="nm-setting-sheet-actions">
           <button className="secondary-button" type="button" onClick={onClose}>取消</button>
-          <button className="primary-button" type="submit">{confirmText}</button>
+          <button className="primary-button" type="submit" disabled={saving}>{saving ? '保存中…' : confirmText}</button>
         </footer>
       </form>
     </div>

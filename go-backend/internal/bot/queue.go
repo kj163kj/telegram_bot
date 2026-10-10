@@ -6,9 +6,11 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"hash/fnv"
 	"log/slog"
 	"math/rand"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,6 +18,7 @@ import (
 
 	mysql "github.com/go-sql-driver/mysql"
 
+	"telegram-verify/go-backend/internal/actions"
 	"telegram-verify/go-backend/internal/telegram"
 )
 
@@ -39,6 +42,8 @@ type Queue struct {
 	claimMu sync.Mutex
 	randMu  sync.Mutex
 	rand    *rand.Rand
+	busy    []bool
+	owner   string
 }
 
 type queuedUpdate struct {
@@ -46,6 +51,7 @@ type queuedUpdate struct {
 	UpdateID int64
 	Shard    int
 	Payload  []byte
+	Attempts int
 }
 
 type Handler interface {
@@ -83,9 +89,13 @@ func NewQueue(db *sql.DB, tg *telegram.Client, handler Handler, cfg QueueConfig)
 	}
 	shards := make([]chan queuedUpdate, cfg.ShardCount)
 	for i := range shards {
-		shards[i] = make(chan queuedUpdate, cfg.ShardQueueSize)
+		shards[i] = make(chan queuedUpdate, 1)
 	}
-	return &Queue{db: db, tg: tg, handler: handler, shards: shards, cfg: cfg, rand: rand.New(rand.NewSource(time.Now().UnixNano()))}
+	owner, err := newToken()
+	if err != nil {
+		panic(err)
+	}
+	return &Queue{db: db, tg: tg, handler: handler, shards: shards, cfg: cfg, rand: rand.New(rand.NewSource(time.Now().UnixNano())), owner: owner, busy: make([]bool, cfg.ShardCount)}
 }
 
 func (q *Queue) Enqueue(ctx context.Context, updateID int64, payload []byte) error {
@@ -93,11 +103,38 @@ func (q *Queue) Enqueue(ctx context.Context, updateID int64, payload []byte) err
 		return errors.New("invalid update id")
 	}
 	shard := shardForUpdate(payload, len(q.shards))
+	var update Update
+	if err := json.Unmarshal(payload, &update); err != nil {
+		return err
+	}
+	groupID := update.ChatID()
+	if groupID == 0 {
+		groupID = update.SubjectID()
+	}
+	if groupID == 0 {
+		groupID = updateID
+	}
 	const maxAttempts = 4
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		_, err := q.db.ExecContext(ctx, `
-INSERT IGNORE INTO telegram_update_queue (update_id, shard_id, payload, status, available_at)
-VALUES (?, ?, ?, 'pending', UTC_TIMESTAMP())`, updateID, shard, payload)
+		tx, err := q.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `
+INSERT IGNORE INTO telegram_update_queue (update_id, shard_id, group_id,payload, status, available_at)
+VALUES (?, ?, ?,?, 'pending', UTC_TIMESTAMP())`, updateID, shard, groupID, payload)
+		if err == nil {
+			message := update.Message
+			if update.EditedMessage != nil {
+				message = update.EditedMessage
+			}
+			err = saveMessageVersion(ctx, tx, updateID, message)
+		}
+		if err == nil {
+			err = tx.Commit()
+		} else {
+			_ = tx.Rollback()
+		}
 		if err == nil {
 			return nil
 		}
@@ -170,17 +207,28 @@ func (q *Queue) Run(ctx context.Context) {
 func (q *Queue) dispatch(ctx context.Context) {
 	q.claimMu.Lock()
 	defer q.claimMu.Unlock()
+	_, _ = q.db.ExecContext(ctx, "UPDATE telegram_update_queue SET status='pending',lease_owner=NULL,lease_until=NULL WHERE status='processing' AND (lease_until IS NULL OR lease_until<UTC_TIMESTAMP())")
+	var available []int
+	for i, busy := range q.busy {
+		if !busy {
+			available = append(available, i)
+		}
+	}
+	if len(available) == 0 {
+		return
+	}
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		slog.Error("begin Telegram queue transaction", "error", err)
 		return
 	}
 	rows, err := tx.QueryContext(ctx, `
-SELECT id, update_id, shard_id, payload
-FROM telegram_update_queue
-WHERE status = 'pending' AND available_at <= UTC_TIMESTAMP()
-ORDER BY update_id
-LIMIT ? FOR UPDATE SKIP LOCKED`, q.cfg.PollBatchSize)
+SELECT q.id, q.update_id, q.shard_id, q.payload,q.attempts
+FROM telegram_update_queue q
+WHERE q.status = 'pending' AND q.available_at <= UTC_TIMESTAMP()
+AND NOT EXISTS (SELECT 1 FROM telegram_update_queue earlier WHERE earlier.group_id=q.group_id AND earlier.status IN ('pending','processing') AND earlier.update_id<q.update_id)
+ORDER BY q.available_at,q.update_id
+LIMIT ? FOR UPDATE SKIP LOCKED`, minInt(len(available), q.cfg.PollBatchSize))
 	if err != nil {
 		_ = tx.Rollback()
 		return
@@ -189,7 +237,7 @@ LIMIT ? FOR UPDATE SKIP LOCKED`, q.cfg.PollBatchSize)
 	ids := make([]int64, 0, q.cfg.PollBatchSize)
 	for rows.Next() {
 		var item queuedUpdate
-		if err := rows.Scan(&item.ID, &item.UpdateID, &item.Shard, &item.Payload); err != nil {
+		if err := rows.Scan(&item.ID, &item.UpdateID, &item.Shard, &item.Payload, &item.Attempts); err != nil {
 			continue
 		}
 		items = append(items, item)
@@ -201,12 +249,14 @@ LIMIT ? FOR UPDATE SKIP LOCKED`, q.cfg.PollBatchSize)
 		return
 	}
 	if len(ids) > 0 {
-		arguments := make([]any, len(ids))
+		arguments := make([]any, 0, len(ids)+2)
+		arguments = append(arguments, q.owner, int64((q.cfg.HandlerTimeout + 30*time.Second).Seconds()))
 		for index, id := range ids {
-			arguments[index] = id
+			_ = index
+			arguments = append(arguments, id)
 		}
 		placeholders := strings.TrimRight(strings.Repeat("?,", len(ids)), ",")
-		if _, err := tx.ExecContext(ctx, "UPDATE telegram_update_queue SET status = 'processing', updated_at = UTC_TIMESTAMP() WHERE id IN ("+placeholders+")", arguments...); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE telegram_update_queue SET status = 'processing', lease_owner=?,lease_until=UTC_TIMESTAMP()+INTERVAL ? SECOND,attempts=attempts+1,updated_at = UTC_TIMESTAMP() WHERE id IN ("+placeholders+")", arguments...); err != nil {
 			_ = tx.Rollback()
 			return
 		}
@@ -214,10 +264,9 @@ LIMIT ? FOR UPDATE SKIP LOCKED`, q.cfg.PollBatchSize)
 	if err := tx.Commit(); err != nil {
 		return
 	}
-	for _, item := range items {
-		if item.Shard < 0 || item.Shard >= len(q.shards) {
-			item.Shard = 0
-		}
+	for i, item := range items {
+		item.Shard = available[i]
+		q.busy[item.Shard] = true
 		select {
 		case q.shards[item.Shard] <- item:
 		case <-ctx.Done():
@@ -241,14 +290,15 @@ func (q *Queue) runShard(ctx context.Context, shard int, jobs <-chan queuedUpdat
 }
 
 func (q *Queue) process(parent context.Context, shard int, item queuedUpdate) {
+	defer func() { q.claimMu.Lock(); q.busy[shard] = false; q.claimMu.Unlock() }()
 	var update Update
 	if err := json.Unmarshal(item.Payload, &update); err != nil {
 		q.fail(item, 1, err, false)
 		return
 	}
-	for attempt := 1; attempt <= q.cfg.MaxAttempts; attempt++ {
+	for attempt := item.Attempts + 1; attempt <= q.cfg.MaxAttempts; attempt++ {
 		ctx, cancel := context.WithTimeout(parent, q.cfg.HandlerTimeout)
-		err := q.handler.Handle(ctx, update)
+		err := safeHandle(q.handler, ctx, update)
 		cancel()
 		if err == nil {
 			q.complete(item)
@@ -261,16 +311,31 @@ func (q *Queue) process(parent context.Context, shard int, item queuedUpdate) {
 		}
 		delay := q.backoff(attempt, retryAfter(err))
 		slog.Warn("Telegram update retry", "update_id", item.UpdateID, "shard", shard, "attempt", attempt, "delay", delay, "error", err)
-		select {
-		case <-parent.Done():
-			return
-		case <-time.After(delay):
+		q.reschedule(item, attempt, err, delay)
+		return
+	}
+	q.fail(item, item.Attempts, errors.New("retry limit reached"), false)
+}
+
+func safeHandle(handler Handler, ctx context.Context, update Update) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			slog.Error("Telegram handler panic", "update_id", update.ID, "stack", string(debug.Stack()))
+			err = fmt.Errorf("handler panic: %v", recovered)
 		}
+	}()
+	return handler.Handle(ctx, update)
+}
+
+func (q *Queue) reschedule(item queuedUpdate, attempt int, cause error, delay time.Duration) {
+	_, err := q.db.Exec(`UPDATE telegram_update_queue SET status='pending',attempts=?,last_error=?,available_at=UTC_TIMESTAMP()+INTERVAL ? SECOND,lease_owner=NULL,lease_until=NULL WHERE id=? AND lease_owner=?`, attempt, truncate(cause.Error(), 2000), int64(delay.Seconds())+1, item.ID, q.owner)
+	if err != nil {
+		slog.Error("persist Telegram retry", "update_id", item.UpdateID, "error", err)
 	}
 }
 
 func (q *Queue) complete(item queuedUpdate) {
-	_, err := q.db.Exec(`UPDATE telegram_update_queue SET status = 'done', processed_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP() WHERE id = ?`, item.ID)
+	_, err := q.db.Exec(`UPDATE telegram_update_queue SET status = 'done',lease_owner=NULL,lease_until=NULL, processed_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP() WHERE id = ? AND lease_owner=?`, item.ID, q.owner)
 	if err != nil {
 		slog.Error("mark Telegram update done", "update_id", item.UpdateID, "error", err)
 	}
@@ -284,7 +349,7 @@ func (q *Queue) fail(item queuedUpdate, attempts int, err error, retryableError 
 	_, updateErr := q.db.Exec(`
 UPDATE telegram_update_queue
 SET status = ?, attempts = ?, last_error = ?, available_at = UTC_TIMESTAMP(), processed_at = CASE WHEN ? = 'failed' THEN UTC_TIMESTAMP() ELSE processed_at END, updated_at = UTC_TIMESTAMP()
-WHERE id = ?`, status, attempts, truncate(err.Error(), 2000), status, item.ID)
+WHERE id = ? AND lease_owner=?`, status, attempts, truncate(err.Error(), 2000), status, item.ID, q.owner)
 	if updateErr != nil {
 		slog.Error("mark Telegram update failed", "update_id", item.UpdateID, "error", updateErr)
 	}
@@ -294,7 +359,7 @@ WHERE id = ?`, status, attempts, truncate(err.Error(), 2000), status, item.ID)
 }
 
 func (q *Queue) cleanup(ctx context.Context) {
-	_, err := q.db.ExecContext(ctx, `DELETE FROM telegram_update_queue WHERE status IN ('done','failed') AND processed_at < UTC_TIMESTAMP() - INTERVAL ? SECOND`, int64(q.cfg.Retention.Seconds()))
+	_, err := q.db.ExecContext(ctx, `DELETE FROM telegram_update_queue WHERE (status='done' AND processed_at < UTC_TIMESTAMP() - INTERVAL ? SECOND) OR (status='failed' AND processed_at<UTC_TIMESTAMP()-INTERVAL 7 DAY) LIMIT 1000`, int64(q.cfg.Retention.Seconds()))
 	if err != nil {
 		slog.Warn("Telegram queue cleanup failed", "error", err)
 	}
@@ -335,6 +400,9 @@ func hashShard(value string, count int) int {
 }
 
 func retryable(err error) bool {
+	if errors.Is(err, actions.ErrUnknown) {
+		return false
+	}
 	var apiErr *telegram.APIError
 	if errors.As(err, &apiErr) {
 		return apiErr.ErrorCode == 429 || apiErr.StatusCode >= 500 || apiErr.ErrorCode >= 500
@@ -351,10 +419,11 @@ func retryAfter(err error) time.Duration {
 }
 
 func truncate(value string, limit int) string {
-	if len(value) <= limit {
+	runes:=[]rune(value)
+	if len(runes) <= limit {
 		return value
 	}
-	return strings.TrimSpace(value[:limit])
+	return strings.TrimSpace(string(runes[:limit]))
 }
 func minInt(a, b int) int {
 	if a < b {

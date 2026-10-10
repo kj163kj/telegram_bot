@@ -48,27 +48,30 @@ export default function SpamFilterManager({ chatId = 0, group }) {
   async function saveSettingsValue(value) {
     const next = { ...settings, [settingEditor.key]: value }
     if (!stringSettingKeys.has(settingEditor.key)) next[settingEditor.key] = Number(value)
-    await adminApi.saveSpamFilterSettings(chatId, next)
-    setSettings(next)
+    const saved = await adminApi.saveSpamFilterSettings(chatId, next)
+    setSettings(saved)
     setSettingEditor(null)
   }
 
   async function toggleSetting(key) {
     const next = { ...settings, [key]: settings[key] ? 0 : 1 }
-    await adminApi.saveSpamFilterSettings(chatId, next)
-    setSettings(next)
+    try { const saved = await adminApi.saveSpamFilterSettings(chatId, next); setSettings(saved) } catch (err) { setError(err.message) }
   }
 
   async function saveRule(event) {
     event.preventDefault()
+    try {
     await adminApi.updateSpamFilterRule(editor.id, {
+      expected_version: editor.version,
       label: editor.label,
       prompt: editor.prompt,
       action: editor.action,
+      topic_id: Number(editor.topic_id || 0),
       duration_minutes: Number(editor.duration_minutes || 1)
     })
     setEditor(null)
     await load()
+    } catch (err) { setError(err.message) }
   }
 
   return (
@@ -183,6 +186,7 @@ function RuleEditor({ rule, onChange, onClose, onSave }) {
               <span><strong>名称</strong><small>后台显示名称</small></span>
               <input value={rule.label} onChange={(event) => onChange({ ...rule, label: event.target.value })} />
             </label>
+            <label className="nm-form-item nm-form-item-input"><span><strong>话题 ID</strong><small>0 为全群</small></span><input type="number" min="0" max="2147483647" value={rule.topic_id ?? 0} onChange={(event) => onChange({ ...rule, topic_id: Number(event.target.value) })} /></label>
             <label className="nm-form-item nm-form-item-input keyword-textarea-item">
               <span><strong>提示词</strong><small>描述这个类型应该拦截的内容</small></span>
               <textarea rows="6" value={rule.prompt} onChange={(event) => onChange({ ...rule, prompt: event.target.value })} />

@@ -17,7 +17,9 @@ const blankDetection = {
   delete_message: 1,
   ai_enabled: 0,
   ignore_admins: 1,
-  active: 1
+  active: 1,
+  priority: 0,
+  topic_id: 0
 }
 
 const blankReply = {
@@ -29,7 +31,10 @@ const blankReply = {
   buttons: [],
   ai_enabled: 0,
   ignore_admins: 1,
-  active: 1
+  active: 1,
+  priority: 0,
+  cooldown_seconds: 0,
+  topic_id: 0
 }
 
 const matchTypes = [
@@ -138,6 +143,8 @@ export default function KeywordManager({ chatId = 0, group }) {
     }
 
     const payload = section === 'reply' ? replyPayload(form, chatId) : detectionPayload(form, chatId)
+    if (editing) payload.expected_version = editing.version
+    try {
     if (editing) {
       if (section === 'reply') await adminApi.updateKeywordReply(editing.id, payload)
       else await adminApi.updateKeywordRule(editing.id, payload)
@@ -150,18 +157,24 @@ export default function KeywordManager({ chatId = 0, group }) {
     setEditing(null)
     setForm(section === 'reply' ? blankReply : blankDetection)
     await load()
+    } catch (err) { setError(err.message) }
   }
 
   async function remove(id, targetSection = section) {
+    if (!window.confirm('删除这条关键词规则？')) return
+    try {
     if (targetSection === 'reply') await adminApi.deleteKeywordReply(id)
     else await adminApi.deleteKeywordRule(id)
     await load()
+    } catch (err) { setError(err.message) }
   }
 
   async function toggle(id, targetSection = section) {
+    try {
     if (targetSection === 'reply') await adminApi.toggleKeywordReply(id)
     else await adminApi.toggleKeywordRule(id)
     await load()
+    } catch (err) { setError(err.message) }
   }
 
   const activeItems = section === 'reply' ? replies : rules
@@ -243,6 +256,7 @@ export default function KeywordManager({ chatId = 0, group }) {
       </div>
       {showCreator && (
         <KeywordEditor
+          chatId={chatId}
           section={section}
           editing={editing}
           form={form}
@@ -260,6 +274,7 @@ export default function KeywordManager({ chatId = 0, group }) {
 }
 
 function KeywordEditor({
+  chatId,
   section,
   editing,
   form,
@@ -272,6 +287,8 @@ function KeywordEditor({
   onRemoveButton
 }) {
   const replyMode = section === 'reply'
+  const [preview, setPreview] = useState('')
+  const [previewResult, setPreviewResult] = useState('')
   return (
     <div className="sheet-backdrop keyword-backdrop" role="presentation" onMouseDown={onClose}>
       <form className="setting-sheet question-sheet keyword-sheet" onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
@@ -283,6 +300,9 @@ function KeywordEditor({
           <button className="icon-button" type="button" onClick={onClose} title="关闭"><X size={18} /></button>
         </header>
         <section className="nm-form-list">
+          <label className="nm-form-item nm-form-item-input"><span><strong>优先级</strong><small>数值越大越先匹配</small></span><input type="number" min="-100000" max="100000" value={form.priority ?? 0} onChange={(event) => onUpdate('priority', Number(event.target.value))} /></label>
+          <label className="nm-form-item nm-form-item-input"><span><strong>话题 ID</strong><small>0 为全群</small></span><input type="number" min="0" max="2147483647" value={form.topic_id ?? 0} onChange={(event) => onUpdate('topic_id', Number(event.target.value))} /></label>
+          {replyMode && <label className="nm-form-item nm-form-item-input"><span><strong>用户回复冷却（秒）</strong><small>0 表示不限制</small></span><input type="number" min="0" max="86400" value={form.cooldown_seconds ?? 0} onChange={(event) => onUpdate('cooldown_seconds', Number(event.target.value))} /></label>}
           <label className="nm-form-item nm-form-item-input">
             <span>
               <strong>{form.match_type === 'regex' ? '正则表达式' : '关键词'}</strong>
@@ -292,6 +312,12 @@ function KeywordEditor({
           </label>
         </section>
         <section className="nm-form-list keyword-choice-list">
+          <label className="nm-form-item nm-form-item-input"><strong>试匹配文本</strong><input value={preview} onChange={(event) => setPreview(event.target.value)} /></label>
+          <button className="secondary-button compact" type="button" onClick={async () => {
+            try { const result = await adminApi.keywordPreview({ chat_id: chatId, text: preview, pattern: form.pattern, match_type: form.match_type, match_mode: form.match_mode }); setPreviewResult(result.matched ? '直接匹配命中' : '直接匹配未命中') }
+            catch (err) { setPreviewResult(err.message) }
+          }}>试匹配</button>
+          {previewResult && <p role="status">{previewResult}</p>}
           <strong className="nm-form-list-title">匹配</strong>
           <ChoiceRow title="匹配类型" description="关键词或正则表达式" options={matchTypes} value={form.match_type} onChange={onUpdateMatchType} />
           {form.match_type !== 'regex' && (
@@ -480,7 +506,8 @@ function normalizeForm(item, section) {
       buttons: Array.isArray(item.buttons) ? item.buttons : [],
       ai_enabled: Number(item.ai_enabled ?? 0),
       ignore_admins: Number(item.ignore_admins ?? 1),
-      active: Number(item.active ?? 1)
+      active: Number(item.active ?? 1),
+      priority: Number(item.priority || 0), cooldown_seconds: Number(item.cooldown_seconds || 0), topic_id: Number(item.topic_id || 0)
     }
   }
   return {
@@ -493,7 +520,8 @@ function normalizeForm(item, section) {
     delete_message: Number(item.delete_message ?? 1),
     ai_enabled: Number(item.ai_enabled ?? 0),
     ignore_admins: Number(item.ignore_admins ?? 1),
-    active: Number(item.active ?? 1)
+    active: Number(item.active ?? 1),
+    priority: Number(item.priority || 0), topic_id: Number(item.topic_id || 0)
   }
 }
 

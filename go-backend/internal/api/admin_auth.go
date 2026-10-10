@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"telegram-verify/go-backend/internal/auth"
+	"telegram-verify/go-backend/internal/configuration"
 	"telegram-verify/go-backend/internal/store"
 	"telegram-verify/go-backend/internal/telegram"
 	webutil "telegram-verify/go-backend/internal/web"
@@ -59,7 +60,7 @@ func (s *Server) writeLogin(w http.ResponseWriter, ctx context.Context, admin au
 		internalError(w, err)
 		return
 	}
-	chatIDs, err := s.store.AllowedChatIDs(ctx, admin)
+	chatIDs, err := s.authorizedChatIDs(ctx, admin)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -88,6 +89,10 @@ type telegramLoginRequest struct {
 }
 
 func (s *Server) telegramLogin(w http.ResponseWriter, r *http.Request) {
+	if !s.allowPasswordLogin(r, "telegram:"+r.RemoteAddr) {
+		webutil.Detail(w, http.StatusTooManyRequests, "Too many login attempts")
+		return
+	}
 	var payload telegramLoginRequest
 	if !decode(w, r, &payload) {
 		return
@@ -145,12 +150,18 @@ func (s *Server) setupStatus(w http.ResponseWriter, r *http.Request) {
 	for _, key := range setupKeys {
 		setupValues[key] = values[key]
 	}
+	secretState := map[string]bool{}
+	for _, key := range secretSettingKeys {
+		secretState[key] = values[key] != ""
+		delete(setupValues, key)
+	}
 	webutil.JSON(w, http.StatusOK, map[string]any{
 		"setup_required": values["setup_completed"] != "1" || !hasBotToken || !hasSiteURL || !hasCaptcha,
 		"has_bot_token":  hasBotToken,
 		"has_site_url":   hasSiteURL,
 		"has_captcha":    hasCaptcha,
 		"values":         setupValues,
+		"has_secret":     secretState,
 	})
 }
 
@@ -185,8 +196,8 @@ func (s *Server) initialSetup(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	if len(strings.TrimSpace(payload.Username)) < 2 || len(payload.NewPassword) < 6 {
-		webutil.Detail(w, http.StatusBadRequest, "用户名至少需要 2 个字符，密码至少需要 6 个字符")
+	if len(strings.TrimSpace(payload.Username)) < 2 || len(payload.NewPassword) < 16 || len(payload.NewPassword) > 72 {
+		webutil.Detail(w, http.StatusBadRequest, "用户名至少需要 2 个字符，密码需要 16-72 字节")
 		return
 	}
 	if !auth.VerifyPassword(payload.CurrentPassword, existing.PasswordHash) {
@@ -204,6 +215,15 @@ func (s *Server) initialSetup(w http.ResponseWriter, r *http.Request) {
 		"hcaptcha":     {strings.TrimSpace(payload.HCaptchaSiteKey), strings.TrimSpace(payload.HCaptchaSecret)},
 	}
 	selected, ok := providerKeys[payload.CaptchaProvider]
+	settings, err := s.store.Settings(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	secretKey := map[string]string{"turnstile": "cf_turnstile_secret", "recaptcha_v3": "recaptcha_secret", "hcaptcha": "hcaptcha_secret"}[payload.CaptchaProvider]
+	if selected[1] == "" {
+		selected[1] = settings[secretKey]
+	}
 	if !ok || selected[0] == "" || selected[1] == "" {
 		webutil.Detail(w, http.StatusBadRequest, "请填写当前验证码供应商的 Site Key 和 Secret")
 		return
@@ -213,8 +233,30 @@ func (s *Server) initialSetup(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	err = s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
-		result, err := tx.ExecContext(r.Context(), "UPDATE admins SET username = ?, password_hash = ?, first_login_completed = 1 WHERE id = ? AND role = 'super_admin' AND active = 1", strings.TrimSpace(payload.Username), hash, admin.ID)
+	values := map[string]string{
+		"bot_token": strings.TrimSpace(payload.BotToken), "site_url": strings.TrimRight(strings.TrimSpace(payload.SiteURL), "/"),
+		"captcha_provider": payload.CaptchaProvider, "cf_turnstile_site_key": strings.TrimSpace(payload.TurnstileSiteKey),
+		"cf_turnstile_secret": strings.TrimSpace(payload.TurnstileSecret), "recaptcha_site_key": strings.TrimSpace(payload.RecaptchaSiteKey),
+		"recaptcha_secret": strings.TrimSpace(payload.RecaptchaSecret), "recaptcha_min_score": strings.TrimSpace(payload.RecaptchaMinScore),
+		"recaptcha_action": strings.TrimSpace(payload.RecaptchaAction), "hcaptcha_site_key": strings.TrimSpace(payload.HCaptchaSiteKey),
+		"hcaptcha_secret": strings.TrimSpace(payload.HCaptchaSecret),
+	}
+	for _, key := range secretSettingKeys {
+		if values[key] == "" {
+			delete(values, key)
+		}
+	}
+	if values["bot_token"] == "" && settings["bot_token"] == "" {
+		webutil.Detail(w, http.StatusBadRequest, "Bot Token is required")
+		return
+	}
+	if err := configuration.ValidatePatch(values, false); err != nil {
+		webutil.Detail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	values["setup_completed"] = "1"
+	_, err = configuration.Write(r.Context(), s.store.DB(), "settings", false, nil, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(r.Context(), "UPDATE admins SET username = ?, password_hash = ?, first_login_completed = 1 WHERE id = ? AND role = 'super_admin' AND active = 1 AND password_hash=?", strings.TrimSpace(payload.Username), hash, admin.ID, existing.PasswordHash)
 		if err != nil {
 			return err
 		}
@@ -222,7 +264,13 @@ func (s *Server) initialSetup(w http.ResponseWriter, r *http.Request) {
 		if changed != 1 {
 			return store.ErrNotFound
 		}
-		return nil
+		for key, value := range values {
+			if _, err := tx.ExecContext(r.Context(), "INSERT INTO settings (`key`,value) VALUES (?,?) ON DUPLICATE KEY UPDATE value=VALUES(value)", key, value); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(r.Context(), "UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP() WHERE admin_id=?", admin.ID)
+		return err
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -232,25 +280,18 @@ func (s *Server) initialSetup(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	values := map[string]string{
-		"bot_token": strings.TrimSpace(payload.BotToken), "site_url": strings.TrimRight(strings.TrimSpace(payload.SiteURL), "/"),
-		"captcha_provider": payload.CaptchaProvider, "cf_turnstile_site_key": strings.TrimSpace(payload.TurnstileSiteKey),
-		"cf_turnstile_secret": strings.TrimSpace(payload.TurnstileSecret), "recaptcha_site_key": strings.TrimSpace(payload.RecaptchaSiteKey),
-		"recaptcha_secret": strings.TrimSpace(payload.RecaptchaSecret), "recaptcha_min_score": strings.TrimSpace(payload.RecaptchaMinScore),
-		"recaptcha_action": strings.TrimSpace(payload.RecaptchaAction), "hcaptcha_site_key": strings.TrimSpace(payload.HCaptchaSiteKey),
-		"hcaptcha_secret": strings.TrimSpace(payload.HCaptchaSecret), "setup_completed": "1",
-	}
-	if err := s.store.UpdateSettings(r.Context(), values); err != nil {
+	s.store.InvalidateAll()
+	updated, err := s.store.AdminByID(r.Context(), admin.ID)
+	if err != nil || updated == nil {
 		internalError(w, err)
 		return
 	}
-	updated, _ := s.store.AdminByID(r.Context(), admin.ID)
 	s.writeLogin(w, r.Context(), *updated, false)
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	admin := currentAdmin(r)
-	chatIDs, err := s.store.AllowedChatIDs(r.Context(), admin)
+	chatIDs, err := s.authorizedChatIDs(r.Context(), admin)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -277,16 +318,61 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, "当前密码不正确")
 		return
 	}
-	if len(payload.New) < 6 || auth.VerifyPassword(payload.New, admin.PasswordHash) {
-		webutil.Detail(w, http.StatusBadRequest, "新密码至少需要 6 个字符且不能与当前密码相同")
+	if len(payload.New) < 16 || len(payload.New) > 72 || auth.VerifyPassword(payload.New, admin.PasswordHash) {
+		webutil.Detail(w, http.StatusBadRequest, "新密码需要 16 至 72 字节且不能与当前密码相同")
 		return
 	}
-	hash, _ := auth.HashPassword(payload.New)
-	if _, err := s.store.DB().Exec(r.Context(), "UPDATE admins SET password_hash = ? WHERE id = ? AND active = 1", hash, admin.ID); err != nil {
+	hash, err := auth.HashPassword(payload.New)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if err := s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(r.Context(), "UPDATE admins SET password_hash=? WHERE id=? AND active=1 AND password_hash=?", hash, admin.ID, admin.PasswordHash)
+		if err != nil {
+			return err
+		}
+		changed, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if changed != 1 {
+			return errors.New("account changed; reload before changing password")
+		}
+		_, err = tx.ExecContext(r.Context(), "UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP() WHERE admin_id=?", admin.ID)
+		return err
+	}); err != nil {
 		internalError(w, err)
 		return
 	}
 	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.RevokeSession(r.Context(), auth.SessionID(r.Context())); err != nil {
+		internalError(w, err)
+		return
+	}
+	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+}
+
+func (s *Server) reauthenticate(w http.ResponseWriter, r *http.Request) {
+	var p struct {
+		Password string `json:"password"`
+	}
+	if !decode(w, r, &p) {
+		return
+	}
+	admin := currentAdmin(r)
+	if !s.allowPasswordLogin(r, admin.Username) {
+		webutil.Detail(w, http.StatusTooManyRequests, "Too many attempts")
+		return
+	}
+	if !auth.VerifyPassword(p.Password, admin.PasswordHash) {
+		webutil.Detail(w, http.StatusUnauthorized, "Invalid credentials")
+		return
+	}
+	s.writeLogin(w, r.Context(), admin, false)
 }
 
 func (s *Server) changeUsername(w http.ResponseWriter, r *http.Request) {
@@ -325,11 +411,15 @@ func (s *Server) completeFirstLogin(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, "Only group admins need first login setup")
 		return
 	}
-	if len(strings.TrimSpace(payload.Username)) < 2 || len(payload.Password) < 6 {
+	if len(strings.TrimSpace(payload.Username)) < 2 || len(payload.Password) < 16 || len(payload.Password) > 72 {
 		webutil.Detail(w, http.StatusUnprocessableEntity, "Invalid username or password")
 		return
 	}
-	hash, _ := auth.HashPassword(payload.Password)
+	hash, err := auth.HashPassword(payload.Password)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	result, err := s.store.DB().Exec(r.Context(), "UPDATE admins SET username = ?, password_hash = ?, first_login_completed = 1 WHERE id = ? AND role = 'group_admin'", strings.TrimSpace(payload.Username), hash, admin.ID)
 	if err != nil {
 		webutil.Detail(w, http.StatusBadRequest, "用户名已存在")
@@ -445,23 +535,36 @@ func (s *Server) ensureTelegramAdmin(ctx context.Context, user map[string]any) (
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.store.QueryMaps(ctx, "SELECT DISTINCT chat_id FROM group_bot_admins WHERE user_id = ? AND active = 1", telegramID)
+	rows, err := s.store.QueryMaps(ctx, "SELECT DISTINCT chat_id,source FROM group_bot_admins WHERE user_id = ? AND active = 1 AND backend_authorized=1 AND (source!='telegram' OR telegram_present=1)", telegramID)
 	if err != nil {
 		return nil, err
 	}
 	chatIDs := make([]int64, 0, len(rows))
 	for _, row := range rows {
+		if stringValue(row["source"]) == "telegram" {
+			member, err := s.telegram.GetChatMember(ctx, telegram.Int64(row["chat_id"]), telegramID)
+			if err != nil {
+				return nil, err
+			}
+			status := stringValue(member["status"])
+			if status != "administrator" && status != "creator" {
+				continue
+			}
+		}
 		chatIDs = append(chatIDs, telegram.Int64(row["chat_id"]))
 	}
 	if existing != nil {
-		if existing.Role == "group_admin" && len(chatIDs) == 0 {
+		if !existing.Active {
+			return nil, nil
+		}
+		if existing.Role == "group_admin" && existing.AuthorizationSource == "telegram" && len(chatIDs) == 0 {
 			return nil, nil
 		}
 		err = s.store.DB().InTx(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, "UPDATE admins SET display_name = COALESCE(NULLIF(?, ''), display_name), active = 1 WHERE id = ?", displayName, existing.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE admins SET display_name = COALESCE(NULLIF(?, ''), display_name) WHERE id = ? AND active=1", displayName, existing.ID); err != nil {
 				return err
 			}
-			if existing.Role == "group_admin" {
+			if existing.Role == "group_admin" && existing.AuthorizationSource == "telegram" {
 				return replacePermissions(ctx, tx, existing.ID, chatIDs)
 			}
 			return nil
@@ -474,12 +577,15 @@ func (s *Server) ensureTelegramAdmin(ctx context.Context, user map[string]any) (
 	if len(chatIDs) == 0 {
 		return nil, nil
 	}
-	placeholder, _ := auth.HashPassword("telegram-login-pending")
+	placeholder, hashErr := auth.HashPassword("telegram-login-pending")
+	if hashErr != nil {
+		return nil, hashErr
+	}
 	var adminID int64
 	err = s.store.DB().InTx(ctx, func(tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx, `
-INSERT INTO admins (username, password_hash, role, telegram_user_id, display_name, active, first_login_completed)
-VALUES (?, ?, 'group_admin', ?, ?, 1, 0)`, fmt.Sprintf("tg_%d", telegramID), placeholder, telegramID, displayName)
+INSERT INTO admins (username, password_hash, role, telegram_user_id, display_name, active, first_login_completed,authorization_source)
+VALUES (?, ?, 'group_admin', ?, ?, 1, 0,'telegram')`, fmt.Sprintf("tg_%d", telegramID), placeholder, telegramID, displayName)
 		if err != nil {
 			return err
 		}

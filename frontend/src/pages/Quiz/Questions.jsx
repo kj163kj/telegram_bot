@@ -5,17 +5,35 @@ import { quizApi } from '../../api.js'
 export default function Questions({ token, onComplete, onError }) {
   const [questions, setQuestions] = useState([])
   const [index, setIndex] = useState(0)
-  const [answers, setAnswers] = useState({})
+  const [answers, setAnswers] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem(`quiz-answers:${token}`) || '{}') } catch { return {} }
+  })
   const [lockedQuestions, setLockedQuestions] = useState({})
   const [submitting, setSubmitting] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [retry, setRetry] = useState(0)
 
   useEffect(() => {
     history.pushState(null, '', location.href)
     const blockBack = () => history.pushState(null, '', location.href)
     window.addEventListener('popstate', blockBack)
-    quizApi.questions(token).then((data) => setQuestions(data.questions || [])).catch((err) => onError(err.message))
-    return () => window.removeEventListener('popstate', blockBack)
-  }, [token, onError])
+    let active = true
+    setLoadError('')
+    quizApi.questions(token).then((data) => {
+      if (!active) return
+      if (!data.questions?.length) { setLoadError('题库暂不可用，请联系管理员'); return }
+      setQuestions(data.questions)
+      let saved = {}
+      try { saved = JSON.parse(sessionStorage.getItem(`quiz-answers:${token}`) || '{}') } catch { /* Ignore invalid local drafts. */ }
+      const valid = Object.fromEntries(data.questions.filter((q) => q.options.some((o) => o.key === saved[q.id])).map((q) => [q.id, saved[q.id]]))
+      setAnswers(valid)
+    }).catch((err) => { if (active) setLoadError(err.message) })
+    return () => { active = false; window.removeEventListener('popstate', blockBack) }
+  }, [token, retry])
+
+  useEffect(() => { sessionStorage.setItem(`quiz-answers:${token}`, JSON.stringify(answers)) }, [token, answers])
+
+  if (loadError) return <div className="quiz-step center-panel"><p className="error-text">{loadError}</p><button className="secondary-button" onClick={() => setRetry((value) => value + 1)}>重试</button></div>
 
   if (!questions.length) {
     return <div className="quiz-step center-panel">正在抽取题目...</div>
@@ -37,6 +55,7 @@ export default function Questions({ token, onComplete, onError }) {
   }
 
   async function submit() {
+    if (submitting) return
     setSubmitting(true)
     try {
       const data = await quizApi.submit(token, answers)

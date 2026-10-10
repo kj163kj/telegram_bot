@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -31,14 +32,36 @@ func JSON(w http.ResponseWriter, status int, value any) {
 }
 
 func Detail(w http.ResponseWriter, status int, detail string) {
-	JSON(w, status, map[string]any{"detail": detail})
+	codes := map[int]string{400: "bad_request", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 409: "conflict", 422: "invalid_body", 428: "version_required", 429: "rate_limited", 500: "internal_error", 502: "upstream_error", 503: "unavailable"}
+	code := codes[status]
+	if code == "" {
+		code = "request_failed"
+	}
+	JSON(w, status, map[string]any{"detail": detail, "code": code, "request_id": w.Header().Get("X-Request-ID")})
 }
 
 func DecodeJSON(r *http.Request, target any) error {
-	decoder := json.NewDecoder(io.LimitReader(r.Body, 2<<20))
+	raw, err := io.ReadAll(io.LimitReader(r.Body, (2<<20)+1))
+	if err != nil || len(raw) > 2<<20 {
+		return Error{Status: 422, Detail: "Invalid request body"}
+	}
+	var metadata struct {
+		Version *int64 `json:"expected_version"`
+	}
+	if json.Unmarshal(raw, &metadata) == nil && metadata.Version != nil {
+		version := strconv.FormatInt(*metadata.Version, 10)
+		if header := r.Header.Get("X-Expected-Version"); header != "" && header != version {
+			return Error{Status: 400, Detail: "Conflicting expected_version values"}
+		}
+		r.Header.Set("X-Expected-Version", version)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
 	if err := decoder.Decode(target); err != nil {
 		return Error{Status: http.StatusUnprocessableEntity, Detail: "Invalid request body"}
+	}
+	if decoder.Decode(new(any)) != io.EOF {
+		return Error{Status: 422, Detail: "Invalid request body"}
 	}
 	return nil
 }
@@ -60,8 +83,18 @@ func (m *Middleware) Handler(next http.Handler) http.Handler {
 			return
 		}
 		m.cors(w)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if strings.Contains(r.URL.Path, "/uploads/") {
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/admin/") || strings.HasPrefix(r.URL.Path, "/api/quiz/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		requestID := r.Header.Get("X-Request-ID")
-		if requestID == "" {
+		if requestID == "" || len(requestID) > 64 || strings.IndexFunc(requestID, func(c rune) bool {
+			return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-')
+		}) >= 0 {
 			requestID = randomID()
 		}
 		w.Header().Set("X-Request-ID", requestID)
@@ -105,7 +138,7 @@ func (m *Middleware) cors(w http.ResponseWriter) {
 	}
 	w.Header().Set("Access-Control-Allow-Origin", m.Origin)
 	w.Header().Set("Access-Control-Allow-Credentials", "true")
-	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Telegram-Init-Data, X-Expected-Version")
 	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 }
 

@@ -46,11 +46,11 @@ export default function InitialSetup({ user, values, onComplete }) {
   async function submit(event) {
     event.preventDefault()
     setError('')
-    if (!form.bot_token.trim() || !form.site_url.trim()) {
+    if ((!form.bot_token.trim() && !values?.has_secret?.bot_token) || !form.site_url.trim()) {
       setError('请填写 Bot Token 和公开站点地址')
       return
     }
-    if (!form[provider.siteKey]?.trim() || !form[provider.secret]?.trim()) {
+    if (!form[provider.siteKey]?.trim() || (!form[provider.secret]?.trim() && !values?.has_secret?.[provider.secret])) {
       setError(`请填写 ${provider.label} 的 Site Key 和 Secret`)
       return
     }
@@ -59,6 +59,8 @@ export default function InitialSetup({ user, values, onComplete }) {
       return
     }
     setSaving(true)
+    const passwordBytes = new TextEncoder().encode(form.new_password).length
+    if (passwordBytes < 16 || passwordBytes > 72) { setError('密码需要 16-72 字节'); setSaving(false); return }
     try {
       const payload = { ...form }
       delete payload.confirm_password
@@ -87,7 +89,7 @@ export default function InitialSetup({ user, values, onComplete }) {
           <div className="setup-section-title"><Send size={17} /><span><strong>Telegram Bot</strong><small>用于接收群组事件和发送验证消息</small></span></div>
           <label className="setup-field">
             <span>Bot Token</span>
-            <input type="password" value={form.bot_token} onChange={(event) => update('bot_token', event.target.value)} placeholder="从 BotFather 获取" autoComplete="off" />
+            <input type="password" value={form.bot_token} onChange={(event) => update('bot_token', event.target.value)} placeholder={values?.has_secret?.bot_token ? '已配置，留空保留' : '从 BotFather 获取'} autoComplete="off" />
           </label>
           <label className="setup-field">
             <span>公开站点地址</span>
@@ -128,7 +130,7 @@ export default function InitialSetup({ user, values, onComplete }) {
           </label>
           <label className="setup-field">
             <span>Secret</span>
-            <input type="password" value={form[provider.secret] || ''} onChange={(event) => update(provider.secret, event.target.value)} autoComplete="off" />
+            <input type="password" value={form[provider.secret] || ''} onChange={(event) => update(provider.secret, event.target.value)} placeholder={values?.has_secret?.[provider.secret] ? '已配置，留空保留' : ''} autoComplete="off" />
           </label>
           {form.captcha_provider === 'recaptcha_v3' && (
             <div className="setup-inline-fields">
@@ -155,7 +157,7 @@ export default function InitialSetup({ user, values, onComplete }) {
           {saving ? <Check size={18} /> : <Save size={18} />}
           {saving ? '保存中...' : '保存并进入后台'}
         </button>
-        <p className="setup-note"><KeyRound size={14} />首次登录默认账号为 admin，默认密码为 123456。</p>
+        <p className="setup-note"><KeyRound size={14} />使用部署时配置的初始管理员账号登录。</p>
       </form>
     </main>
   )

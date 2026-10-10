@@ -2,6 +2,8 @@
 
 Keep one Bot process until multi-instance leases have been verified.
 Production releases require a test group and 24 hours of single-group observation.
+The owner deferred that acceptance on 2026-10-10; current production services
+remain unchanged while code is delivered to main.
 
 ## Preflight
 
@@ -43,3 +45,26 @@ keep 48 hours, completed review evidence keeps 7 days, ended verification attemp
 keep 24 hours, failed jobs keep 7 days, and successful action/audit history keeps
 90 days. Pending work and unknown outcomes are retained. Active cooldowns are
 stored independently of verification attempts.
+
+## Group Upgrades
+
+The migration barrier serializes member actions, verification and scheduled
+permissions with the group transfer. Warnings, penalties, cooldowns and grants
+transfer with origin group IDs preserved; historical message/audit IDs remain
+at their original origin. Pending message cases cannot authorize deletion in
+the upgraded group using old message IDs.
+
+Active restoration, pending verification completion, unknown Telegram outcomes
+or conflicting destination configuration pause both groups and create a review.
+Inspect `group_migrations.last_error`, finish/reconcile outstanding decisions and
+restoration, and resolve destination conflicts before resuming. Recovery requires
+operator review; conflicting permissions/configuration are not merged automatically.
+
+## Query Plans
+
+Run `PERFORMANCE_CHECKS.sql` against isolated data and inspect slow-query digests.
+`PERFORMANCE_FIXTURES.sql` uses connection-local temporary tables with 100000
+rows to compare indexed scans with table scans; it does not modify application
+records. Local message history: about 0.07 ms indexed versus 45 ms unindexed,
+safety rate count about 0.05 ms. Production distribution and concurrency still
+need measurement after release acceptance is resumed.

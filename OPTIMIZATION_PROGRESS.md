@@ -1,71 +1,84 @@
 # Group Bot Optimization
 
-Baseline: `0df7963886b7080f6e21d04864ab452eb0cada57`.
-Branch: `feat/group-moderation-reliability`. Direct merge and push; no PR.
-Production has not been changed during this implementation.
+Original baseline: `0df7963886b7080f6e21d04864ab452eb0cada57`.
+Implementation branch: `feat/group-moderation-reliability`.
+Delivery: verified phase commits, direct merge/push to `main`, no PR.
 
-This is an implementation ledger, not a completion claim. "Implemented"
-requires final integration, race and browser regression before release.
+Updated: 2026-10-10. This table describes implemented code, not production
+acceptance. Production services have not been updated. The owner deferred real
+Telegram testing because no test group is available. Deployment, backup/restore
+rehearsal and the 24-hour observation gate remain outstanding.
 
-| Plan item | Current state | Remaining work |
+| Item | Implementation | Local Evidence / Boundary |
 | --- | --- | --- |
-| 1 | Implemented | Final snapshot regression |
-| 2 | Implemented | Low-confidence/uncertain results retain messages, persist review tickets, notify admins and support once-only Dashboard resolution |
-| 3 | Implemented | Disabled Telegram account regression |
-| 4 | Implemented | Message version checks for asynchronous AI |
-| 5 | Implemented | Preserve order when AI moves to separate workers |
-| 6 | Implemented | Unknown/foreign command browser and bot regression |
-| 7 | Implemented | Superseded attempt regression |
-| 8 | Implemented | Current attempt, group and member rechecks; frozen completion recovery tested |
-| 9 | Partial | Validate every configuration duration at write time |
-| 10 | Partial | Member concurrency locks/expired snapshot handling implemented; broader restore regression pending |
-| 11 | Implemented | Persisted intents, current state reconciliation and conflict regression passed |
-| 12 | Partial | Atomic warning revocation and escalation recovery |
-| 13 | Implemented | Fresh callback/operator/backend checks; revocation and unknown permission tests passed |
-| 14 | Implemented | Separate grant UI/API; sync preserves manual decisions and grants no new backend access |
-| 15 | Implemented | Persistent anonymous confirmations and trusted edited results; restart/concurrent callback regression passed |
-| 16 | Partial | Verification completion, join event dedupe and known-state mutation reconciliation implemented; general action recovery pending |
-| 17 | Implemented | Persistent content jobs, per-group ordering, cross-group workers, panic recovery, message-version guards and lease-aware retries |
-| 18 | Partial | Show cleanup success/failure/skipped counts |
-| 19 | Implemented | Failure queue interface and lease regression |
-| 20 | Implemented | Shared leave transition event keys, active-to-left checks and disabled-group regression passed |
-| 21 | Implemented | Shared transactional service, request generations, versioned policy changes, durable leave state and visible failures; concurrency/429 regression passed |
-| 22 | Implemented | Provider/hostname/action/time/replay regression |
-| 23 | Partial | Validate required channel permissions before enabling |
-| 24 | Partial | Refresh pending state and network/browser regression |
-| 25 | Partial | Abort stale loads and disable unloaded forms |
-| 26 | Partial | Settings versioning/incremental writes implemented; remaining specialized table forms need versions |
-| 27 | Implemented | Pagination/import/export browser regression |
-| 28 | Implemented | Explicit priority, server preview, per-user reply cooldown, normalized matching and bounded compiled regex cache |
-| 29 | Implemented | Internal connection test, timeout, daily budget, circuit breaker, persisted result reuse and context TTL |
-| 30 | Partial | Settings whitelist/types/cross-field constraints and inheritance implemented; batch preview pending |
-| 31 | Implemented | Last super administrator and password regression |
-| 32 | Partial | Recent identity UI and atomic session revocation implemented; final session/browser regression pending |
-| 33 | Implemented | Explicit 7-day default/90-day maximum range and database aggregation for verification, moderation and AI metrics |
-| 34 | Partial | Setup secret redaction/atomic setup and replacement UI implemented; asset regression pending |
-| 35 | Partial | Core indexes and cooldown/context bounds added; scheduled retention maintenance remains |
-| 36 | Pending | Business health/metrics, CI and recovery runbook |
-| 37 | Pending | Raid alerts and manual protection |
-| 38 | Pending | Observation period and repeated advertisement observation |
-| 39 | Partial | Persistent AI review tickets and once-only resolution added; user report evidence/appeals remain |
-| 40 | Partial | Migration, topic rules and capability-aware commands |
+| 1 | Frozen question/options/answer/threshold snapshots; full answer-set validation | MySQL snapshots, altered questions, forged/partial answers and concurrent decisions |
+| 2 | Strict AI output, default 0.90 gate, retain uncertain messages, administrator review | AI result validation and durable review workflows |
+| 3 | Disabled accounts remain disabled for Telegram login | Authentication regression; sessions check current account state |
+| 4 | Edited text/captions/entities reviewed with content-version guards | Message-version and stale-worker MySQL regressions |
+| 5 | Message controls, detection, AI and replies execute in order | Content jobs retain group ordering; replies do not terminate moderation |
+| 6 | Only recognized commands addressed to this Bot are consumed | Unknown/foreign command Bot regressions |
+| 7 | One current verification pointer per group/member; old attempts superseded | MySQL attempt-generation regression |
+| 8 | Shared verification lock, durable decision and recoverable completion | Approval/decline/expiry concurrency and restart/notification recovery |
+| 9 | Explicit permanent actions; temporary restriction 60 seconds to 30 days | Runtime/write-time boundaries and invalid/overflow keyword durations |
+| 10 | Prior/applied member permissions intersect current group policy | Restore conflict/crash regressions; changed restrictions pause restoration |
+| 11 | Schedule signature includes configuration; persisted restoration intent | MySQL intent recovery, changed configuration and permission conflicts |
+| 12 | Atomic warning events and durable revocations for all sources | Frozen escalation, once-only count, specific reversal and restart recovery |
+| 13 | Unknown authority prevents destructive actions; current actors/targets rechecked | Live grant/operator/target regressions; rechecks inside operation locks |
+| 14 | Separate notification/management/backend grants; sync preserves manual decisions | MySQL grant sync and session revocation regressions |
+| 15 | Trusted own result-message IDs; persistent anonymous confirmation | Edit failure, restart and concurrent callback regression |
+| 16 | Per-step action ledger, frozen Telegram payloads and outcome reconciliation | Duplicate/retry/timeout tests; notifications do not promise exactly-once delivery |
+| 17 | Persistent due times/owner leases, fair queue, isolated AI and panic recovery | MySQL fairness/lease/stale-message tests; single Bot instance enforced |
+| 18 | Full/targeted cleanup differentiated; success/failure/skipped counts | `/dban` mode and deletion boundary regressions |
+| 19 | Deletion renews leases, honors retry_after, exposes permanent failures | Deletion lease/retry and administrator failed-task regression |
+| 20 | Shared membership-transition keys and enabled-group checks | Two-update leave dedupe and disabled-group regression |
+| 21 | Shared versioned group-guard decisions and durable failed exits | Concurrent approval, changed policy and 429/restart regressions |
+| 22 | Server provider, hostname/action/time/replay checks and rate limiting | Captcha validation/replay; browser script failure/retry |
+| 23 | Channel permission check before enablement; explicit membership errors | API permission and terminal polling tests; real channel deferred |
+| 24 | Empty-bank error, drafts, restored captcha, network retry, approval polling | Desktop/mobile Mini App recovery and terminal states |
+| 25 | Group-keyed views, cancelled prior reads and loading guards | Actual rapid-switch/late-response desktop/mobile regression |
+| 26 | Duplicate guard, error/draft protection, confirmations, versioned configuration patches | MySQL 409/rollback; browser conflicts and simultaneous writes |
+| 27 | Pagination/search, correct-index remap, import preview/export | 101st question and option-removal browser tests; API validation |
+| 28 | Priority, normalized preview, regex cache and durable reply cooldown | Matching/cache/preview tests and MySQL cooldown behavior |
+| 29 | Safe connection test, timeout, budget, breaker, cached results and context TTL | Safe egress/AI tests; production provider connectivity deferred |
+| 30 | Whitelist/types/cross-field validation, inheritance and atomic bulk defaults | Stale-batch rollback; browser preview retained on conflict |
+| 31 | Passwords 16-72 bytes, hash errors, last active super-admin protection | Auth tests and account mutation locks/transaction checks |
+| 32 | Server sessions/revocation, recent Passkey identity check, login rate limiting | Session/auth/API tests; upgrade requires fresh login |
+| 33 | Explicit time-range database aggregates and unified actions/results/reversals | More-than-200-row statistics and review authorization MySQL tests |
+| 34 | Secret status, blank preserves keys, content-checked uploads and response headers | Upload/secret/setup tests; SSRF and Webhook protection retained |
+| 35 | Batched retention, durable cooldowns, bounded caches and retained unfinished dependencies | Retention test and isolated 100000-row EXPLAIN ANALYZE; production load deferred |
+| 36 | DB/worker/Webhook readiness, queue/429/AI/review metrics, CI and recovery runbook | Health/panic/metrics tests; CI execution and production restore drill outstanding |
+| 37 | Opt-in raid alerts (20 requests/60 seconds), manual 10-minute protection | Threshold/default/version tests and safety UI; no bulk auto-kick |
+| 38 | Opt-in 10-minute observation and duplicate-link observation | Defaults/threshold/rate/message-ID dedupe tests; policies off by default |
+| 39 | Persistent reports/evidence/claims/decisions, penalty history and appeals | Concurrent claims, 429/restart, stale evidence, revoked actor and targeted reversal tests |
+| 40 | Topic/ViaBot/migration fields, topic isolation, capabilities and scoped menus | Idempotent migration preserves grants/warnings/cooldowns/origin; conflicts need manual recovery |
 
 ## Verification
 
-- Portable Go and Node installed outside the repository.
-- Go unit tests and vet passed before the latest API additions.
-- Isolated MySQL tests passed for verification, moderation, expiry,
-  snapshot immutability, concurrent decisions and queue fairness.
-- Frontend production build passed before the latest question manager edits.
-- MySQL completion retry and scheduled permission crash/conflict tests passed.
-- Remote SSH closed connections during tests; local isolated MySQL 8.4 now used.
-- Final race tests, browser tests, deployment and 24-hour observation pending.
-- Persistent confirmation edit-failure/restart/concurrent-click and leave-event tests passed twice on isolated MySQL.
+- Full Go tests with isolated MySQL 8.4.6 passed.
+- Full `go test -race -p 1 ./...` and `go vet ./...` passed. Changed API and Bot
+  packages were rerun with race after final correctness changes.
+- Frontend production build passed. Vite still reports its existing CommonJS
+  deprecation and a bundle-size advisory.
+- 26 Playwright checks passed at 1440x1000 desktop and 390x844 mobile.
+  Final bulk-page styling was checked again in both viewports.
+- Screenshots inspected for question conflicts, safety, bulk defaults and pending
+  approval. Frontend retains the repository's original design.
+- Temporary MySQL tables with 100000 rows: message-history indexed lookup about
+  0.07 ms versus about 45 ms without member/time indexes; safety rate lookup
+  about 0.05 ms using the member/time index. These are synthetic local results,
+  not production guarantees. Scripts are in `docs/`.
 
 ## Release Gate
 
-Back up the database, deployment configuration and old images before each
-production release. Use additive migrations. Start with a test group and
-one-group observation for 24 hours before wider rollout. Keep one Bot instance.
-Revert code with `git revert`; database rollback requires stopped writes and
-verified backups. Never purge unfinished tasks.
+The owner deferred real Telegram testing. Keep production unchanged until that
+gate is resumed. Before deployment, back up DB/config/uploads/old images,
+validate a restore, test one group and observe it for 24 hours. Keep one Bot
+instance. Additive migrations stay during code rollback; use `git revert` for
+code and stopped writes plus a verified backup for database rollback. Never
+purge unfinished tasks or mark unknown actions successful blindly.
+
+Group upgrades with active restoration, unresolved external outcomes or
+conflicting destination configuration pause both groups and create a review.
+Resolve those states manually before resuming migration. Evidence-based deletion
+using pre-upgrade message IDs is blocked; origin group IDs and audit events are
+preserved. Real Telegram permission transfer has not been tested.

@@ -9,7 +9,7 @@
     z-index: 70;
     display: flex;
     align-items: center;
-    gap: var(--admin-space-10);
+    gap: var(--admin-space-12);
     height: calc(var(--mobile-top-bar-height) + env(safe-area-inset-top, 0px));
     padding: env(safe-area-inset-top, 0px) 12px 0;
     background: var(--admin-color-10);
@@ -41,7 +41,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--admin-font-17);
+    font-size: var(--admin-font-16);
     font-weight: 500;
     color: var(--nm-text, #1a1a1a);
   }
@@ -52,11 +52,11 @@
     display: flex;
     align-items: center;
     gap: var(--admin-space-4);
-    padding: 0 10px;
+    padding: 0 12px;
     color: var(--nm-setting-value, #5a4f3d);
     background: var(--nm-setting-bg, #f7f5f0);
     border: 0;
-    border-radius: var(--admin-radius-17);
+    border-radius: var(--admin-radius-16);
     font-size: var(--admin-font-13);
     font-weight: 430;
     cursor: pointer;
@@ -113,8 +113,8 @@
     align-items: center;
     justify-content: center;
     gap: var(--admin-space-2);
-    padding: 4px 2px 5px;
-    border-radius: var(--admin-radius-10);
+    padding: 4px 2px 4px;
+    border-radius: var(--admin-radius-12);
     text-align: center;
     transition: background-color 0.2s, transform 0.16s;
   }
@@ -151,7 +151,7 @@
   .tri-pane-shell .root-section-list .nav-button strong {
     display: block;
     overflow: hidden;
-    font-size: var(--admin-font-11);
+    font-size: var(--admin-font-12);
     font-weight: 430;
     line-height: 1.15;
     text-overflow: ellipsis;
@@ -283,12 +283,12 @@
 }
 @media (max-width: 370px) {
   .tri-pane-shell .root-section-list .nav-button strong {
-    font-size: var(--admin-font-10);
+    font-size: var(--admin-font-12);
   }
 
   .tri-pane-shell .root-section-list .nav-button {
     gap: var(--admin-space-1);
-    padding: 3px 1px 4px;
+    padding: 4px 1px 4px;
   }
 
   .tri-pane-shell .root-section-list .nav-button svg {
@@ -301,7 +301,7 @@
 
   .tri-pane-shell .group-link {
     min-height: 54px;
-    padding: 6px 8px;
+    padding: 8px 8px;
   }
 }
 @media (max-width: 900px) and (prefers-reduced-motion: reduce) {
@@ -324,7 +324,7 @@
     flex-direction: row;
     align-items: center;
     gap: var(--admin-space-4);
-    padding: 6px 10px;
+    padding: 8px 12px;
     background: var(--admin-color-38);
     border-bottom: 1px solid rgba(0, 0, 0, 0.06);
     box-shadow: var(--admin-shadow-18);
@@ -346,13 +346,13 @@
   .tri-pane-shell .root-section-list .nav-button {
     flex: 0 0 auto;
     min-height: 36px;
-    padding: 0 14px;
-    font-size: var(--admin-font-15);
+    padding: 0 16px;
+    font-size: var(--admin-font-16);
     white-space: nowrap;
   }
 
   .tri-pane-shell .root-section-list .nav-button strong {
-    font-size: var(--admin-font-15);
+    font-size: var(--admin-font-16);
   }
   .tri-pane-shell .object-pane {
     border-radius: 0;
@@ -366,7 +366,7 @@
   .tri-pane-shell .group-link {
     border-radius: var(--admin-radius-16);
     min-height: 52px;
-    padding: 6px 10px;
+    padding: 8px 12px;
   }
 
   .tri-pane-shell .group-avatar {
@@ -416,10 +416,10 @@
     justify-content: center !important;
     gap: var(--admin-space-2) !important;
     flex: 1 1 0 !important;
-    padding: 4px 2px 5px !important;
+    padding: 4px 2px 4px !important;
     margin: 0 !important;
     background: var(--admin-color-transparent) !important;
-    border-radius: var(--admin-radius-10) !important;
+    border-radius: var(--admin-radius-12) !important;
     text-align: center !important;
     transition: background-color 0.2s, transform 0.16s !important;
   }
@@ -440,7 +440,7 @@
   }
 
   .tri-pane-shell .root-section-list .mobile-tab.nav-button strong {
-    font-size: var(--admin-font-11) !important;
+    font-size: var(--admin-font-12) !important;
     font-weight: 430 !important;
     line-height: 1.15 !important;
     white-space: nowrap !important;
@@ -510,7 +510,7 @@
     max-width: 44%;
     min-height: 36px;
     flex: 0 0 auto;
-    padding: 0 10px;
+    padding: 0 12px;
     font-size: var(--admin-font-13);
     white-space: nowrap;
   }
@@ -518,7 +518,7 @@
     height: 0;
     min-height: 0;
     flex: 1 1 0;
-    padding-bottom: var(--admin-space-14);
+    padding-bottom: var(--admin-space-16);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;

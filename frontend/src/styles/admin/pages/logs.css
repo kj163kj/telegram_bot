@@ -9,8 +9,8 @@
   z-index: 30;
   display: grid;
   gap: var(--admin-space-12);
-  margin: 0 9px 9px;
-  padding: var(--admin-space-14);
+  margin: 0 8px 8px;
+  padding: var(--admin-space-16);
   overflow: visible;
   background: var(--admin-color-51);
 }
@@ -18,14 +18,14 @@
 .tri-pane-shell .log-filter-title {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-7);
+  gap: var(--admin-space-8);
   color: var(--nm-setting-title, #3e3525);
 }
 
 .tri-pane-shell .log-filter-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--admin-space-10);
+  gap: var(--admin-space-12);
 }
 
 .tri-pane-shell .log-filter-grid label {
@@ -33,11 +33,11 @@
   min-height: 66px;
   display: grid;
   align-content: center;
-  gap: var(--admin-space-7);
-  padding: 10px 12px;
+  gap: var(--admin-space-8);
+  padding: 12px 12px;
   color: var(--nm-setting-value, #5a4f3d);
   background: var(--admin-color-26);
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
   box-shadow: var(--admin-shadow-24);
 }
 
@@ -62,7 +62,7 @@
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  font-size: var(--admin-font-15);
+  font-size: var(--admin-font-16);
   outline: 0;
 }
 
@@ -147,7 +147,7 @@
   max-height: min(312px, 44vh);
   display: grid;
   gap: 0;
-  padding: var(--admin-space-6);
+  padding: var(--admin-space-8);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -168,7 +168,7 @@
 
 .tri-pane-shell .log-select-menu::-webkit-scrollbar-thumb {
   background: var(--admin-color-54);
-  border-radius: var(--admin-radius-5);
+  border-radius: var(--admin-radius-8);
 }
 
 .tri-pane-shell .log-select-option {
@@ -177,7 +177,7 @@
   grid-template-columns: minmax(0, 1fr) 24px;
   align-items: center;
   gap: var(--admin-space-8);
-  padding: 0 9px 0 11px;
+  padding: 0 8px 0 12px;
   color: var(--nm-text, #1a1a1a);
   text-align: left;
   background: var(--admin-color-transparent);
@@ -221,7 +221,7 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--admin-space-7);
+  gap: var(--admin-space-8);
   padding: 0;
   background: var(--admin-color-transparent);
   border-radius: 0;
@@ -238,19 +238,19 @@
   position: relative;
   z-index: 1;
   display: grid;
-  gap: var(--admin-space-9);
-  margin: 0 9px;
+  gap: var(--admin-space-8);
+  margin: 0 8px;
 }
 
 .tri-pane-shell .log-card {
   display: grid;
-  gap: var(--admin-space-11);
-  padding: var(--admin-space-14);
+  gap: var(--admin-space-12);
+  padding: var(--admin-space-16);
   overflow: hidden;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-setting-bg, #f7f5f0);
   border: 0;
-  border-radius: var(--admin-radius-22);
+  border-radius: var(--admin-radius-20);
   box-shadow: none;
 }
 
@@ -258,7 +258,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: var(--admin-space-10);
+  gap: var(--admin-space-12);
 }
 
 .tri-pane-shell .log-card header small {
@@ -269,7 +269,7 @@
 
 .tri-pane-shell .log-chip-row {
   display: flex;
-  gap: var(--admin-space-5);
+  gap: var(--admin-space-4);
   flex-wrap: wrap;
 }
 
@@ -278,7 +278,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--nm-setting-value, #5a4f3d);
-  font-size: var(--admin-font-13-5);
+  font-size: var(--admin-font-14);
   line-height: 1.55;
   white-space: pre-wrap;
 }
@@ -286,7 +286,7 @@
 .tri-pane-shell .log-details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--admin-space-7);
+  gap: var(--admin-space-8);
 }
 
 .tri-pane-shell .log-detail-pill {
@@ -294,7 +294,7 @@
   overflow: hidden;
   display: grid;
   gap: var(--admin-space-4);
-  padding: 9px 10px;
+  padding: 8px 12px;
   color: var(--nm-setting-value, #5a4f3d);
   background: var(--admin-color-56);
   border-radius: var(--admin-radius-16);
@@ -304,7 +304,7 @@
 .tri-pane-shell .log-detail-pill strong {
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-11);
+  font-size: var(--admin-font-12);
   font-weight: 430;
   line-height: 1;
   text-overflow: ellipsis;
@@ -327,8 +327,8 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--admin-space-9);
-  margin: var(--admin-space-9);
+  gap: var(--admin-space-8);
+  margin: var(--admin-space-8);
   color: var(--nm-setting-value, #5a4f3d);
   font-size: var(--admin-font-13);
   text-align: center;

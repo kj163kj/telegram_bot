@@ -1,8 +1,8 @@
 /* admin/pages/questions: rules retain their relative source order. */
 .question-card {
   display: grid;
-  gap: var(--admin-space-11);
-  padding: var(--admin-space-13);
+  gap: var(--admin-space-12);
+  padding: var(--admin-space-12);
   background: var(--admin-surface);
   border: 1px solid rgba(255, 255, 255, 0.74);
   border-radius: var(--admin-radius-8);
@@ -14,12 +14,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--admin-space-10);
+  gap: var(--admin-space-12);
 }
 
 .question-options-preview {
   display: flex;
-  gap: var(--admin-space-6);
+  gap: var(--admin-space-8);
   flex-wrap: wrap;
 }
 
@@ -29,7 +29,7 @@
   gap: var(--admin-space-4);
   min-height: 28px;
   max-width: 100%;
-  padding: 0 9px;
+  padding: 0 8px;
   color: var(--admin-color-secondary);
   background: var(--admin-color-7);
   border-radius: var(--admin-radius-999);
@@ -79,11 +79,11 @@
   border-radius: var(--admin-radius-20);
   box-shadow: none;
   animation: nm-list-in 0.34s cubic-bezier(0.175, 0.885, 0.32, 1.12) both;
-  padding: var(--admin-space-13);
+  padding: var(--admin-space-12);
 }
 
 .question-card header strong {
-  font-size: var(--admin-font-16-5);
+  font-size: var(--admin-font-16);
   font-weight: var(--font-weight-medium);
 }
 
@@ -98,8 +98,8 @@
 
 .tri-pane-shell .settings-list > .nm-question-item {
   display: grid;
-  gap: var(--admin-space-10);
-  padding: 12px 11px;
+  gap: var(--admin-space-12);
+  padding: 12px 12px;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-setting-bg, #f7f5f0);
   border: 0;
@@ -151,7 +151,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-16-5);
+  font-size: var(--admin-font-16);
   font-weight: 330;
   letter-spacing: 0;
   text-overflow: ellipsis;
@@ -163,14 +163,14 @@
 }
 
 .tri-pane-shell .question-options-preview {
-  gap: var(--admin-space-5);
-  padding-left: var(--admin-space-34);
+  gap: var(--admin-space-4);
+  padding-left: var(--admin-space-36);
 }
 
 .tri-pane-shell .answer-chip {
   min-height: 27px;
   max-width: 100%;
-  padding: 0 9px;
+  padding: 0 8px;
   color: var(--nm-setting-value, #5a4f3d);
   background: var(--nm-setting-hover, #f0ebe0);
   border-radius: var(--admin-radius-999);
@@ -186,8 +186,8 @@
 
 .tri-pane-shell .question-sheet {
   width: min(560px, calc(100vw - 18px));
-  gap: var(--admin-space-10);
-  padding: var(--admin-space-13);
+  gap: var(--admin-space-12);
+  padding: var(--admin-space-12);
   color: var(--nm-text, #1a1a1a);
 }
 
@@ -204,7 +204,7 @@
 
 .tri-pane-shell .question-sheet header p {
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-12-8);
+  font-size: var(--admin-font-13);
   opacity: 0.66;
 }
 
@@ -234,7 +234,7 @@
     max-height: calc(100vh - 24px);
     max-height: calc(100dvh - 24px);
     margin: auto;
-    padding: var(--admin-space-14);
+    padding: var(--admin-space-16);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;

@@ -13,7 +13,7 @@
 .admin-auth-shell .setup-header {
   display: flex;
   align-items: flex-start;
-  gap: var(--admin-space-14);
+  gap: var(--admin-space-16);
   padding-bottom: var(--admin-space-24);
   border-bottom: 1px solid #e6e4dc;
 }
@@ -26,12 +26,12 @@
   flex: 0 0 auto;
   color: var(--nm-text);
   background: var(--nm-link);
-  border-radius: var(--admin-radius-13);
+  border-radius: var(--admin-radius-12);
 }
 
 .admin-auth-shell .setup-kicker {
   display: block;
-  margin-bottom: var(--admin-space-3);
+  margin-bottom: var(--admin-space-4);
   color: var(--nm-setting-title);
   font-size: var(--admin-font-12);
   font-weight: 700;
@@ -45,7 +45,7 @@
 }
 
 .admin-auth-shell .setup-header p {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: var(--nm-text);
   opacity: 0.66;
   font-size: var(--admin-font-13);
@@ -53,21 +53,21 @@
 
 .admin-auth-shell .setup-section {
   display: grid;
-  gap: var(--admin-space-14);
-  padding: 22px 0;
+  gap: var(--admin-space-16);
+  padding: 24px 0;
   border-bottom: 1px solid var(--nm-setting-border);
 }
 
 .admin-auth-shell .setup-section-title {
   display: flex;
   align-items: flex-start;
-  gap: var(--admin-space-10);
+  gap: var(--admin-space-12);
   color: var(--nm-setting-title);
 }
 
 .admin-auth-shell .setup-section-title > span {
   display: grid;
-  gap: var(--admin-space-3);
+  gap: var(--admin-space-4);
 }
 
 .admin-auth-shell .setup-section-title strong {
@@ -86,7 +86,7 @@
 
 .admin-auth-shell .setup-field {
   display: grid;
-  gap: var(--admin-space-7);
+  gap: var(--admin-space-8);
   color: var(--nm-setting-title);
   font-size: var(--admin-font-13);
   font-weight: 600;
@@ -95,9 +95,9 @@
 .admin-auth-shell .setup-field input,
 .admin-auth-shell .setup-field select {
   min-height: 44px;
-  padding: 0 13px;
+  padding: 0 12px;
   border: 1px solid rgba(84, 72, 52, 0.18);
-  border-radius: var(--admin-radius-10);
+  border-radius: var(--admin-radius-12);
   outline: 0;
   background: var(--nm-body-background);
   color: var(--nm-text);
@@ -120,12 +120,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--admin-space-14);
-  padding: 10px 13px;
+  gap: var(--admin-space-16);
+  padding: 12px 12px;
   color: var(--nm-text);
   background: var(--nm-setting-bg);
   border: 1px solid transparent;
-  border-radius: var(--admin-radius-14);
+  border-radius: var(--admin-radius-16);
   text-align: left;
   transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.16s ease;
 }
@@ -149,7 +149,7 @@
 .admin-auth-shell .setup-provider-copy {
   min-width: 0;
   display: grid;
-  gap: var(--admin-space-3);
+  gap: var(--admin-space-4);
 }
 
 .admin-auth-shell .setup-provider-copy strong {
@@ -179,7 +179,7 @@
 .admin-auth-shell .setup-inline-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--admin-space-14);
+  gap: var(--admin-space-16);
 }
 
 .admin-auth-shell .setup-submit {
@@ -188,15 +188,15 @@
 }
 
 .admin-auth-shell .setup-error {
-  margin: 18px 0 0;
+  margin: 20px 0 0;
 }
 
 .admin-auth-shell .setup-note {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--admin-space-6);
-  margin: 14px 0 0;
+  gap: var(--admin-space-8);
+  margin: 16px 0 0;
   text-align: center;
 }
 
@@ -226,7 +226,7 @@
   overflow: hidden;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-link, #e8b923);
-  border-radius: 13px;
+  border-radius: 12px;
   box-shadow: 0 6px 18px rgba(232, 185, 35, 0.22);
 }
 
@@ -249,14 +249,14 @@
 
 .admin-auth-shell .setup-panel {
   width: min(760px, 100%);
-  padding: 30px;
+  padding: 32px;
   background: #fffefa;
 }
 
 @media (max-width: 620px) {
   .admin-auth-shell .setup-panel {
-    padding: 22px 18px;
-    border-radius: 18px;
+    padding: 24px 20px;
+    border-radius: 16px;
   }
 }
 
@@ -274,14 +274,14 @@
 
   .admin-auth-shell .login-panel h1 {
     margin: 0 0 2px;
-    font-size: 22px;
+    font-size: 24px;
   }
 }
 
 @media (max-width: 640px) {
 
   .admin-auth-shell .login-panel label {
-    gap: 5px;
+    gap: 4px;
     font-size: 14px;
   }
 }
@@ -299,21 +299,21 @@
   .admin-auth-shell .login-panel .primary-button,
   .admin-auth-shell .login-panel .secondary-button {
     min-height: 40px;
-    padding: 0 14px;
+    padding: 0 16px;
     border-radius: 12px;
     font-size: 14px;
   }
 }
 
 .admin-auth-shell .login-brand {
-  gap: 10px;
-  margin-bottom: 6px;
+  gap: 12px;
+  margin-bottom: 8px;
 }
 
 .admin-auth-shell .login-brand-mark {
   width: 64px;
   height: 64px;
-  border-radius: 18px;
+  border-radius: 16px;
 }
 
 .admin-auth-shell .login-brand-mark svg {
@@ -345,7 +345,7 @@
 @media (max-width: 640px) {
 
   .admin-auth-shell .login-brand > strong {
-    font-size: 22px;
+    font-size: 24px;
   }
 }
 
@@ -353,7 +353,7 @@
   .admin-auth-shell .login-brand-mark {
     width: 50px;
     height: 50px;
-    border-radius: 14px;
+    border-radius: 16px;
   }
 }
 

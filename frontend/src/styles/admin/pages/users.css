@@ -5,7 +5,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-10);
+  gap: var(--admin-space-12);
   margin: auto;
   padding: var(--admin-space-12);
   overflow-x: hidden;
@@ -13,7 +13,7 @@
   color: var(--nm-text, #1a1a1a);
   background: var(--admin-color-38);
   border: 1px solid rgba(255, 255, 255, 0.72);
-  border-radius: var(--admin-radius-22);
+  border-radius: var(--admin-radius-20);
   box-shadow: var(--admin-shadow-14);
   backdrop-filter: blur(18px) saturate(180%);
   box-sizing: border-box;
@@ -24,7 +24,7 @@
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-10);
+  gap: var(--admin-space-12);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -50,7 +50,7 @@
   align-items: start;
   gap: var(--admin-space-12);
   margin: -2px -2px 0;
-  padding: 6px 6px 8px 10px;
+  padding: 8px 8px 8px 12px;
 }
 
 .user-sheet.setting-sheet header h2 {
@@ -62,7 +62,7 @@
 }
 
 .user-sheet.setting-sheet header p {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: var(--nm-text, #1a1a1a);
   font-size: var(--admin-font-13);
   line-height: 1.42;
@@ -85,12 +85,12 @@
   gap: 0;
   overflow: hidden;
   background: var(--nm-setting-bg, #f7f5f0);
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
 }
 
 .user-sheet.setting-sheet .nm-form-list-title {
   display: block;
-  padding: 11px 12px 5px;
+  padding: 12px 12px 4px;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-13);
   font-weight: 430;
@@ -102,7 +102,7 @@
   grid-template-columns: minmax(132px, 0.52fr) minmax(0, 1fr);
   align-items: center;
   gap: var(--admin-space-12);
-  padding: 10px 12px;
+  padding: 12px 12px;
   color: var(--nm-text, #1a1a1a);
   border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
 }
@@ -131,7 +131,7 @@
 .user-sheet.setting-sheet .nm-toggle-copy small,
 .user-sheet.setting-sheet .sheet-option small {
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-12-3);
+  font-size: var(--admin-font-13);
   line-height: 1.3;
   opacity: 0.64;
 }
@@ -143,7 +143,7 @@
   color: var(--nm-text, #1a1a1a);
   background: var(--admin-color-23);
   border: 0;
-  border-radius: var(--admin-radius-13);
+  border-radius: var(--admin-radius-12);
   outline: none;
 }
 
@@ -153,20 +153,20 @@
 
 .user-sheet.setting-sheet .ai-format-list {
   display: grid;
-  gap: var(--admin-space-7);
-  padding: var(--admin-space-7);
+  gap: var(--admin-space-8);
+  padding: var(--admin-space-8);
 }
 
 .user-sheet.setting-sheet .sheet-option {
   min-height: 58px;
   display: grid;
   gap: var(--admin-space-4);
-  padding: 11px 12px;
+  padding: 12px 12px;
   text-align: left;
   color: var(--nm-text, #1a1a1a);
   background: var(--admin-color-56);
   border: 0;
-  border-radius: var(--admin-radius-15);
+  border-radius: var(--admin-radius-16);
 }
 
 .user-sheet.setting-sheet .sheet-option.active {
@@ -185,7 +185,7 @@
   align-items: center;
   gap: var(--admin-space-12);
   width: 100%;
-  padding: 10px 12px;
+  padding: 12px 12px;
   text-align: left;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-setting-bg, #f7f5f0);
@@ -196,7 +196,7 @@
 .user-sheet.setting-sheet > .nm-toggle-row {
   overflow: hidden;
   border-bottom: 0;
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
 }
 
 .user-sheet.setting-sheet .nm-switch {
@@ -205,7 +205,7 @@
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  padding: var(--admin-space-3);
+  padding: var(--admin-space-4);
   background: var(--nm-setting-hover, #f0ebe0);
   border-radius: var(--admin-radius-999);
   box-shadow: var(--admin-shadow-11);
@@ -246,7 +246,7 @@
 @media (max-width: 640px) {
   .user-sheet.setting-sheet .nm-form-item {
     grid-template-columns: 1fr;
-    gap: var(--admin-space-7);
+    gap: var(--admin-space-8);
   }
 }
 
@@ -260,7 +260,7 @@
     max-height: calc(100vh - 24px);
     max-height: calc(100dvh - 24px);
     margin: auto;
-    padding: var(--admin-space-14);
+    padding: var(--admin-space-16);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;

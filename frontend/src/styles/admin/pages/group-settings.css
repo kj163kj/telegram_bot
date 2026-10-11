@@ -24,7 +24,7 @@
   width: 100%;
   min-width: 0;
   height: 40px;
-  padding: 6px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
   border-radius: var(--admin-radius-8);
   color: var(--nm-text, #1a1a1a);
@@ -44,7 +44,7 @@
   min-height: 20px;
   padding: 0;
   margin: 0;
-  border-radius: var(--admin-radius-3);
+  border-radius: var(--admin-radius-8);
   accent-color: var(--nm-accent, #efb919);
 }
 
@@ -72,13 +72,13 @@
 
 .tri-pane-shell .verification-success-body {
   display: grid;
-  gap: var(--admin-space-10);
+  gap: var(--admin-space-12);
 }
 
 .tri-pane-shell .verification-success-body .nm-form-list {
   overflow: hidden;
   background: var(--nm-setting-bg, #f7f5f0);
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
 }
 
 .tri-pane-shell .verification-success-body textarea {
@@ -88,7 +88,7 @@
 
 .tri-pane-shell .verification-success-empty {
   margin: 0;
-  padding: 20px 14px;
+  padding: 20px 16px;
   color: var(--nm-setting-value, #5a4f3d);
   font-size: var(--admin-font-13);
   text-align: center;
@@ -99,7 +99,7 @@
   gap: var(--admin-space-8);
   padding: var(--admin-space-12);
   background: var(--nm-setting-bg, #f7f5f0);
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
 }
 
 .tri-pane-shell .verification-success-preview > strong {
@@ -112,7 +112,7 @@
 .tri-pane-shell .verification-success-preview > div {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--admin-space-6);
+  gap: var(--admin-space-8);
 }
 
 .tri-pane-shell .verification-success-preview span {
@@ -121,10 +121,10 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  padding: 0 10px;
+  padding: 0 12px;
   color: var(--admin-color-49);
   background: var(--admin-color-41);
-  border-radius: var(--admin-radius-11);
+  border-radius: var(--admin-radius-12);
   font-size: var(--admin-font-13);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -134,7 +134,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--admin-space-6);
+  gap: var(--admin-space-8);
 }
 
 @media (max-width: 900px) {
@@ -150,14 +150,14 @@
 }
 
 .tri-pane-shell .group-guard-settings > .error-text {
-  margin: 0 9px;
+  margin: 0 8px;
 }
 
 .tri-pane-shell .group-guard-mode-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--admin-space-8);
-  margin: 0 9px;
+  margin: 0 8px;
 }
 
 .tri-pane-shell .group-guard-mode {
@@ -167,12 +167,12 @@
   grid-template-columns: auto minmax(0, 1fr) 18px;
   align-items: center;
   gap: var(--admin-space-8);
-  padding: var(--admin-space-10);
+  padding: var(--admin-space-12);
   color: var(--nm-text);
   text-align: left;
   background: var(--nm-setting-bg);
   border: 0;
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
   transition: background-color 0.2s, transform 0.16s;
 }
 
@@ -198,7 +198,7 @@
 .tri-pane-shell .group-guard-mode > span:nth-child(2) {
   min-width: 0;
   display: grid;
-  gap: var(--admin-space-3);
+  gap: var(--admin-space-4);
 }
 
 .tri-pane-shell .group-guard-mode strong,
@@ -216,7 +216,7 @@
 
 .tri-pane-shell .group-guard-mode small {
   color: var(--nm-text);
-  font-size: var(--admin-font-11-5);
+  font-size: var(--admin-font-12);
   opacity: 0.68;
 }
 
@@ -226,7 +226,7 @@
   display: grid;
   place-items: center;
   background: var(--nm-setting-hover);
-  border-radius: var(--admin-radius-9);
+  border-radius: var(--admin-radius-8);
 }
 
 .tri-pane-shell .group-guard-mode.active .group-guard-mode-icon {
@@ -234,11 +234,11 @@
 }
 
 .tri-pane-shell .group-guard-toolbar {
-  margin: 4px 9px 0;
+  margin: 4px 8px 0;
 }
 
 .tri-pane-shell .group-guard-request-list {
-  margin: 0 9px 13px;
+  margin: 0 8px 12px;
   overflow: hidden;
   border-radius: var(--admin-radius-20);
 }
@@ -258,21 +258,21 @@
 
 .tri-pane-shell .group-guard-request-title small {
   color: var(--nm-text);
-  font-size: var(--admin-font-11-5);
+  font-size: var(--admin-font-12);
   opacity: 0.66;
 }
 
 .tri-pane-shell .group-guard-request-meta {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--admin-space-7);
+  gap: var(--admin-space-8);
 }
 
 .tri-pane-shell .group-guard-request-meta > span {
   min-width: 0;
   display: grid;
-  gap: var(--admin-space-3);
-  padding: 8px 9px;
+  gap: var(--admin-space-4);
+  padding: 8px 8px;
   background: var(--nm-setting-hover);
   border-radius: var(--admin-radius-8);
 }
@@ -286,7 +286,7 @@
 
 .tri-pane-shell .group-guard-request-meta small {
   color: var(--nm-text);
-  font-size: var(--admin-font-10-5);
+  font-size: var(--admin-font-12);
   opacity: 0.62;
 }
 

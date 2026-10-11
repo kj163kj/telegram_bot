@@ -8,9 +8,9 @@
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
   align-items: center;
-  gap: var(--admin-space-7);
-  margin: 0 9px 9px;
-  padding: 7px 10px;
+  gap: var(--admin-space-8);
+  margin: 0 8px 8px;
+  padding: 8px 12px;
   color: var(--admin-color-title);
   background: var(--admin-color-57);
   border: 1px solid rgba(232, 185, 35, 0.24);
@@ -40,8 +40,8 @@
 
 .tri-pane-shell .message-control-detail {
   display: grid;
-  gap: var(--admin-space-9);
-  padding: 0 9px 20px;
+  gap: var(--admin-space-8);
+  padding: 0 8px 20px;
 }
 
 .tri-pane-shell .message-control-detail-header {
@@ -49,7 +49,7 @@
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
   align-items: center;
-  gap: var(--admin-space-5);
+  gap: var(--admin-space-4);
   padding: 4px 2px;
   border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
 }
@@ -71,18 +71,18 @@
 
 .tri-pane-shell .message-control-section-label {
   display: block;
-  margin: 5px 0 -2px;
-  padding: 0 10px;
+  margin: 4px 0 -2px;
+  padding: 0 12px;
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-13-5);
+  font-size: var(--admin-font-14);
   font-weight: 480;
 }
 
 .tri-pane-shell .message-control-note {
   margin: 0;
-  padding: 0 10px 3px;
+  padding: 0 12px 4px;
   color: var(--nm-setting-value, #5a4f3d);
-  font-size: var(--admin-font-12-8);
+  font-size: var(--admin-font-13);
   line-height: 1.55;
 }
 
@@ -91,7 +91,7 @@
 }
 
 .tri-pane-shell .message-control-toggle-list .setting-copy strong {
-  font-size: var(--admin-font-15);
+  font-size: var(--admin-font-16);
 }
 
 .tri-pane-shell .message-control-toggle-list .setting-toggle-value {
@@ -101,7 +101,7 @@
 @media (max-width: 760px) {
   .tri-pane-shell .message-control-detail {
     width: 100%;
-    padding: 0 8px 18px;
+    padding: 0 8px 20px;
   }
 
   .tri-pane-shell .message-control-toggle-list .setting-toggle-value {

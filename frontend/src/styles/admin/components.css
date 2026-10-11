@@ -20,7 +20,7 @@
 .admin-brand {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-11);
+  gap: var(--admin-space-12);
   padding: var(--admin-space-12);
 }
 
@@ -36,7 +36,7 @@
 }
 
 .admin-brand h1 {
-  font-size: var(--admin-font-19);
+  font-size: var(--admin-font-20);
   line-height: 1.1;
   margin: 0;
 }
@@ -55,13 +55,13 @@
   align-items: center;
   gap: var(--admin-space-12);
   padding: var(--admin-space-12);
-  margin-bottom: var(--admin-space-14);
+  margin-bottom: var(--admin-space-16);
   backdrop-filter: blur(16px) saturate(140%);
 }
 
 .admin-topbar h2 {
   margin: 1px 0 0;
-  font-size: var(--admin-font-22);
+  font-size: var(--admin-font-24);
   line-height: 1.1;
 }
 
@@ -94,8 +94,8 @@
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: var(--admin-space-10);
-  padding: 7px 10px;
+  gap: var(--admin-space-12);
+  padding: 8px 12px;
   text-align: left;
   color: var(--admin-text);
   background: var(--admin-surface);
@@ -158,7 +158,7 @@
   inset: 0;
   display: grid;
   place-items: end center;
-  padding: var(--admin-space-18);
+  padding: var(--admin-space-20);
   background: var(--admin-color-9);
   backdrop-filter: blur(5px);
 }
@@ -168,8 +168,8 @@
   max-height: min(760px, calc(100vh - 36px));
   overflow: auto;
   display: grid;
-  gap: var(--admin-space-14);
-  padding: var(--admin-space-14);
+  gap: var(--admin-space-16);
+  padding: var(--admin-space-16);
   background: var(--admin-color-10);
   border: 1px solid rgba(255, 255, 255, 0.8);
   border-radius: var(--admin-radius-8);
@@ -201,9 +201,9 @@
 .sheet-option {
   min-height: 54px;
   display: grid;
-  gap: var(--admin-space-3);
+  gap: var(--admin-space-4);
   text-align: left;
-  padding: 10px 12px;
+  padding: 12px 12px;
   color: var(--admin-text);
   background: var(--admin-color-canvas);
   border: 1px solid var(--admin-line);
@@ -233,7 +233,7 @@
 
 .table-row small {
   display: block;
-  margin-top: var(--admin-space-5);
+  margin-top: var(--admin-space-4);
   color: var(--admin-muted, #6f8083);
 }
 
@@ -250,7 +250,7 @@
   align-items: center;
   justify-content: center;
   min-height: 30px;
-  padding: 0 10px;
+  padding: 0 12px;
   border-radius: var(--admin-radius-999);
   color: var(--admin-color-title);
   background: var(--admin-panel-2, #e8efed);
@@ -285,7 +285,7 @@
   .admin-topbar {
     top: 10px;
     grid-template-columns: auto 1fr auto;
-    margin-bottom: var(--admin-space-10);
+    margin-bottom: var(--admin-space-12);
   }
 
   .admin-topbar > strong {
@@ -312,7 +312,7 @@
 
   .sheet-backdrop {
     align-items: end;
-    padding: var(--admin-space-9);
+    padding: var(--admin-space-8);
   }
 
   .setting-sheet {
@@ -337,7 +337,7 @@
 .tri-pane-shell .group-section-divider {
   flex: 0 0 auto;
   width: auto;
-  margin: 10px 16px 4px;
+  margin: 12px 16px 4px;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-12);
   font-weight: 430;
@@ -365,8 +365,8 @@
 
 .tri-pane-shell .admin-brand {
   height: 52px;
-  padding: 0 10px;
-  margin-bottom: var(--admin-space-10);
+  padding: 0 12px;
+  margin-bottom: var(--admin-space-12);
   background: var(--admin-color-transparent);
   border: 0;
   border-radius: 0;
@@ -376,13 +376,13 @@
 .tri-pane-shell .brand-mark {
   width: 34px;
   height: 34px;
-  border-radius: var(--admin-radius-11);
+  border-radius: var(--admin-radius-12);
   background: var(--nm-link);
   box-shadow: var(--admin-shadow-5);
 }
 
 .tri-pane-shell .admin-brand h1 {
-  font-size: var(--admin-font-19);
+  font-size: var(--admin-font-20);
   font-weight: 500;
   letter-spacing: 0;
 }
@@ -424,7 +424,7 @@
 }
 
 .tri-pane-shell .admin-topbar h2 {
-  font-size: var(--admin-font-17);
+  font-size: var(--admin-font-16);
   font-weight: 430;
 }
 
@@ -470,12 +470,12 @@
   margin-bottom: var(--admin-space-8);
   color: var(--nm-text);
   background: var(--nm-link);
-  border-radius: var(--admin-radius-22);
+  border-radius: var(--admin-radius-20);
 }
 
 .nm-feature-text {
   max-width: 580px;
-  padding: 0 30px;
+  padding: 0 32px;
   line-height: 1.6;
 }
 
@@ -488,7 +488,7 @@
 .nm-feature-text p {
   margin: 0;
   color: var(--nm-text);
-  font-size: var(--admin-font-14-4);
+  font-size: var(--admin-font-14);
   opacity: 0.73;
 }
 
@@ -522,7 +522,7 @@
 
 .tri-pane-shell .admin-page > .settings-list,
 .tri-pane-shell .manager-layout .settings-list {
-  margin: 0 9px 13px;
+  margin: 0 8px 12px;
   border-radius: var(--admin-radius-20);
   overflow: hidden;
 }
@@ -533,7 +533,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0;
-  padding: 10px 11px;
+  padding: 12px 12px;
   color: var(--nm-text);
   background: var(--nm-setting-bg);
   border: 0;
@@ -559,7 +559,7 @@
   flex: 0 0 26px;
   width: 26px;
   height: 26px;
-  margin-inline: -3px 6px;
+  margin-inline: -3px 8px;
   color: var(--nm-text);
   background: var(--nm-link);
   border-radius: var(--admin-radius-8);
@@ -590,23 +590,23 @@
 
 .tri-pane-shell .setting-row strong {
   color: var(--nm-setting-title);
-  font-size: var(--admin-font-16-5);
+  font-size: var(--admin-font-16);
   font-weight: 330;
 }
 
 .tri-pane-shell .setting-row small {
   margin-top: var(--admin-space-2);
   color: var(--nm-text);
-  font-size: var(--admin-font-12-6);
+  font-size: var(--admin-font-13);
   opacity: 0.7;
 }
 
 .tri-pane-shell .setting-value {
   flex: 1 1 auto;
   max-width: none;
-  margin-inline-start: var(--admin-space-6);
+  margin-inline-start: var(--admin-space-8);
   color: var(--nm-setting-value);
-  font-size: var(--admin-font-16-5);
+  font-size: var(--admin-font-16);
   text-align: end;
   opacity: 1;
 }
@@ -633,7 +633,7 @@
 
 .tri-pane-shell .setting-chevron {
   flex: 0 0 auto;
-  margin-inline-start: var(--admin-space-3);
+  margin-inline-start: var(--admin-space-4);
   color: var(--nm-setting-value);
   opacity: 0.65;
 }
@@ -647,14 +647,14 @@
 }
 
 .tri-pane-shell .section-band {
-  margin: 0 9px 13px;
-  padding: var(--admin-space-14);
+  margin: 0 8px 12px;
+  padding: var(--admin-space-16);
 }
 
 .tri-pane-shell .section-band h2 {
-  margin-bottom: var(--admin-space-10);
+  margin-bottom: var(--admin-space-12);
   color: var(--nm-setting-title);
-  font-size: var(--admin-font-14-5);
+  font-size: var(--admin-font-14);
   font-weight: 430;
   text-transform: uppercase;
 }
@@ -696,7 +696,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--admin-space-10);
+  padding: var(--admin-space-12);
   overflow: hidden;
   background: var(--admin-color-21);
   backdrop-filter: blur(8px) saturate(160%);
@@ -713,7 +713,7 @@
   scrollbar-width: none;
   background: var(--admin-color-22);
   border: 0;
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
   box-shadow: var(--nm-pop-shadow);
   backdrop-filter: blur(10px) saturate(180%);
   animation: nm-select-pop 0.3s cubic-bezier(0, 0.76, 0.28, 0.99) both;
@@ -727,7 +727,7 @@
 .tri-pane-shell .sheet-option {
   background: var(--admin-color-transparent);
   border: 0;
-  border-radius: var(--admin-radius-11);
+  border-radius: var(--admin-radius-12);
 }
 
 .tri-pane-shell .sheet-option.active,
@@ -750,27 +750,27 @@
   margin: 0 !important;
   overflow: hidden;
   background: var(--nm-setting-bg);
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
 }
 
 .tri-pane-shell .captcha-current-header {
   display: grid;
-  gap: var(--admin-space-3);
-  padding: 13px 14px 11px;
+  gap: var(--admin-space-4);
+  padding: 12px 16px 12px;
   background: var(--nm-setting-bg);
   border-bottom: 1px solid var(--nm-setting-border);
 }
 
 .tri-pane-shell .captcha-current-header strong {
   color: var(--nm-setting-title);
-  font-size: var(--admin-font-14-5);
+  font-size: var(--admin-font-14);
   font-weight: 430;
   text-transform: uppercase;
 }
 
 .tri-pane-shell .captcha-current-header small {
   color: var(--nm-text);
-  font-size: var(--admin-font-12-6);
+  font-size: var(--admin-font-13);
   opacity: 0.64;
 }
 
@@ -781,15 +781,15 @@
 
 .tri-pane-shell .ai-format-list {
   display: grid;
-  gap: var(--admin-space-6);
-  padding: var(--admin-space-9);
+  gap: var(--admin-space-8);
+  padding: var(--admin-space-8);
 }
 
 .tri-pane-shell .ai-format-list .sheet-option {
   min-height: 54px;
   display: grid;
-  gap: var(--admin-space-3);
-  padding: 10px 11px;
+  gap: var(--admin-space-4);
+  padding: 12px 12px;
   text-align: left;
 }
 
@@ -806,7 +806,7 @@
   }
 
   .nm-feature-header {
-    padding: 14px 12px;
+    padding: 16px 12px;
   }
 
   .nm-feature-icon {
@@ -820,7 +820,7 @@
 
   .tri-pane-shell .setting-value {
     max-width: 32vw;
-    font-size: var(--admin-font-14-5);
+    font-size: var(--admin-font-14);
   }
 }
 
@@ -857,12 +857,12 @@
 }
 
 .admin-topbar h2 {
-  font-size: var(--admin-font-17);
+  font-size: var(--admin-font-16);
   font-weight: var(--font-weight-medium);
 }
 
 .admin-topbar span {
-  font-size: var(--admin-font-12-5);
+  font-size: var(--admin-font-13);
   opacity: 0.72;
 }
 
@@ -887,7 +887,7 @@
 }
 
 .admin-page {
-  gap: var(--admin-space-9);
+  gap: var(--admin-space-8);
   animation: nm-content-in 0.28s cubic-bezier(0.17, 0.84, 0.44, 1) both;
 }
 
@@ -901,14 +901,14 @@
 
 .admin-page > .settings-list,
 .manager-layout .settings-list {
-  margin: 0 9px;
+  margin: 0 8px;
 }
 
 .setting-row {
   min-height: 48px;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--admin-space-8);
-  padding: 10px 11px;
+  padding: 12px 12px;
   border: 0;
   border-radius: 0;
   background: var(--admin-panel);
@@ -954,13 +954,13 @@
 
 .setting-row strong {
   color: var(--admin-color-title);
-  font-size: var(--admin-font-16-5);
+  font-size: var(--admin-font-16);
   font-weight: var(--font-weight-default);
 }
 
 .setting-row small {
   margin-top: var(--admin-space-2);
-  font-size: var(--admin-font-12-6);
+  font-size: var(--admin-font-13);
   opacity: 0.7;
 }
 
@@ -999,7 +999,7 @@
 .setting-sheet {
   background-color: var(--admin-color-19);
   border: 0;
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
   box-shadow: var(--admin-pop-shadow);
   animation: nm-pop-in 0.3s cubic-bezier(0, 0.76, 0.28, 0.99) both;
 }
@@ -1046,11 +1046,11 @@
   }
 
   .sheet-backdrop {
-    padding: var(--admin-space-9);
+    padding: var(--admin-space-8);
   }
 
   .setting-sheet {
-    border-radius: var(--admin-radius-18);
+    border-radius: var(--admin-radius-16);
   }
 }
 
@@ -1062,7 +1062,7 @@
   justify-content: center;
   gap: 0;
   margin: 0;
-  padding: 30px 21px;
+  padding: 32px 20px;
   color: var(--nm-text, #1a1a1a);
   text-align: center;
   background: var(--nm-setting-bg, #f7f5f0);
@@ -1078,12 +1078,12 @@
   margin-bottom: var(--admin-space-12);
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-link, #e8b923);
-  border-radius: var(--admin-radius-22);
+  border-radius: var(--admin-radius-20);
   box-shadow: var(--admin-shadow-7);
 }
 
 .tri-pane-shell .nm-empty-state h2 {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-20);
   font-weight: 430;
@@ -1092,9 +1092,9 @@
 
 .tri-pane-shell .nm-empty-state p {
   max-width: 260px;
-  margin: 0 0 15px;
+  margin: 0 0 16px;
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-14-4);
+  font-size: var(--admin-font-14);
   line-height: 1.55;
   opacity: 0.72;
 }
@@ -1102,7 +1102,7 @@
 .tri-pane-shell .group-admins-page .nm-empty-state {
   width: auto;
   min-height: 210px;
-  margin: 0 9px;
+  margin: 0 8px;
   padding: var(--admin-space-24);
 }
 
@@ -1110,7 +1110,7 @@
   min-height: 0;
   display: grid;
   gap: var(--admin-space-8);
-  margin: 0 6px;
+  margin: 0 8px;
   overflow: auto;
 }
 
@@ -1123,7 +1123,7 @@
   justify-content: center;
   width: auto;
   height: auto;
-  padding: var(--admin-space-18);
+  padding: var(--admin-space-20);
   overflow: auto;
   background: var(--admin-color-21);
   backdrop-filter: blur(8px) saturate(160%);
@@ -1133,7 +1133,7 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--admin-space-9);
+  gap: var(--admin-space-8);
 }
 
 .tri-pane-shell .nm-manager-mini-icon {
@@ -1156,7 +1156,7 @@
 .tri-pane-shell .nm-manager-title small {
   overflow: hidden;
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-12-6);
+  font-size: var(--admin-font-13);
   line-height: 1.2;
   opacity: 0.64;
   text-overflow: ellipsis;
@@ -1166,11 +1166,11 @@
 .tri-pane-shell .nm-manager-add.primary-button {
   min-height: 34px;
   flex: 0 0 auto;
-  gap: var(--admin-space-6);
-  padding: 0 13px;
+  gap: var(--admin-space-8);
+  padding: 0 12px;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-link, #e8b923);
-  border-radius: var(--admin-radius-19);
+  border-radius: var(--admin-radius-20);
   box-shadow: var(--admin-shadow-8);
 }
 
@@ -1183,13 +1183,13 @@
   gap: 0;
   overflow: hidden;
   background: var(--nm-setting-bg, #f7f5f0);
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
 }
 
 .tri-pane-shell .nm-form-list-title {
   display: block;
   margin: 0;
-  padding: 11px 12px 5px;
+  padding: 12px 12px 4px;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-13);
   font-weight: 430;
@@ -1203,7 +1203,7 @@
   grid-template-columns: minmax(132px, 0.52fr) minmax(0, 1fr);
   align-items: center;
   gap: var(--admin-space-12);
-  padding: 10px 12px;
+  padding: 12px 12px;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-setting-bg, #f7f5f0);
   border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
@@ -1224,7 +1224,7 @@
 
 .tri-pane-shell .nm-form-item small {
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-12-3);
+  font-size: var(--admin-font-13);
   line-height: 1.3;
   opacity: 0.64;
 }
@@ -1235,11 +1235,11 @@
   min-height: 42px;
   padding: 8px 12px;
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-15);
+  font-size: var(--admin-font-16);
   text-align: left;
   background: var(--admin-color-23);
   border: 0;
-  border-radius: var(--admin-radius-13);
+  border-radius: var(--admin-radius-12);
   outline: none;
   box-shadow: none;
 }
@@ -1264,7 +1264,7 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--admin-space-8);
-  padding: 8px 10px;
+  padding: 8px 12px;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-setting-bg, #f7f5f0);
   border-bottom: 1px solid var(--nm-setting-border, #fff);
@@ -1314,10 +1314,10 @@
   min-height: 42px;
   padding: 8px 12px;
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-15);
+  font-size: var(--admin-font-16);
   background: var(--admin-color-23);
   border: 0;
-  border-radius: var(--admin-radius-13);
+  border-radius: var(--admin-radius-12);
   outline: none;
   box-shadow: none;
 }
@@ -1332,7 +1332,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--admin-space-5);
+  gap: var(--admin-space-4);
   padding: 0 8px;
   color: var(--nm-setting-value, #5a4f3d);
   background: var(--admin-color-transparent);
@@ -1381,7 +1381,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--admin-space-12);
-  padding: 10px 11px;
+  padding: 12px 12px;
   color: var(--nm-text, #1a1a1a);
   text-align: left;
   background: var(--nm-setting-bg, #f7f5f0);
@@ -1409,14 +1409,14 @@
 
 .tri-pane-shell .nm-toggle-copy strong {
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-16-5);
+  font-size: var(--admin-font-16);
   font-weight: 330;
 }
 
 .tri-pane-shell .nm-toggle-copy small {
   margin-top: var(--admin-space-2);
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-12-6);
+  font-size: var(--admin-font-13);
   opacity: 0.7;
 }
 
@@ -1425,7 +1425,7 @@
   height: 30px;
   display: inline-flex;
   align-items: center;
-  padding: var(--admin-space-3);
+  padding: var(--admin-space-4);
   background: var(--nm-setting-hover, #f0ebe0);
   border-radius: var(--admin-radius-999);
   box-shadow: var(--admin-shadow-11);
@@ -1460,7 +1460,7 @@
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  padding: var(--admin-space-3);
+  padding: var(--admin-space-4);
   background: var(--nm-setting-hover, #f0ebe0);
   border-radius: var(--admin-radius-999);
   box-shadow: var(--admin-shadow-11);
@@ -1526,9 +1526,9 @@
     min-width: 56px;
     height: 30px;
     min-height: 30px !important;
-    padding: 0 7px;
+    padding: 0 8px;
     gap: var(--admin-space-4);
-    border-radius: var(--admin-radius-10);
+    border-radius: var(--admin-radius-12);
   }
 }
 
@@ -1539,7 +1539,7 @@
   align-items: center;
   gap: var(--admin-space-12);
   margin: 0;
-  padding: 0 14px;
+  padding: 0 16px;
   background: var(--admin-color-26);
   border-bottom: 1px solid var(--admin-panel-2, rgba(230, 223, 208, 0.78));
 }
@@ -1571,7 +1571,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--admin-color-27);
-  font-size: var(--admin-font-22);
+  font-size: var(--admin-font-24);
   font-weight: 430;
   line-height: 1.04;
   text-overflow: ellipsis;
@@ -1579,7 +1579,7 @@
 
 .tri-pane-shell .admin-brand small {
   display: block;
-  margin-top: var(--admin-space-6);
+  margin-top: var(--admin-space-8);
   overflow: hidden;
   color: var(--admin-color-29);
   font-size: var(--admin-font-14);
@@ -1590,7 +1590,7 @@
 
 .tri-pane-shell .logout {
   width: calc(100% - 18px);
-  margin: auto 9px 9px;
+  margin: auto 8px 8px;
   color: var(--admin-color-27);
   background: var(--admin-color-transparent);
 }
@@ -1614,18 +1614,18 @@
 
 .tri-pane-shell .root-account-actions {
   display: grid;
-  gap: var(--admin-space-3);
+  gap: var(--admin-space-4);
   margin-top: auto;
 }
 
 .tri-pane-shell .root-account-actions .logout {
   width: calc(100% - 18px);
-  margin: 0 9px;
+  margin: 0 8px;
 }
 
 .tri-pane-shell .nm-setting-sheet-error {
-  margin: 10px 0 0;
-  padding: 8px 10px;
+  margin: 12px 0 0;
+  padding: 8px 12px;
   border-radius: var(--admin-radius-8);
 }
 
@@ -1644,7 +1644,7 @@
 .tri-pane-shell .setting-backdrop.sheet-backdrop {
   align-items: center;
   justify-content: center;
-  padding: var(--admin-space-10);
+  padding: var(--admin-space-12);
   background: var(--admin-color-32);
   backdrop-filter: blur(12px) saturate(180%);
 }
@@ -1693,7 +1693,7 @@
 }
 
 .tri-pane-shell .nm-setting-sheet-header p {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: var(--nm-text, #1a1a1a);
   font-size: var(--admin-font-13);
   line-height: 1.42;
@@ -1711,7 +1711,7 @@
 
 .tri-pane-shell .nm-setting-sheet-body {
   min-height: 0;
-  padding: var(--admin-space-10);
+  padding: var(--admin-space-12);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;
@@ -1726,16 +1726,16 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: stretch;
-  gap: var(--admin-space-10);
+  gap: var(--admin-space-12);
 }
 
 .tri-pane-shell .nm-setting-editor-field,
 .tri-pane-shell .nm-notice-preview {
   min-width: 0;
   min-height: 320px;
-  padding: var(--admin-space-10);
+  padding: var(--admin-space-12);
   background: var(--nm-setting-bg, #f7f5f0);
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
 }
 
 .tri-pane-shell .nm-setting-editor-field {
@@ -1764,10 +1764,10 @@
 
 .tri-pane-shell .nm-notice-preview .markdown-body {
   min-height: 270px;
-  padding: 10px 12px;
+  padding: 12px 12px;
   color: var(--nm-setting-title, #3e3525);
   background: var(--admin-color-23);
-  border-radius: var(--admin-radius-13);
+  border-radius: var(--admin-radius-12);
 }
 
 .tri-pane-shell .nm-notice-preview .markdown-body > :first-child {
@@ -1790,8 +1790,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 30px;
   align-items: center;
-  gap: var(--admin-space-10);
-  padding: 10px 11px 10px 14px;
+  gap: var(--admin-space-12);
+  padding: 12px 12px 12px 16px;
   color: var(--nm-text, #1a1a1a);
   text-align: left;
   background: var(--nm-setting-bg, #f7f5f0);
@@ -1829,7 +1829,7 @@
 .tri-pane-shell .nm-sheet-option-copy strong {
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-16-5);
+  font-size: var(--admin-font-16);
   font-weight: 330;
   line-height: 1.18;
   text-overflow: ellipsis;
@@ -1837,10 +1837,10 @@
 }
 
 .tri-pane-shell .nm-sheet-option-copy small {
-  margin-top: var(--admin-space-3);
+  margin-top: var(--admin-space-4);
   overflow: hidden;
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-12-5);
+  font-size: var(--admin-font-13);
   line-height: 1.35;
   opacity: 0.66;
   text-overflow: ellipsis;
@@ -1876,7 +1876,7 @@
   color: var(--nm-text, #1a1a1a);
   background: var(--admin-color-23);
   border: 0;
-  border-radius: var(--admin-radius-13);
+  border-radius: var(--admin-radius-12);
   outline: none;
   box-shadow: none;
 }
@@ -1887,7 +1887,7 @@
 }
 
 .tri-pane-shell .nm-sheet-field-list input {
-  font-size: var(--admin-font-15);
+  font-size: var(--admin-font-16);
   text-align: left;
 }
 
@@ -1901,7 +1901,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--admin-space-8);
-  padding: var(--admin-space-10);
+  padding: var(--admin-space-12);
   background: var(--admin-color-35);
   border-top: 1px solid rgba(232, 226, 214, 0.72);
 }
@@ -1909,7 +1909,7 @@
 .tri-pane-shell .nm-setting-sheet-actions .primary-button,
 .tri-pane-shell .nm-setting-sheet-actions .secondary-button {
   min-height: 42px;
-  border-radius: var(--admin-radius-21);
+  border-radius: var(--admin-radius-20);
   box-shadow: none;
 }
 
@@ -1920,7 +1920,7 @@
 @media (max-width: 900px) {
   .tri-pane-shell .setting-backdrop.sheet-backdrop {
     align-items: end;
-    padding: var(--admin-space-10);
+    padding: var(--admin-space-12);
   }
 
   .tri-pane-shell .setting-sheet.nm-setting-sheet {
@@ -1945,12 +1945,12 @@
 }
 
 .tri-pane-shell .nm-section-description {
-  margin: 8px 9px 12px;
-  padding: 9px 12px;
+  margin: 8px 8px 12px;
+  padding: 8px 12px;
   color: var(--nm-setting-value, #5a4f3d);
   background: var(--nm-setting-bg, #f7f5f0);
   border-inline-start: 3px solid var(--nm-link, #e8b923);
-  border-radius: var(--admin-radius-6);
+  border-radius: var(--admin-radius-8);
   font-size: var(--admin-font-13);
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -1964,14 +1964,14 @@
   flex: 0 0 auto;
   color: var(--nm-setting-title, #3e3525);
   background: var(--admin-accent, var(--nm-link, #e8b923));
-  border-radius: var(--admin-radius-10);
+  border-radius: var(--admin-radius-12);
 }
 
 .tri-pane-shell .moderation-recent-header {
   display: flex;
   align-items: center;
-  gap: var(--admin-space-10);
-  margin-bottom: var(--admin-space-10);
+  gap: var(--admin-space-12);
+  margin-bottom: var(--admin-space-12);
 }
 
 .tri-pane-shell .moderation-recent-header > span:last-child {
@@ -1986,13 +1986,13 @@
 
 .tri-pane-shell .moderation-recent-header small {
   color: var(--nm-setting-value, #5a4f3d);
-  font-size: var(--admin-font-11-5);
+  font-size: var(--admin-font-12);
 }
 
 .tri-pane-shell .moderation-record-row > div {
   min-width: 0;
   display: grid;
-  gap: var(--admin-space-3);
+  gap: var(--admin-space-4);
 }
 
 .tri-pane-shell .moderation-record-reason {
@@ -2012,7 +2012,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--admin-space-1);
-  margin: 0 9px 8px;
+  margin: 0 8px 8px;
   overflow: hidden;
   background: var(--admin-line, rgba(84, 72, 52, 0.11));
   border-radius: var(--admin-radius-20);
@@ -2024,7 +2024,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--admin-space-10);
+  gap: var(--admin-space-12);
   padding: 12px 16px;
   background: var(--admin-panel, var(--nm-setting-bg, #f7f5f0));
 }
@@ -2032,22 +2032,22 @@
 .tri-pane-shell .ai-review-summary small {
   overflow: hidden;
   color: var(--nm-setting-value, #5a4f3d);
-  font-size: var(--admin-font-12-5);
+  font-size: var(--admin-font-13);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .tri-pane-shell .ai-review-summary strong {
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-25);
+  font-size: var(--admin-font-24);
   font-weight: 600;
 }
 
 .tri-pane-shell .ai-type-distribution {
   display: grid;
-  gap: var(--admin-space-9);
-  margin: 0 9px 12px;
-  padding: 13px 14px;
+  gap: var(--admin-space-8);
+  margin: 0 8px 12px;
+  padding: 12px 16px;
   background: var(--admin-panel, var(--nm-setting-bg, #f7f5f0));
   border-radius: var(--admin-radius-20);
 }
@@ -2062,7 +2062,7 @@
 .tri-pane-shell .ai-review-record-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--admin-space-6);
+  gap: var(--admin-space-8);
 }
 
 .tri-pane-shell .ai-review-record-row > div {
@@ -2073,10 +2073,10 @@
 
 .tri-pane-shell .ai-review-record-row p {
   display: -webkit-box;
-  margin: 3px 0;
+  margin: 4px 0;
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-12-5);
+  font-size: var(--admin-font-13);
   line-height: 1.45;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -2090,7 +2090,7 @@
   color: var(--nm-setting-value, #5a4f3d);
   background: var(--admin-panel-2, var(--nm-setting-hover, #f0ebe0));
   border-radius: var(--admin-radius-12);
-  font-size: var(--admin-font-11-5);
+  font-size: var(--admin-font-12);
 }
 
 @media (max-width: 520px) {
@@ -2123,7 +2123,7 @@
     border-bottom: 0.5px solid rgba(84, 72, 52, 0.08);
     box-shadow: var(--admin-shadow-15);
     backdrop-filter: blur(12px) saturate(150%);
-    font-size: var(--admin-font-15);
+    font-size: var(--admin-font-16);
   }
 
   .tri-pane-shell .admin-topbar {
@@ -2151,7 +2151,7 @@
 
   .tri-pane-shell .admin-topbar h2 {
     overflow: hidden;
-    font-size: var(--admin-font-17);
+    font-size: var(--admin-font-16);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -2159,13 +2159,13 @@
   .tri-pane-shell .admin-topbar span {
     display: block;
     overflow: hidden;
-    font-size: var(--admin-font-11-5);
+    font-size: var(--admin-font-12);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .tri-pane-shell .nm-feature-header {
-    padding: 14px 12px;
+    padding: 16px 12px;
   }
 
   .tri-pane-shell .nm-feature-icon {
@@ -2199,7 +2199,7 @@
     width: 100%;
     max-height: calc(100svh - 16px);
     border-radius: 20px 20px 0 0;
-    padding: var(--admin-space-14);
+    padding: var(--admin-space-16);
   }
 
   .tri-pane-shell .setting-backdrop.sheet-backdrop {
@@ -2228,7 +2228,7 @@
   }
   .tri-pane-shell .setting-row {
     min-height: 52px;
-    padding: 12px 14px;
+    padding: 12px 16px;
   }
 
   .tri-pane-shell .icon-button {
@@ -2239,7 +2239,7 @@
   .tri-pane-shell .primary-button,
   .tri-pane-shell .secondary-button {
     min-height: 44px;
-    padding: 0 18px;
+    padding: 0 20px;
   }
 }
 
@@ -2263,21 +2263,21 @@
     flex: 0 0 auto;
     min-height: 36px;
     margin: 0;
-    padding: 0 10px;
+    padding: 0 12px;
     font-size: var(--admin-font-14);
   }
 
   .tri-pane-shell .admin-page {
-    gap: var(--admin-space-6);
+    gap: var(--admin-space-8);
   }
   .nm-feature-header {
-    padding: 18px 14px 14px;
+    padding: 20px 16px 16px;
   }
 
   .nm-feature-icon {
     width: 64px;
     height: 64px;
-    border-radius: var(--admin-radius-18);
+    border-radius: var(--admin-radius-16);
   }
 
   .nm-feature-text h1 {
@@ -2290,11 +2290,11 @@
   }
   .tri-pane-shell .setting-row {
     min-height: 48px;
-    padding: 12px 14px;
+    padding: 12px 16px;
   }
 
   .tri-pane-shell .setting-row strong {
-    font-size: var(--admin-font-15);
+    font-size: var(--admin-font-16);
   }
 
   .tri-pane-shell .setting-value {
@@ -2308,15 +2308,15 @@
   .tri-pane-shell .setting-sheet {
     width: 100%;
     max-height: 82svh;
-    border-radius: 18px 18px 0 0;
+    border-radius: 16px 16px 0 0;
     padding: 16px 14px calc(16px + var(--safe-area-bottom));
     animation: nm-sheet-up 0.32s cubic-bezier(0.17, 0.84, 0.44, 1) both;
   }
   .tri-pane-shell .table-row {
     grid-template-columns: 1fr;
     gap: var(--admin-space-8);
-    padding: var(--admin-space-14);
-    border-radius: var(--admin-radius-14);
+    padding: var(--admin-space-16);
+    border-radius: var(--admin-radius-16);
   }
 
   .tri-pane-shell .row-actions {
@@ -2331,8 +2331,8 @@
   .tri-pane-shell .primary-button,
   .tri-pane-shell .secondary-button {
     min-height: 44px;
-    padding: 0 18px;
-    font-size: var(--admin-font-15);
+    padding: 0 20px;
+    font-size: var(--admin-font-16);
     border-radius: var(--admin-radius-12);
   }
 
@@ -2388,7 +2388,7 @@
     max-width: 44%;
     min-height: 36px;
     flex: 0 0 auto;
-    padding: 0 10px;
+    padding: 0 12px;
     font-size: var(--admin-font-13);
     white-space: nowrap;
   }
@@ -2396,7 +2396,7 @@
   .tri-pane-shell .primary-button.compact,
   .tri-pane-shell .secondary-button.compact {
     min-height: 38px;
-    padding-inline: var(--admin-space-10);
+    padding-inline: var(--admin-space-12);
     font-size: var(--admin-font-13);
   }
 
@@ -2473,7 +2473,7 @@
     max-height: calc(100vh - 24px);
     max-height: calc(100dvh - 24px);
     margin: auto;
-    padding: var(--admin-space-14);
+    padding: var(--admin-space-16);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -2510,4 +2510,17 @@
   .tri-pane-shell .nm-setting-sheet-actions {
     flex: 0 0 auto;
   }
+}
+
+/* Shared primitives receive admin-only scale values. */
+.admin-shell.tri-pane-shell :is(.primary-button, .secondary-button),
+.admin-auth-shell.verify-shell :is(.primary-button, .secondary-button) {
+  font-size: var(--admin-font-14);
+  border-radius: var(--admin-radius-12);
+}
+.admin-auth-shell.verify-shell h1 {
+  font-size: var(--admin-font-24);
+}
+.admin-shell.tri-pane-shell .stat-card strong {
+  font-size: var(--admin-font-32);
 }

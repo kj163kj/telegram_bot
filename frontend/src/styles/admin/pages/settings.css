@@ -21,13 +21,13 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--admin-space-7);
-  padding: 9px 10px;
+  gap: var(--admin-space-8);
+  padding: 8px 12px;
   color: var(--nm-text);
   text-align: left;
   background: var(--nm-setting-bg);
   border: 0;
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
   box-sizing: border-box;
   transition: background-color 0.2s, box-shadow 0.2s, transform 0.16s;
 }
@@ -55,7 +55,7 @@
 .tri-pane-shell .captcha-provider-button strong {
   overflow: hidden;
   color: var(--nm-setting-title);
-  font-size: var(--admin-font-15-5);
+  font-size: var(--admin-font-16);
   font-weight: 330;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -78,7 +78,7 @@
   place-items: center;
   color: var(--nm-text);
   background: var(--nm-setting-hover);
-  border-radius: var(--admin-radius-9);
+  border-radius: var(--admin-radius-8);
 }
 
 .tri-pane-shell .captcha-provider-button.active .captcha-provider-icon {
@@ -88,7 +88,7 @@
 .tri-pane-shell .ai-model-settings {
   width: min(760px, calc(100% - 18px));
   display: grid;
-  gap: var(--admin-space-9);
+  gap: var(--admin-space-8);
   margin: 0 auto;
 }
 
@@ -136,13 +136,13 @@
   height: 18px;
   min-height: 18px;
   padding: 0;
-  border-radius: var(--admin-radius-3);
+  border-radius: var(--admin-radius-8);
   accent-color: var(--nm-accent, #eabb17);
 }
 
 .tri-pane-shell .appearance-settings-list {
   gap: var(--admin-space-12);
-  margin: 0 9px;
+  margin: 0 8px;
 }
 
 .tri-pane-shell .appearance-setting-group {
@@ -170,10 +170,10 @@
   grid-template-columns: 54px minmax(0, 1fr);
   align-items: center;
   gap: var(--admin-space-12);
-  padding: var(--admin-space-14);
+  padding: var(--admin-space-16);
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-setting-bg, #f7f5f0);
-  border-radius: var(--admin-radius-22);
+  border-radius: var(--admin-radius-20);
 }
 
 .tri-pane-shell .appearance-preview-logo {
@@ -183,7 +183,7 @@
   place-items: center;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-link, #e8b923);
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
   overflow: hidden;
   box-shadow: var(--admin-shadow-27);
 }
@@ -208,7 +208,7 @@
 
 .tri-pane-shell .appearance-preview small {
   display: block;
-  margin-top: var(--admin-space-6);
+  margin-top: var(--admin-space-8);
   overflow: hidden;
   color: var(--nm-setting-value, #5a4f3d);
   font-size: var(--admin-font-14);

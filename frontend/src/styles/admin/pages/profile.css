@@ -11,7 +11,7 @@
 
 .tri-pane-shell .root-account-actions .profile-nav {
   width: calc(100% - 18px);
-  margin: 0 9px;
+  margin: 0 8px;
 }
 
 .tri-pane-shell .profile-manager {
@@ -19,8 +19,8 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--admin-space-10);
-  padding: 8px 9px 14px;
+  gap: var(--admin-space-12);
+  padding: 8px 8px 16px;
   overflow: auto;
   scrollbar-width: none;
 }
@@ -34,10 +34,10 @@
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
   align-items: center;
-  gap: var(--admin-space-11);
-  padding: 10px 12px;
+  gap: var(--admin-space-12);
+  padding: 12px 12px;
   background: var(--nm-setting-bg, #f7f5f0);
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
 }
 
 .tri-pane-shell .profile-avatar {
@@ -60,19 +60,19 @@
 
 .tri-pane-shell .profile-summary strong {
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-17);
+  font-size: var(--admin-font-16);
   font-weight: 520;
 }
 
 .tri-pane-shell .profile-summary small {
-  margin-top: var(--admin-space-3);
-  font-size: var(--admin-font-12-4);
+  margin-top: var(--admin-space-4);
+  font-size: var(--admin-font-13);
   opacity: 0.64;
 }
 
 .tri-pane-shell .profile-message {
   margin: 0;
-  padding: 9px 11px;
+  padding: 8px 12px;
   background: var(--admin-color-64);
   border-radius: var(--admin-radius-12);
 }
@@ -83,11 +83,11 @@
   grid-template-columns: 28px minmax(0, 1fr);
   align-items: center;
   gap: var(--admin-space-8);
-  padding: 8px 11px;
+  padding: 8px 12px;
   color: var(--nm-setting-title, #3e3525);
   background: var(--admin-color-41);
   border: 1px solid rgba(232, 185, 35, 0.22);
-  border-radius: var(--admin-radius-14);
+  border-radius: var(--admin-radius-16);
 }
 
 .tri-pane-shell .profile-feedback > svg {
@@ -106,14 +106,14 @@
 
 .tri-pane-shell .profile-feedback small {
   margin-top: var(--admin-space-2);
-  font-size: var(--admin-font-12-2);
+  font-size: var(--admin-font-13);
   opacity: 0.66;
 }
 
 .tri-pane-shell .profile-security-section {
   overflow: hidden;
   background: var(--nm-setting-bg, #f7f5f0);
-  border-radius: var(--admin-radius-18);
+  border-radius: var(--admin-radius-16);
 }
 
 .tri-pane-shell .profile-security-section > header {
@@ -121,8 +121,8 @@
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr);
   align-items: center;
-  gap: var(--admin-space-7);
-  padding: 9px 12px;
+  gap: var(--admin-space-8);
+  padding: 8px 12px;
   border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
 }
 
@@ -141,13 +141,13 @@
 }
 
 .tri-pane-shell .profile-security-section header strong {
-  font-size: var(--admin-font-15-5);
+  font-size: var(--admin-font-16);
   font-weight: 480;
 }
 
 .tri-pane-shell .profile-security-section header small {
   margin-top: var(--admin-space-2);
-  font-size: var(--admin-font-12-2);
+  font-size: var(--admin-font-13);
   opacity: 0.62;
 }
 
@@ -161,7 +161,7 @@
   display: grid;
   grid-template-columns: 132px minmax(0, 1fr);
   align-items: center;
-  gap: var(--admin-space-10);
+  gap: var(--admin-space-12);
   padding: 8px 12px;
   border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
 }
@@ -177,10 +177,10 @@
   min-height: 40px;
   padding: 8px 12px;
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-14-5);
+  font-size: var(--admin-font-14);
   background: var(--admin-color-66);
   border: 0;
-  border-radius: var(--admin-radius-13);
+  border-radius: var(--admin-radius-12);
   outline: none;
 }
 
@@ -192,7 +192,7 @@
 .tri-pane-shell .profile-password-form > .primary-button {
   width: auto;
   min-height: 40px;
-  margin: 10px 12px;
+  margin: 12px 12px;
   border-radius: var(--admin-radius-20);
 }
 
@@ -200,14 +200,14 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--admin-space-8);
-  padding: 10px 12px;
+  padding: 12px 12px;
   border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
 }
 
 .tri-pane-shell .passkey-bind-row .primary-button {
   min-width: 104px;
   min-height: 40px;
-  padding: 0 14px;
+  padding: 0 16px;
   border-radius: var(--admin-radius-20);
 }
 
@@ -221,7 +221,7 @@
   grid-template-columns: 34px minmax(0, 1fr) 34px;
   align-items: center;
   gap: var(--admin-space-8);
-  padding: 8px 10px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
 }
 
@@ -235,7 +235,7 @@
   display: grid;
   place-items: center;
   background: var(--admin-color-67);
-  border-radius: var(--admin-radius-10);
+  border-radius: var(--admin-radius-12);
 }
 
 .tri-pane-shell .passkey-item strong,
@@ -247,13 +247,13 @@
 }
 
 .tri-pane-shell .passkey-item strong {
-  font-size: var(--admin-font-14-5);
+  font-size: var(--admin-font-14);
   font-weight: 480;
 }
 
 .tri-pane-shell .passkey-item small {
-  margin-top: var(--admin-space-3);
-  font-size: var(--admin-font-11-8);
+  margin-top: var(--admin-space-4);
+  font-size: var(--admin-font-12);
   opacity: 0.62;
 }
 
@@ -266,7 +266,7 @@
 
 .tri-pane-shell .passkey-empty {
   margin: 0;
-  padding: 18px 12px;
+  padding: 20px 12px;
   font-size: var(--admin-font-13);
   text-align: center;
   opacity: 0.58;
@@ -293,7 +293,7 @@
 
   .tri-pane-shell .profile-password-form label {
     grid-template-columns: 1fr;
-    gap: var(--admin-space-5);
+    gap: var(--admin-space-4);
   }
 
   .tri-pane-shell .passkey-bind-row {
@@ -378,7 +378,7 @@
   .tri-pane-shell .profile-password-form label {
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
-    gap: var(--admin-space-6);
+    gap: var(--admin-space-8);
   }
 
   .tri-pane-shell .profile-password-form > .primary-button {

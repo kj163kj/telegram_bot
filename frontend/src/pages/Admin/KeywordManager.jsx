@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Ban, Check, Clock3, Code2, Link, MessageSquareReply, Plus, Power, Regex, ShieldAlert, Trash2, UserCog, WholeWord, X } from 'lucide-react'
+import { Ban, Clock3, Code2, Link, MessageSquareReply, Plus, Power, Regex, ShieldAlert, Trash2, UserCog, WholeWord, X } from 'lucide-react'
 import { adminApi } from '../../api.js'
+import { ChoiceRow } from './SettingSheet.jsx'
 
 const defaultDetectionReply = `已处理用户 {username}
 ID: {user_id}
@@ -475,25 +476,6 @@ function ReplyCard({ item, onEdit, onToggle, onRemove }) {
         <button className="icon-button danger" onClick={onRemove} title="删除"><Trash2 size={18} /></button>
       </footer>
     </article>
-  )
-}
-
-function ChoiceRow({ title, description, options, value, onChange }) {
-  return (
-    <div className="nm-choice-row">
-      <span className="nm-choice-copy">
-        <strong>{title}</strong>
-        <small>{description}</small>
-      </span>
-      <div className="nm-choice-options">
-        {options.map((item) => (
-          <button className={value === item.value ? 'nm-choice-pill active' : 'nm-choice-pill'} type="button" onClick={() => onChange(item.value)} key={item.value}>
-            {value === item.value && <Check size={13} />}
-            <span>{item.label}</span>
-          </button>
-        ))}
-      </div>
-    </div>
   )
 }
 

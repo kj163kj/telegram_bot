@@ -13,7 +13,7 @@ export default function useDraftProtection() {
       const backdrop = event.type === 'mousedown' && event.target.matches?.('.sheet-backdrop, .keyword-backdrop, .spam-rule-backdrop')
       const close = button && (button.getAttribute('title') === '关闭' || button.textContent.trim() === '取消')
       const navigation = button?.matches('.nav-button, .group-main-button, .object-feature-button, .pane-back-button, .mobile-feature-back, .admin-mobile-top-user')
-      if (button?.matches('.sheet-option, .choice-button, .nm-choice-button, .permission-toggle')) edit(event)
+      if (button?.matches('.sheet-option, .nm-choice-pill, .choice-button, .nm-choice-button, .permission-toggle')) edit(event)
       if ((navigation || close || backdrop) && hasPendingMutation()) { event.preventDefault(); event.stopImmediatePropagation(); return }
       if ((!close && !navigation && !backdrop) || !prune()) return
       if (!window.confirm('存在未保存的修改，确认放弃？')) { event.preventDefault(); event.stopImmediatePropagation() }

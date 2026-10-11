@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Clock3, Link2, Users } from 'lucide-react'
 import { adminApi } from '../../api.js'
-import { SettingRow, SettingSheet } from './SettingSheet.jsx'
+import { ChoiceRow, SettingRow, SettingSheet } from './SettingSheet.jsx'
 
 const strategies = [
   { value: 'observe', label: '观察并通知' },
@@ -91,9 +91,7 @@ export default function PolicySetting({ kind, chatId, values: sharedValues, onSa
           <fieldset disabled={!enabled}>
             {policy.numbers.map(number)}
             {(policy.toggles || []).map(([key, label]) => toggle(key, label))}
-            {policy.action && <label className="nm-form-item"><span>命中策略</span><select aria-label="命中策略" value={draft[policy.action]} onChange={(event) => change(policy.action, event.target.value)}>
-              {strategies.map((strategy) => <option key={strategy.value} value={strategy.value}>{strategy.label}</option>)}
-            </select></label>}
+            {policy.action && <ChoiceRow title="命中策略" options={strategies} value={draft[policy.action]} onChange={(value) => change(policy.action, value)} />}
             {policy.mute && draft[policy.action] === 'temp_mute' && number([policy.mute, '禁言时长（分钟）', 1, 43200])}
           </fieldset>
         </div>

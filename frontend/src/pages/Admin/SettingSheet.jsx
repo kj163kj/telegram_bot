@@ -2,6 +2,35 @@ import { Check, ChevronRight, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+export function ChoiceRow({ title, description, options, value, onChange }) {
+  return (
+    <div className="nm-choice-row">
+      <span className="nm-choice-copy">
+        <strong>{title}</strong>
+        {description && <small>{description}</small>}
+      </span>
+      <div className="nm-choice-options" role="radiogroup" aria-label={title}>
+        {options.map((option) => {
+          const active = value === option.value
+          return (
+            <button
+              className={active ? 'nm-choice-pill active' : 'nm-choice-pill'}
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChange(option.value)}
+            >
+              {active && <Check size={13} />}
+              <span>{option.label}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 export function SettingRow({ icon: Icon, title, description, value, onClick, danger = false, toggle = false, active = false }) {
   const className = [
     'setting-row',

@@ -124,8 +124,27 @@
 }
 
 /* The fieldset already dims its children, so skip the per-control fade. */
-.tri-pane-shell .policy-settings-fields fieldset:disabled :is(input, select):disabled {
+.tri-pane-shell .policy-settings-fields fieldset:disabled :is(input, select, button):disabled {
   opacity: 1;
+}
+
+/* The strategy picker keeps the same rhythm as the numeric rows above it. */
+.tri-pane-shell .policy-settings-fields .nm-choice-row {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--admin-space-8);
+  min-height: 64px;
+  font-size: var(--admin-font-15);
+}
+
+.tri-pane-shell .policy-settings-fields .nm-choice-copy strong {
+  color: var(--nm-text, #1a1a1a);
+  font-size: var(--admin-font-15);
+  font-weight: 330;
+}
+
+.tri-pane-shell .policy-settings-fields .nm-choice-options {
+  justify-content: flex-start;
 }
 
 .tri-pane-shell .leave-template-preview p {

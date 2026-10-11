@@ -346,28 +346,6 @@
   flex: 0 0 auto;
 }
 
-.tri-pane-shell .feature-modal-root .spam-rule-sheet .keyword-sheet-actions {
-  position: static;
-  display: flex;
-  justify-content: flex-end;
-  grid-template-columns: none;
-  gap: var(--admin-space-8);
-  margin: 0;
-  padding: 2px 0 0;
-  background: var(--admin-color-transparent);
-  border-top: 0;
-  backdrop-filter: none;
-}
-
-.tri-pane-shell .feature-modal-root .spam-rule-sheet .keyword-sheet-actions .primary-button {
-  width: 100%;
-  min-height: 42px;
-  color: var(--nm-text, #1a1a1a);
-  background: var(--nm-link, #e8b923);
-  border-radius: var(--admin-radius-999);
-  box-shadow: none;
-}
-
 .tri-pane-shell .verification-success-buttons .keyword-button-row:last-child {
   border-bottom: 0;
 }

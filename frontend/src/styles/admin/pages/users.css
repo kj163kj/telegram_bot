@@ -239,12 +239,13 @@
   transform: translateX(22px);
 }
 
+/* Primary actions follow the shared 12px radius; a pill here clashed with the
+   rectangular secondary button sitting next to it in the same footer. */
 .user-sheet.setting-sheet .primary-button {
   width: 100%;
   min-height: 42px;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-link, #e8b923);
-  border-radius: var(--admin-radius-999);
   box-shadow: none;
 }
 

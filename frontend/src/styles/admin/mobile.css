@@ -390,76 +390,76 @@
   }
 }
 @media (max-width: 900px) {
-  .tri-pane-shell .root-section-list {
-    display: flex !important;
-    flex-direction: row !important;
-    justify-content: space-around !important;
-    align-items: center !important;
-    width: 100% !important;
-    height: 56px !important;
-    min-height: 0 !important;
-    padding: 0 4px !important;
-    margin: 0 !important;
-    gap: 0 !important;
-    overflow: visible !important;
+  .admin-shell.tri-pane-shell .root-section-list {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-around;
+    align-items: center;
+    width: 100%;
+    height: 56px;
+    min-height: 0;
+    padding: 0 4px;
+    margin: 0;
+    gap: 0;
+    overflow: visible;
   }
 
-  .tri-pane-shell .root-section-list .mobile-tab.nav-button {
-    width: auto !important;
-    min-width: 0 !important;
-    max-width: 25% !important;
-    height: 56px !important;
-    min-height: 56px !important;
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: var(--admin-space-2) !important;
-    flex: 1 1 0 !important;
-    padding: 4px 2px 4px !important;
-    margin: 0 !important;
-    background: var(--admin-color-transparent) !important;
-    border-radius: var(--admin-radius-12) !important;
-    text-align: center !important;
-    transition: background-color 0.2s, transform 0.16s !important;
+  .admin-shell.tri-pane-shell .root-section-list .mobile-tab.nav-button {
+    width: auto;
+    min-width: 0;
+    max-width: 25%;
+    height: 56px;
+    min-height: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--admin-space-2);
+    flex: 1 1 0;
+    padding: 4px 2px 4px;
+    margin: 0;
+    background: var(--admin-color-transparent);
+    border-radius: var(--admin-radius-12);
+    text-align: center;
+    transition: background-color 0.2s, transform 0.16s;
   }
 
-  .tri-pane-shell .root-section-list .mobile-tab.nav-button svg {
-    width: 18px !important;
-    height: 18px !important;
-    flex-shrink: 0 !important;
+  .admin-shell.tri-pane-shell .root-section-list .mobile-tab.nav-button svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
   }
 
-  .tri-pane-shell .root-section-list .mobile-tab.nav-button span {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    gap: var(--admin-space-1) !important;
-    min-width: 0 !important;
-    overflow: hidden !important;
+  .admin-shell.tri-pane-shell .root-section-list .mobile-tab.nav-button span {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--admin-space-1);
+    min-width: 0;
+    overflow: hidden;
   }
 
-  .tri-pane-shell .root-section-list .mobile-tab.nav-button strong {
-    font-size: var(--admin-font-12) !important;
-    font-weight: 430 !important;
-    line-height: 1.15 !important;
-    white-space: nowrap !important;
-    text-overflow: ellipsis !important;
-    overflow: hidden !important;
-    max-width: 100% !important;
+  .admin-shell.tri-pane-shell .root-section-list .mobile-tab.nav-button strong {
+    font-size: var(--admin-font-12);
+    font-weight: 430;
+    line-height: 1.15;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    max-width: 100%;
   }
 
-  .tri-pane-shell .root-section-list .mobile-tab.nav-button small {
-    display: none !important;
+  .admin-shell.tri-pane-shell .root-section-list .mobile-tab.nav-button small {
+    display: none;
   }
 
-  .tri-pane-shell .root-section-list .mobile-tab.nav-button.active {
-    background: var(--admin-color-40) !important;
-    color: var(--admin-accent-text) !important;
+  .admin-shell.tri-pane-shell .root-section-list .mobile-tab.nav-button.active {
+    background: var(--admin-color-40);
+    color: var(--admin-accent-text);
   }
 
-  .tri-pane-shell .root-section-list .mobile-tab.nav-button:active {
-    transform: scale(0.92) !important;
+  .admin-shell.tri-pane-shell .root-section-list .mobile-tab.nav-button:active {
+    transform: scale(0.92);
   }
 }
 @media (min-width: 901px) {
@@ -524,5 +524,68 @@
     overscroll-behavior: contain;
     touch-action: pan-y;
     -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell button,
+  .admin-auth-shell.verify-shell button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .admin-shell.tri-pane-shell :is(.icon-button, .pane-back-button, .mobile-feature-back, .group-pin-button) {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+  }
+  .admin-shell.tri-pane-shell :is(.command-role-chip, .answer-select-button, .nm-choice-pill),
+  .admin-shell.tri-pane-shell .object-pane-users .nm-manager-add.primary-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .admin-shell.tri-pane-shell :is(.nm-toolbar-icon-button, .mobile-feature-back) {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .admin-shell.tri-pane-shell .admin-stage .nm-manager-toolbar :is(.nm-toolbar-icon-button, .nm-manager-add.primary-button) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .admin-shell.tri-pane-shell :is(.profile-password-form, .passkey-bind-row) .primary-button {
+    min-height: 44px;
+  }
+  .admin-shell.tri-pane-shell :is(.answer-select-button, .nm-choice-pill) {
+    height: 44px;
+  }
+  .admin-shell.tri-pane-shell .nm-manager-add.primary-button,
+  .admin-auth-shell.verify-shell .login-panel :is(.primary-button, .secondary-button),
+  .admin-shell.tri-pane-shell .profile-password-form > .primary-button {
+    min-height: 44px;
+  }
+  .admin-shell.tri-pane-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea),
+  .admin-auth-shell.verify-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
+    font-size: var(--admin-font-16);
+  }
+  :is(.admin-shell, .admin-auth-shell) label:has(> input:is([type="checkbox"], [type="radio"])) {
+    min-height: 44px;
+    align-content: center;
+  }
+  .admin-shell.tri-pane-shell .root-pane {
+    padding: 4px max(8px, env(safe-area-inset-right, 0px)) calc(4px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+  }
+  .admin-shell.tri-pane-shell .root-section-list {
+    padding: 0 var(--admin-space-4);
+  }
+  .admin-shell.tri-pane-shell .root-section-list .mobile-tab.nav-button {
+    min-width: 0;
+    min-height: 48px;
+    touch-action: manipulation;
+  }
+  .admin-auth-shell.verify-shell {
+    padding-top: max(16px, env(safe-area-inset-top, 0px));
+    padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
   }
 }

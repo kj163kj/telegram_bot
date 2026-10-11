@@ -1,0 +1,5 @@
+/* Base: hide mobile bottom bar on desktop */
+.admin-mobile-bottom-bar {
+  display: none;
+}
+

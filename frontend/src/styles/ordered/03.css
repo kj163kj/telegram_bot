@@ -1,0 +1,38 @@
+/* Final interaction lock: third frame opens only after choosing a second-frame feature. */
+.admin-shell.tri-pane-shell:not(.has-feature-pane) {
+  background:
+    linear-gradient(90deg, transparent 0 589px, rgba(255, 255, 255, 0.18) 589px, transparent 760px),
+    var(--nm-html-background, #f7f5ee);
+}
+
+.admin-shell.tri-pane-shell.has-feature-pane .feature-pane {
+  display: flex;
+  animation: nm-frame-slide-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+}
+
+.admin-shell.tri-pane-shell:not(.has-feature-pane) .object-pane {
+  margin-inline-end: auto;
+}
+
+.tri-pane-shell .object-feature-list {
+  flex-shrink: 0;
+}
+
+.tri-pane-shell .object-feature-button {
+  cursor: pointer;
+}
+
+.tri-pane-shell .object-feature-button.active {
+  box-shadow: 0 0 8px 0 rgba(232, 185, 35, 0.25);
+}
+
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell:not(.has-feature-pane) {
+    background: var(--nm-html-background, #f7f5ee);
+  }
+
+  .admin-shell.tri-pane-shell:not(.has-feature-pane) .object-pane {
+    margin-inline-end: 0;
+  }
+}
+

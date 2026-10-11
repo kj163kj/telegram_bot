@@ -1,0 +1,27 @@
+/* Enhanced touch targets — minimum 44px */
+@media (max-width: 900px) {
+  button,
+  .nav-button,
+  .group-link,
+  .setting-row,
+  .feature-tab,
+  .option,
+  .sheet-option,
+  .feature-tab,
+  a[role="button"] {
+    min-height: var(--mobile-tap-min);
+  }
+
+  /* Active state haptic feedback via brief scale */
+  button:active:not(:disabled),
+  .group-link:active,
+  .setting-row:active,
+  .nav-button:active,
+  .feature-tab:active,
+  .sheet-option:active,
+  .option:active:not(.locked) {
+    transform: scale(0.97);
+    transition: transform 0.08s ease;
+  }
+}
+

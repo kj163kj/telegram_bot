@@ -1,0 +1,17 @@
+/* Reduce motion for mobile to prevent jank */
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+  .admin-shell.tri-pane-shell.has-feature-pane .feature-pane {
+    animation: none;
+  }
+
+  .tri-pane-shell .object-pane,
+  .tri-pane-shell .feature-pane {
+    animation: none;
+  }
+
+  .tri-pane-shell .admin-stage .admin-page,
+  .tri-pane-shell .dashboard-panel-view {
+    animation: none;
+  }
+}
+

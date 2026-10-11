@@ -1,0 +1,168 @@
+/* ============================================================
+   MOBILE QUIZ / VERIFICATION PAGES
+   ============================================================ */
+
+@media (max-width: 640px) {
+  .verify-shell {
+    display: block;
+    min-height: 100svh;
+    min-height: 100dvh;
+    padding: 0;
+    background: #ffffff;
+  }
+
+  .panel {
+    border-radius: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .verify-panel {
+    padding: 20px 16px;
+    min-height: 100svh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .center-panel {
+    padding: 24px 16px;
+    min-height: 100svh;
+    min-height: 100dvh;
+    align-content: center;
+  }
+
+  /* Header compact on mobile */
+  .verify-header {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #f0ebe0;
+  }
+
+  .verify-brand-mark svg,
+  .verify-brand-mark img {
+    width: 28px;
+    height: 28px;
+  }
+
+  .verify-brand-copy strong {
+    font-size: 16px;
+  }
+
+  .verify-brand-copy small {
+    font-size: 11px;
+  }
+
+  .verify-group,
+  .verify-user {
+    font-size: 13px;
+  }
+
+  /* Step meter: horizontal scroll for many steps */
+  .step-meter {
+    grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+    gap: 6px;
+    margin-bottom: 18px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .step-meter::-webkit-scrollbar { display: none; }
+
+  .step {
+    min-width: 70px;
+    flex: 0 0 auto;
+    padding-bottom: 8px;
+    font-size: 12px;
+  }
+
+  .step span {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
+
+  .step small {
+    font-size: 11px;
+  }
+
+  /* Quiz step spacing */
+  .quiz-step {
+    gap: 16px;
+    flex: 1;
+  }
+
+  /* Notice / Markdown */
+  .notice-step .markdown-body {
+    font-size: 15px;
+    line-height: 1.65;
+  }
+
+  /* Questions */
+  .question-title {
+    font-size: 20px;
+    line-height: 1.4;
+  }
+
+  .question-topline {
+    font-size: 13px;
+  }
+
+  .option {
+    min-height: 52px;
+    grid-template-columns: 30px 1fr 20px;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-size: 15px;
+  }
+
+  .option strong {
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+  }
+
+  .option.selected {
+    border-width: 2px;
+    box-shadow: 0 0 0 1px #0f6872;
+  }
+
+  .question-actions {
+    flex-direction: row;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 8px;
+  }
+
+  .question-actions button {
+    flex: 1;
+  }
+
+  /* Result */
+  .result-pass svg,
+  .result-pending svg,
+  .result-fail svg {
+    width: 48px;
+    height: 48px;
+  }
+
+  .result-pass h1,
+  .result-pending h1,
+  .result-fail h1 {
+    font-size: 22px;
+  }
+
+  /* Captcha */
+  .captcha-step h1 {
+    font-size: 20px;
+  }
+
+  .captcha-step p {
+    font-size: 14px;
+  }
+}
+

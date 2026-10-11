@@ -1,0 +1,46 @@
+/* Mobile sheet & backdrop polish */
+@media (max-width: 900px) {
+  .tri-pane-shell .sheet-backdrop {
+    align-items: flex-end;
+    padding: 8px;
+    background: rgba(29, 24, 15, 0.32);
+    backdrop-filter: blur(8px) saturate(150%);
+  }
+
+  .tri-pane-shell .setting-sheet {
+    width: 100%;
+    max-height: calc(100svh - 16px);
+    border-radius: 20px 20px 0 0;
+    padding: 14px;
+  }
+
+  .tri-pane-shell .setting-backdrop.sheet-backdrop {
+    padding: 8px;
+  }
+
+  .tri-pane-shell .setting-sheet.nm-setting-sheet {
+    width: 100%;
+    max-height: calc(100svh - 16px);
+    border-radius: 20px 20px 0 0;
+  }
+
+  .tri-pane-shell .setting-sheet.verification-success-sheet {
+    max-height: calc(100svh - 16px);
+  }
+
+  .tri-pane-shell .nm-setting-editor-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .tri-pane-shell .nm-setting-editor-field,
+  .tri-pane-shell .nm-notice-preview {
+    min-height: 180px;
+  }
+
+  .tri-pane-shell .nm-setting-editor-field textarea,
+  .tri-pane-shell .nm-notice-preview .markdown-body {
+    min-height: 140px;
+  }
+}
+

@@ -1,0 +1,4 @@
+/* Safe area padding utilities */
+.safe-top { padding-top: var(--safe-area-top); }
+.safe-bottom { padding-bottom: var(--safe-area-bottom); }
+

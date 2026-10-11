@@ -1,0 +1,573 @@
+/* Compact manager header rows inside feature panes. */
+.tri-pane-shell .admin-stage .page-header.nm-manager-toolbar {
+  min-height: 50px;
+  height: auto;
+  margin: 0 9px 9px;
+  padding: 7px 11px;
+  background: var(--nm-setting-bg, #f7f5f0);
+  border: 0;
+  border-radius: 18px;
+  box-shadow: none;
+}
+
+.tri-pane-shell .admin-stage .page-header.nm-manager-toolbar .nm-manager-title {
+  min-height: 34px;
+}
+
+.tri-pane-shell .admin-stage .page-header.nm-manager-toolbar h1 {
+  font-size: 16.5px;
+  line-height: 1.08;
+}
+
+.tri-pane-shell .admin-stage .page-header.nm-manager-toolbar .nm-manager-title small {
+  font-size: 12px;
+}
+
+.tri-pane-shell .admin-stage .page-header.nm-manager-toolbar .nm-manager-mini-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.tri-pane-shell .admin-stage .page-header.nm-manager-toolbar .nm-manager-add.primary-button {
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 17px;
+}
+
+.tri-pane-shell .admin-stage .nm-manager-toolbar .nm-toolbar-icon-button {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  background: var(--nm-setting-hover, #f0ebe0);
+  border-radius: 50%;
+}
+
+.tri-pane-shell .admin-stage .nm-manager-toolbar .badge {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0 12px;
+  border-radius: 999px;
+}
+
+.tri-pane-shell .appearance-settings-list {
+  gap: 12px;
+  margin: 0 9px;
+}
+
+.tri-pane-shell .appearance-setting-group {
+  display: grid;
+  gap: 0;
+  overflow: hidden;
+  border-radius: 20px;
+}
+
+.tri-pane-shell .appearance-setting-group .setting-row {
+  margin: 0;
+}
+
+.tri-pane-shell .restriction-summary p {
+  margin: 0;
+  color: var(--nm-text, #1a1a1a);
+  font-size: 13.5px;
+  line-height: 1.5;
+  opacity: 0.72;
+}
+
+.tri-pane-shell .restriction-task-list {
+  margin-bottom: 18px;
+}
+
+.tri-pane-shell .restriction-card .restriction-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 9px 0 0;
+}
+
+.tri-pane-shell .restriction-card .restriction-card-meta span {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 12.5px;
+  background: rgba(255, 255, 255, 0.58);
+  border-radius: 9px;
+}
+
+.tri-pane-shell .restriction-permission-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.tri-pane-shell .restriction-card footer {
+  align-items: center;
+}
+
+.tri-pane-shell .restriction-card .compact-toggle {
+  min-height: auto;
+  width: 52px;
+  height: 30px;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.tri-pane-shell .restriction-card .compact-toggle .nm-switch {
+  margin: 0;
+}
+
+.tri-pane-shell .restriction-sheet {
+  width: min(620px, calc(100vw - 24px));
+  max-height: min(86vh, 820px);
+  overflow: auto;
+}
+
+.tri-pane-shell .restriction-time-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.tri-pane-shell .restriction-time-grid .nm-form-item {
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .restriction-weekdays {
+  padding-bottom: 10px;
+}
+
+.tri-pane-shell .restriction-weekday-list {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 7px;
+  padding: 0 10px 10px;
+}
+
+.tri-pane-shell .restriction-weekday {
+  height: 38px;
+  display: grid;
+  place-items: center;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 14px;
+  font-weight: 520;
+  background: rgba(255, 255, 255, 0.56);
+  border: 0;
+  border-radius: 12px;
+  transition: background-color 0.2s, transform 0.16s, color 0.2s;
+}
+
+.tri-pane-shell .restriction-weekday:hover,
+.tri-pane-shell .restriction-weekday:focus-visible {
+  background: var(--nm-setting-hover, #f0ebe0);
+}
+
+.tri-pane-shell .restriction-weekday:active {
+  transform: scale(0.96);
+}
+
+.tri-pane-shell .restriction-weekday.active {
+  color: #2e260f;
+  background: var(--nm-link, #e8b923);
+}
+
+.tri-pane-shell .restriction-permission-list {
+  overflow: hidden;
+}
+
+.tri-pane-shell .restriction-permission-row {
+  min-height: 41px;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-setting-bg, #f7f5f0);
+  border: 0;
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+  text-align: left;
+  transition: background-color 0.2s, transform 0.16s;
+}
+
+.tri-pane-shell .restriction-permission-row:hover,
+.tri-pane-shell .restriction-permission-row:focus-visible {
+  background: var(--nm-setting-hover, #f0ebe0);
+}
+
+.tri-pane-shell .restriction-permission-row:active {
+  transform: scale(0.988);
+}
+
+.tri-pane-shell .restriction-permission-row:last-child {
+  border-bottom: 0;
+}
+
+.tri-pane-shell .restriction-permission-row .setting-icon {
+  margin: 0;
+}
+
+.tri-pane-shell .restriction-permission-row strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 15.5px;
+  font-weight: 380;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .restriction-permission-row .nm-switch {
+  justify-self: end;
+}
+
+.tri-pane-shell .restriction-sheet-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tri-pane-shell .command-role-row {
+  align-items: center;
+  cursor: default;
+}
+
+.tri-pane-shell .command-role-row:active {
+  transform: none;
+}
+
+.tri-pane-shell .command-role-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: 10px;
+}
+
+.tri-pane-shell .command-role-chip {
+  min-height: 30px;
+  padding: 6px 10px;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.62);
+  border: 0;
+  border-radius: 10px;
+  transition: background-color 0.2s, transform 0.16s, color 0.2s;
+}
+
+.tri-pane-shell .command-role-chip:hover,
+.tri-pane-shell .command-role-chip:focus-visible {
+  background: var(--nm-setting-hover, #f0ebe0);
+}
+
+.tri-pane-shell .command-role-chip:active {
+  transform: scale(0.96);
+}
+
+.tri-pane-shell .command-role-chip.active {
+  color: #2f260f;
+  background: var(--nm-link, #e8b923);
+}
+
+.tri-pane-shell .root-account-actions {
+  display: grid;
+  gap: 3px;
+  margin-top: auto;
+}
+
+.tri-pane-shell .root-account-actions .profile-nav,
+.tri-pane-shell .root-account-actions .logout {
+  width: calc(100% - 18px);
+  margin: 0 9px;
+}
+
+.tri-pane-shell .object-pane-profile {
+  min-height: 0;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.tri-pane-shell .profile-manager {
+  min-height: 0;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 9px 14px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.tri-pane-shell .profile-manager::-webkit-scrollbar {
+  display: none;
+}
+
+.tri-pane-shell .profile-summary {
+  min-height: 72px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-radius: 18px;
+}
+
+.tri-pane-shell .profile-avatar {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  color: #2f260f;
+  background: var(--nm-link, #e8b923);
+  border-radius: 50%;
+}
+
+.tri-pane-shell .profile-summary strong,
+.tri-pane-shell .profile-summary small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .profile-summary strong {
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 17px;
+  font-weight: 520;
+}
+
+.tri-pane-shell .profile-summary small {
+  margin-top: 3px;
+  font-size: 12.4px;
+  opacity: 0.64;
+}
+
+.tri-pane-shell .profile-message {
+  margin: 0;
+  padding: 9px 11px;
+  background: rgba(255, 255, 255, 0.65);
+  border-radius: 12px;
+}
+
+.tri-pane-shell .profile-feedback {
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  color: var(--nm-setting-title, #3e3525);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(232, 185, 35, 0.22);
+  border-radius: 14px;
+}
+
+.tri-pane-shell .profile-feedback > svg {
+  color: #9a7612;
+}
+
+.tri-pane-shell .profile-feedback strong,
+.tri-pane-shell .profile-feedback small {
+  display: block;
+}
+
+.tri-pane-shell .profile-feedback strong {
+  font-size: 14px;
+  font-weight: 520;
+}
+
+.tri-pane-shell .profile-feedback small {
+  margin-top: 2px;
+  font-size: 12.2px;
+  opacity: 0.66;
+}
+
+.tri-pane-shell .profile-security-section {
+  overflow: hidden;
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-radius: 18px;
+}
+
+.tri-pane-shell .profile-security-section > header {
+  min-height: 58px;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .profile-security-section > header > span {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  background: var(--nm-link, #e8b923);
+  border-radius: 8px;
+}
+
+.tri-pane-shell .profile-security-section header strong,
+.tri-pane-shell .profile-security-section header small {
+  display: block;
+}
+
+.tri-pane-shell .profile-security-section header strong {
+  font-size: 15.5px;
+  font-weight: 480;
+}
+
+.tri-pane-shell .profile-security-section header small {
+  margin-top: 2px;
+  font-size: 12.2px;
+  opacity: 0.62;
+}
+
+.tri-pane-shell .profile-password-form {
+  display: grid;
+  gap: 0;
+}
+
+.tri-pane-shell .profile-password-form label {
+  min-height: 60px;
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .profile-password-form label > span {
+  font-size: 14px;
+  color: var(--nm-setting-title, #3e3525);
+}
+
+.tri-pane-shell .profile-password-form input,
+.tri-pane-shell .passkey-bind-row input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  color: var(--nm-text, #1a1a1a);
+  font-size: 14.5px;
+  background: rgba(255, 255, 255, 0.68);
+  border: 0;
+  border-radius: 13px;
+  outline: none;
+}
+
+.tri-pane-shell .profile-password-form input:focus,
+.tri-pane-shell .passkey-bind-row input:focus {
+  box-shadow: 0 0 0 2px rgba(232, 185, 35, 0.38);
+}
+
+.tri-pane-shell .profile-password-form > .primary-button {
+  width: auto;
+  min-height: 40px;
+  margin: 10px 12px;
+  border-radius: 20px;
+}
+
+.tri-pane-shell .passkey-bind-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .passkey-bind-row .primary-button {
+  min-width: 104px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+}
+
+.tri-pane-shell .passkey-list {
+  display: grid;
+}
+
+.tri-pane-shell .passkey-item {
+  min-height: 60px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .passkey-item:last-child {
+  border-bottom: 0;
+}
+
+.tri-pane-shell .passkey-item-icon {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.66);
+  border-radius: 10px;
+}
+
+.tri-pane-shell .passkey-item strong,
+.tri-pane-shell .passkey-item small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .passkey-item strong {
+  font-size: 14.5px;
+  font-weight: 480;
+}
+
+.tri-pane-shell .passkey-item small {
+  margin-top: 3px;
+  font-size: 11.8px;
+  opacity: 0.62;
+}
+
+.tri-pane-shell .passkey-item .icon-button {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 50%;
+}
+
+.tri-pane-shell .passkey-empty {
+  margin: 0;
+  padding: 18px 12px;
+  font-size: 13px;
+  text-align: center;
+  opacity: 0.58;
+}
+
+.tri-pane-shell .leave-template-preview p {
+  min-height: 96px;
+  margin: 8px 0 0;
+  padding: 12px;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 14px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: 8px;
+}
+
+.tri-pane-shell .message-control-page {
+  min-height: 0;
+}
+

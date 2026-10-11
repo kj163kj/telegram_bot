@@ -1,0 +1,16 @@
+/* When running inside Telegram WebApp, match theme */
+.telegram-webapp [data-webapp-viewport="true"] {
+  background: var(--tg-theme-bg-color, #ffffff);
+  color: var(--tg-theme-text-color, #1a1a1a);
+}
+
+.telegram-webapp .primary-button {
+  background: var(--tg-theme-button-color, #e8b923);
+  color: var(--tg-theme-button-text-color, #1a1a1a);
+}
+
+.telegram-webapp .secondary-button {
+  background: var(--tg-theme-secondary-bg-color, #f0ebe0);
+  color: var(--tg-theme-text-color, #1a1a1a);
+}
+

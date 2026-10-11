@@ -1,0 +1,321 @@
+/* Final desktop/mobile separation and responsive corrections. */
+@media (min-width: 901px) {
+  .admin-mobile-top-bar {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  /* The old profile override changed the fixed mobile shell back into a document page. */
+  .admin-shell.tri-pane-shell.profile-mode {
+    position: fixed;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .admin-shell.tri-pane-shell.profile-mode .object-pane {
+    position: absolute;
+    inset: calc(var(--mobile-top-bar-height) + env(safe-area-inset-top, 0px)) 0 calc(var(--mobile-root-nav-height) + env(safe-area-inset-bottom, 0px));
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+  }
+
+  .admin-shell.tri-pane-shell.profile-mode .root-pane {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    height: calc(var(--mobile-root-nav-height) + env(safe-area-inset-bottom, 0px));
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .admin-shell.tri-pane-shell.profile-mode .object-pane-profile {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .admin-shell.tri-pane-shell.profile-mode .profile-manager {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-shell.tri-pane-shell.profile-mode .profile-manager > * {
+    min-width: 0;
+    flex: 0 0 auto;
+  }
+
+  .tri-pane-shell .profile-password-form,
+  .tri-pane-shell .profile-password-form label,
+  .tri-pane-shell .profile-password-form input,
+  .tri-pane-shell .profile-password-form > .primary-button {
+    min-width: 0;
+  }
+
+  .tri-pane-shell .profile-password-form label {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .tri-pane-shell .profile-password-form > .primary-button {
+    width: calc(100% - 24px);
+    flex: 0 0 auto;
+  }
+
+  /* Let setting descriptions use the available vertical space instead of truncating. */
+  .tri-pane-shell .admin-page,
+  .tri-pane-shell .manager-layout,
+  .tri-pane-shell .manager-layout.single-column,
+  .tri-pane-shell .manager-layout > *,
+  .tri-pane-shell .setting-row {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .tri-pane-shell .manager-layout,
+  .tri-pane-shell .manager-layout.single-column {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tri-pane-shell .setting-copy,
+  .tri-pane-shell .setting-row.toggle-row .setting-copy {
+    min-width: 0;
+    max-width: none;
+    flex: 1 1 0;
+  }
+
+  .tri-pane-shell .setting-copy small,
+  .tri-pane-shell .setting-row small,
+  .tri-pane-shell .spam-setting-list .setting-copy small {
+    display: block;
+    overflow: visible;
+    line-height: 1.38;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .tri-pane-shell .setting-value {
+    min-width: 0;
+    max-width: 38%;
+    flex: 0 1 auto;
+  }
+
+  /* Keep manager titles readable and actions compact on narrow screens. */
+  .tri-pane-shell .admin-stage .nm-manager-toolbar,
+  .tri-pane-shell .object-pane-users .nm-manager-toolbar {
+    min-width: 0;
+  }
+
+  .tri-pane-shell .admin-stage .nm-manager-toolbar .nm-manager-title,
+  .tri-pane-shell .object-pane-users .nm-manager-toolbar .nm-manager-title {
+    min-width: 0;
+    flex: 1 1 0;
+    overflow: hidden;
+  }
+
+  .tri-pane-shell .nm-manager-add.primary-button,
+  .tri-pane-shell .object-pane-users .nm-manager-add.primary-button {
+    width: auto;
+    min-width: 0;
+    max-width: 44%;
+    min-height: 36px;
+    flex: 0 0 auto;
+    padding: 0 10px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .tri-pane-shell .primary-button.compact,
+  .tri-pane-shell .secondary-button.compact {
+    min-height: 38px;
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+
+  /* Command role controls need icon spacing without stretching every chip. */
+  .tri-pane-shell .command-role-row .setting-icon {
+    margin-inline: 0 10px;
+  }
+
+  .tri-pane-shell .command-role-row .setting-copy {
+    flex-basis: calc(100% - 46px);
+  }
+
+  .tri-pane-shell .command-role-actions {
+    width: calc(100% - 36px);
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-inline-start: 36px;
+  }
+
+  .tri-pane-shell .command-role-chip,
+  .tri-pane-shell .command-role-chip.active {
+    width: auto;
+    min-width: 0;
+    min-height: 34px;
+    flex: 0 0 auto;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+
+  /* Selected-group features are a true scroll page, not a compressed flex list. */
+  .tri-pane-shell .object-pane .drilled-feature-list {
+    height: 0;
+    min-height: 0;
+    flex: 1 1 0;
+    padding-bottom: 14px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* A completed page transition must not remain a containing block for fixed dialogs. */
+  .admin-shell.tri-pane-shell.has-feature-pane .feature-pane {
+    position: absolute;
+    inset: calc(var(--mobile-top-bar-height) + env(safe-area-inset-top, 0px)) 0 calc(var(--mobile-root-nav-height) + env(safe-area-inset-bottom, 0px));
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    overflow: hidden;
+    border-radius: 0;
+    animation-fill-mode: none;
+  }
+
+  .tri-pane-shell .admin-topbar {
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .tri-pane-shell .dashboard-page > .nm-manager-toolbar,
+  .tri-pane-shell .restriction-page > .nm-manager-toolbar {
+    margin-inline: 9px;
+  }
+
+  .tri-pane-shell .restriction-card .keyword-reply-preview {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 4px;
+    padding-inline-start: 0;
+    text-align: left;
+  }
+
+  .tri-pane-shell .restriction-card .keyword-reply-preview > svg,
+  .tri-pane-shell .restriction-card .keyword-reply-preview > strong {
+    flex: 0 0 auto;
+  }
+
+  .tri-pane-shell .admin-page {
+    animation-fill-mode: none;
+  }
+
+  .admin-shell.tri-pane-shell.has-feature-pane .feature-pane:has(.sheet-backdrop) {
+    z-index: 1100;
+    overflow: visible;
+  }
+
+  .tri-pane-shell .sheet-backdrop,
+  .tri-pane-shell .keyword-backdrop.sheet-backdrop,
+  .tri-pane-shell .setting-backdrop.sheet-backdrop,
+  .tri-pane-shell .restriction-backdrop.sheet-backdrop,
+  .tri-pane-shell .user-backdrop.sheet-backdrop {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 1000;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .tri-pane-shell .setting-sheet,
+  .tri-pane-shell .keyword-sheet.setting-sheet,
+  .tri-pane-shell .setting-sheet.nm-setting-sheet,
+  .tri-pane-shell .setting-sheet.verification-success-sheet {
+    width: min(100%, 560px);
+    max-height: calc(100dvh - 16px);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  /* Telegram's blue WebApp button color must not replace the configured product theme. */
+  .telegram-webapp .tri-pane-shell .primary-button,
+  .telegram-webapp .verify-shell .primary-button,
+  .telegram-webapp .primary-button {
+    color: var(--nm-text, #1a1a1a);
+    background: var(--nm-link, #e8b923);
+  }
+
+  .verify-shell .option.selected {
+    border-color: var(--nm-link, #e8b923);
+    box-shadow: 0 0 0 1px rgba(232, 185, 35, 0.45);
+  }
+
+  .tri-pane-shell .verification-success-preview span {
+    color: var(--nm-text, #1a1a1a);
+    background: var(--nm-link, #e8b923);
+  }
+}
+
+@media (max-width: 640px) {
+  .verify-shell .login-panel {
+    display: grid;
+    grid-auto-rows: max-content;
+    align-content: center;
+    gap: 12px;
+    padding: 20px 16px;
+  }
+
+  .verify-shell .login-panel h1 {
+    margin: 0 0 2px;
+    font-size: 22px;
+  }
+
+  .verify-shell .login-panel label {
+    gap: 5px;
+    font-size: 14px;
+  }
+
+  .verify-shell .login-panel input {
+    min-height: 42px;
+    padding-block: 8px;
+  }
+
+  .verify-shell .login-panel .primary-button,
+  .verify-shell .login-panel .secondary-button {
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 12px;
+    font-size: 14px;
+  }
+}
+

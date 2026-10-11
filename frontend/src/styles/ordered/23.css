@@ -1,0 +1,298 @@
+/* ============================================================
+   MOBILE ADMIN — Bottom Tab Bar
+   ============================================================ */
+
+@media (max-width: 900px) {
+  /* Bottom tab bar */
+  .admin-shell.tri-pane-shell {
+    padding-bottom: calc(var(--mobile-tap-min) + 24px + var(--safe-area-bottom));
+  }
+
+  /* Mobile bottom navigation */
+  .admin-mobile-bottom-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    height: calc(var(--mobile-tap-min) + 20px + var(--safe-area-bottom));
+    padding: 6px 8px var(--safe-area-bottom);
+    background: rgba(255, 255, 255, 0.92);
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+  }
+
+  .admin-mobile-bottom-bar button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 56px;
+    min-height: var(--mobile-tab-min);
+    padding: 4px 8px;
+    color: #8e8e93;
+    background: transparent;
+    border: 0;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 430;
+    transition: color 0.2s, background 0.2s;
+  }
+
+  .admin-mobile-bottom-bar button svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .admin-mobile-bottom-bar button.active {
+    color: #e8b923;
+  }
+
+  .admin-mobile-bottom-bar button:active {
+    background: rgba(0, 0, 0, 0.05);
+  }
+
+  /* Root pane becomes top bar on mobile */
+  .tri-pane-shell .root-pane {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 10px;
+    background: rgba(255, 255, 255, 0.94);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    box-shadow: 0 1px 8px rgba(0, 0, 0, 0.04);
+  }
+
+  .tri-pane-shell .root-section-list {
+    display: flex;
+    flex-direction: row;
+    gap: 2px;
+    flex: 1;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tri-pane-shell .root-section-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tri-pane-shell .root-section-list .nav-button {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 0 14px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .tri-pane-shell .root-section-list .nav-button strong {
+    font-size: 15px;
+  }
+
+  .tri-pane-shell .logout {
+    flex: 0 0 auto;
+    min-height: 36px;
+    margin: 0;
+    padding: 0 10px;
+    font-size: 14px;
+  }
+
+  /* Object pane improvements */
+  .tri-pane-shell .object-pane {
+    border-radius: 0;
+  }
+
+  .tri-pane-shell .object-pane .groups-list {
+    padding-bottom: 4px;
+    margin: 8px;
+  }
+
+  .tri-pane-shell .group-link {
+    border-radius: 16px;
+    min-height: 52px;
+    padding: 6px 10px;
+  }
+
+  .tri-pane-shell .group-avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+  }
+
+  .tri-pane-shell .group-link strong {
+    font-size: 16px;
+  }
+
+  .tri-pane-shell .group-link small {
+    font-size: 12px;
+  }
+
+  /* Feature pane */
+  .tri-pane-shell .feature-pane {
+    min-height: 100svh;
+    border-radius: 16px 16px 0 0;
+    margin-top: -8px;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+  }
+
+  .tri-pane-shell .feature-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    margin: 0;
+    width: 100%;
+    border-radius: 0;
+    padding: 8px 10px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(12px) saturate(150%);
+  }
+
+  .tri-pane-shell .feature-tab {
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  .tri-pane-shell .feature-tab strong {
+    font-size: 13px;
+  }
+
+  /* Admin stage scroll */
+  .tri-pane-shell .admin-stage {
+    padding: 8px 0 40px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tri-pane-shell .admin-page {
+    gap: 6px;
+  }
+
+  /* Feature header mobile */
+  .nm-feature-header {
+    padding: 18px 14px 14px;
+  }
+
+  .nm-feature-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+  }
+
+  .nm-feature-text h1 {
+    font-size: 18px;
+  }
+
+  .nm-feature-text p {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  /* Settings rows on mobile */
+  .tri-pane-shell .setting-row {
+    min-height: 48px;
+    padding: 12px 14px;
+  }
+
+  .tri-pane-shell .setting-row strong {
+    font-size: 15px;
+  }
+
+  .tri-pane-shell .setting-value {
+    font-size: 14px;
+  }
+
+  /* Stats grid collapse */
+  .tri-pane-shell .stat-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    margin: 0 8px 8px;
+  }
+
+  .tri-pane-shell .stat-card {
+    padding: 12px 14px;
+    border-radius: 16px;
+  }
+
+  .tri-pane-shell .stat-card strong {
+    font-size: 24px;
+  }
+
+  /* Sheet/drawer on mobile */
+  .tri-pane-shell .setting-backdrop.sheet-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .tri-pane-shell .setting-sheet {
+    width: 100%;
+    max-height: 82svh;
+    border-radius: 18px 18px 0 0;
+    padding: 16px 14px calc(16px + var(--safe-area-bottom));
+    animation: nm-sheet-up 0.32s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  }
+
+  /* Table / list rows */
+  .tri-pane-shell .table-row,
+  .tri-pane-shell .question-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .tri-pane-shell .row-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .tri-pane-shell .row-actions button {
+    flex: 0 0 auto;
+    min-width: 44px;
+  }
+
+  /* Buttons */
+  .tri-pane-shell .primary-button,
+  .tri-pane-shell .secondary-button {
+    min-height: 44px;
+    padding: 0 18px;
+    font-size: 15px;
+    border-radius: 12px;
+  }
+
+  .tri-pane-shell .icon-button {
+    width: 40px;
+    min-height: 40px;
+    border-radius: 12px;
+  }
+
+  /* Manager layout mobile */
+  .manager-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .groups-list {
+    position: static;
+    max-height: none;
+  }
+
+  /* Feature intro mobile */
+  .feature-intro {
+    padding: 20px 16px;
+    border-radius: 0;
+  }
+
+  .feature-intro h1 {
+    font-size: 18px;
+  }
+
+  /* Dashboard panels */
+  .tri-pane-shell .dashboard-panel-view {
+    padding: 0 8px;
+  }
+}
+

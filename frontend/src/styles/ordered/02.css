@@ -1,0 +1,68 @@
+/* Drill-down middle frame: group list -> group features -> detail frame. */
+.tri-pane-shell .group-feature-header {
+  grid-template-columns: 32px 1fr;
+}
+
+.tri-pane-shell .pane-back-button {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--nm-text, #1a1a1a);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  transition: background-color 0.2s, transform 0.16s;
+}
+
+.tri-pane-shell .pane-back-button:hover,
+.tri-pane-shell .pane-back-button:focus-visible {
+  background: var(--nm-setting-bg, #f7f5f0);
+}
+
+.tri-pane-shell .pane-back-button:active {
+  transform: scale(0.92);
+}
+
+.tri-pane-shell .drilled-feature-list {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  margin-top: 9px;
+}
+
+.tri-pane-shell .drilled-feature-list .object-feature-button {
+  min-height: 54px;
+}
+
+@media (max-width: 900px) {
+  .tri-pane-shell .group-feature-header {
+    display: grid;
+  }
+
+  .tri-pane-shell .drilled-feature-list {
+    flex-direction: column;
+    width: auto;
+    margin: 9px;
+    border-radius: 20px;
+    overflow: hidden;
+  }
+
+  .tri-pane-shell .drilled-feature-list .object-feature-button,
+  .tri-pane-shell .drilled-feature-list .object-feature-button:first-of-type,
+  .tri-pane-shell .drilled-feature-list .object-feature-button:last-of-type {
+    width: 100%;
+    margin-inline-end: 0;
+    border-radius: 0;
+  }
+
+  .tri-pane-shell .drilled-feature-list .object-feature-button:first-of-type {
+    border-top-left-radius: 20px;
+    border-top-right-radius: 20px;
+  }
+
+  .tri-pane-shell .drilled-feature-list .object-feature-button:last-of-type {
+    border-bottom-right-radius: 20px;
+    border-bottom-left-radius: 20px;
+  }
+}
+

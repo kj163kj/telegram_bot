@@ -1,7 +1,7 @@
 import React, { Component } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
-import './styles.css'
+import './styles/index.css'
 
 class AppErrorBoundary extends Component {
   state = { error: null }

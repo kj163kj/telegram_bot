@@ -1,0 +1,463 @@
+/* Mobile admin navigation: root tabs stay fixed at the bottom; deeper panes are full pages. */
+.tri-pane-shell .mobile-root-item,
+.tri-pane-shell .mobile-feature-back,
+.tri-pane-shell .mobile-profile-logout {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell {
+    --mobile-root-nav-height: 64px;
+    --mobile-top-bar-height: 44px;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    display: block;
+    padding: 0;
+    overflow: hidden;
+    background: var(--nm-html-background, #f7f5ee);
+  }
+
+  /* Mobile top bar */
+  .admin-mobile-top-bar {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 70;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: calc(var(--mobile-top-bar-height) + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 12px 0;
+    background: rgba(255, 255, 255, 0.92);
+    border-bottom: 0.5px solid rgba(84, 72, 52, 0.08);
+    backdrop-filter: blur(16px) saturate(160%);
+  }
+
+  .admin-mobile-top-logo {
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    background: var(--nm-link, #e8b923);
+    border-radius: 8px;
+    color: var(--nm-text, #1a1a1a);
+  }
+
+  .admin-mobile-top-logo img {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    object-fit: cover;
+  }
+
+  .admin-mobile-top-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--nm-text, #1a1a1a);
+  }
+
+  .admin-mobile-top-user {
+    flex: 0 0 auto;
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 10px;
+    color: var(--nm-setting-value, #5a4f3d);
+    background: var(--nm-setting-bg, #f7f5f0);
+    border: 0;
+    border-radius: 17px;
+    font-size: 13px;
+    font-weight: 430;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .admin-mobile-top-user:active {
+    background: #e5dcc8;
+  }
+
+  .tri-pane-shell .root-pane {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 60;
+    width: 100%;
+    height: calc(var(--mobile-root-nav-height) + env(safe-area-inset-bottom, 0px));
+    min-height: 0;
+    display: block;
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+    overflow: hidden;
+    color: var(--nm-text, #1a1a1a);
+    background: rgba(255, 255, 255, 0.94);
+    border: 0;
+    border-top: 0.5px solid rgba(84, 72, 52, 0.10);
+    border-radius: 0;
+    box-shadow: 0 -4px 20px rgba(43, 35, 20, 0.06);
+    backdrop-filter: blur(16px) saturate(160%);
+    animation: none;
+  }
+
+  .tri-pane-shell .admin-brand,
+  .tri-pane-shell .root-account-actions {
+    display: none;
+  }
+
+  .tri-pane-shell .root-section-list {
+    width: 100%;
+    height: 56px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
+    align-items: stretch;
+    gap: 0;
+    margin: 0;
+    padding: 0 4px;
+    overflow: visible;
+  }
+
+  .tri-pane-shell .mobile-root-item {
+    display: flex;
+  }
+
+  .tri-pane-shell .root-section-list .nav-button {
+    width: 100%;
+    min-width: 0;
+    height: 56px;
+    min-height: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 2px 5px;
+    border-radius: 10px;
+    text-align: center;
+    transition: background-color 0.2s, transform 0.16s;
+  }
+
+  .tri-pane-shell .root-section-list .nav-button:hover,
+  .tri-pane-shell .root-section-list .nav-button:focus-visible {
+    background: var(--nm-setting-bg, #f7f5f0);
+  }
+
+  .tri-pane-shell .root-section-list .nav-button.active {
+    color: #2f260f;
+    background: var(--nm-link, #e8b923);
+    box-shadow: 0 2px 12px rgba(232, 185, 35, 0.28);
+  }
+
+  .tri-pane-shell .root-section-list .nav-button:active {
+    transform: scale(0.92);
+  }
+
+  .tri-pane-shell .root-section-list .nav-button svg {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    stroke-width: 2;
+  }
+
+  .tri-pane-shell .root-section-list .nav-button span {
+    width: 100%;
+    min-width: 0;
+    display: block;
+    text-align: center;
+  }
+
+  .tri-pane-shell .root-section-list .nav-button strong {
+    display: block;
+    overflow: hidden;
+    font-size: 11px;
+    font-weight: 430;
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tri-pane-shell .root-section-list .nav-button small {
+    display: none;
+  }
+
+  .tri-pane-shell .object-pane,
+  .tri-pane-shell .feature-pane,
+  .tri-pane-shell.users-mode .object-pane,
+  .tri-pane-shell.profile-mode .object-pane {
+    position: absolute;
+    inset: calc(var(--mobile-top-bar-height) + env(safe-area-inset-top, 0px)) 0 calc(var(--mobile-root-nav-height) + env(safe-area-inset-bottom, 0px)) 0;
+    z-index: 1;
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+    max-height: none;
+    flex: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: var(--nm-body-background, #ffffff);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .admin-shell.tri-pane-shell.has-feature-pane .object-pane {
+    display: none;
+  }
+
+  .admin-shell.tri-pane-shell.has-feature-pane .feature-pane {
+    display: flex;
+    animation: nm-mobile-page-in 0.24s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+  }
+
+  .tri-pane-shell .pane-header,
+  .tri-pane-shell .group-feature-header {
+    position: relative;
+    top: auto;
+    z-index: 9;
+    width: 100%;
+    height: 50px;
+    min-height: 50px;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    flex: 0 0 50px;
+    gap: 8px;
+    padding: 0 12px;
+    background: rgba(255, 255, 255, 0.92);
+    border-bottom: 0.5px solid rgba(84, 72, 52, 0.08);
+    box-shadow: 0 1px 8px rgba(43, 35, 20, 0.03);
+    backdrop-filter: blur(12px) saturate(150%);
+    font-size: 15px;
+  }
+
+  .tri-pane-shell .profile-pane-header {
+    grid-template-columns: 34px minmax(0, 1fr) 38px;
+  }
+
+  .tri-pane-shell .mobile-profile-logout,
+  .tri-pane-shell .mobile-feature-back {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    color: var(--nm-text, #1a1a1a);
+    background: var(--nm-setting-bg, #f7f5f0);
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.16s;
+  }
+
+  .tri-pane-shell .mobile-feature-back:hover,
+  .tri-pane-shell .mobile-feature-back:focus-visible {
+    background: var(--nm-setting-hover, #f0ebe0);
+  }
+
+  .tri-pane-shell .mobile-feature-back:active {
+    transform: scale(0.9);
+  }
+
+  .tri-pane-shell .mobile-profile-logout {
+    color: #9b3d35;
+  }
+
+  .tri-pane-shell .mobile-profile-logout:hover,
+  .tri-pane-shell .mobile-profile-logout:focus-visible {
+    background: rgba(155, 61, 53, 0.1);
+  }
+
+  .tri-pane-shell .mobile-profile-logout:active {
+    transform: scale(0.9);
+  }
+
+  .tri-pane-shell .object-pane .groups-list,
+  .tri-pane-shell .object-pane .settings-list,
+  .tri-pane-shell .object-feature-list,
+  .tri-pane-shell .drilled-feature-list {
+    width: calc(100% - 16px);
+    min-height: 0;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    margin: 8px;
+    padding: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .tri-pane-shell .object-pane .groups-list::-webkit-scrollbar,
+  .tri-pane-shell .object-pane .settings-list::-webkit-scrollbar,
+  .tri-pane-shell .object-feature-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tri-pane-shell .object-pane .group-link,
+  .tri-pane-shell .sortable-group-link,
+  .tri-pane-shell .object-feature-button,
+  .tri-pane-shell .drilled-feature-list .object-feature-button,
+  .tri-pane-shell .drilled-feature-list .object-feature-button:first-of-type,
+  .tri-pane-shell .drilled-feature-list .object-feature-button:last-of-type {
+    width: 100%;
+    flex: 0 0 auto;
+    margin-inline-end: 0;
+  }
+
+  .tri-pane-shell .object-feature-list,
+  .tri-pane-shell .drilled-feature-list {
+    border-radius: 8px;
+  }
+
+  .tri-pane-shell .object-feature-button,
+  .tri-pane-shell .drilled-feature-list .object-feature-button,
+  .tri-pane-shell .drilled-feature-list .object-feature-button:first-of-type,
+  .tri-pane-shell .drilled-feature-list .object-feature-button:last-of-type {
+    border-radius: 0;
+  }
+
+  .tri-pane-shell .object-feature-list .object-feature-button:first-of-type,
+  .tri-pane-shell .drilled-feature-list .object-feature-button:first-of-type {
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+  }
+
+  .tri-pane-shell .object-feature-list .object-feature-button:last-of-type,
+  .tri-pane-shell .drilled-feature-list .object-feature-button:last-of-type {
+    border-bottom-right-radius: 8px;
+    border-bottom-left-radius: 8px;
+  }
+
+  .tri-pane-shell .object-pane-users,
+  .tri-pane-shell .object-pane-profile {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .tri-pane-shell.profile-mode .profile-manager {
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .tri-pane-shell .admin-topbar {
+    position: relative;
+    top: auto;
+    z-index: 9;
+    width: 100%;
+    height: 50px;
+    min-height: 50px;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    flex: 0 0 50px;
+    gap: 8px;
+    padding: 0 12px;
+    margin: 0;
+    background: rgba(255, 255, 255, 0.92);
+    border-bottom: 0.5px solid rgba(84, 72, 52, 0.08);
+    backdrop-filter: blur(12px) saturate(150%);
+  }
+
+  .tri-pane-shell .admin-topbar .feature-badge,
+  .tri-pane-shell .admin-topbar > strong {
+    display: none;
+  }
+
+  .tri-pane-shell .admin-topbar h2 {
+    overflow: hidden;
+    font-size: 17px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tri-pane-shell .admin-topbar span {
+    display: block;
+    overflow: hidden;
+    font-size: 11.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tri-pane-shell .nm-feature-header {
+    padding: 14px 12px;
+  }
+
+  .tri-pane-shell .nm-feature-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+  }
+
+  .tri-pane-shell .nm-feature-text h1 {
+    font-size: 18px;
+  }
+
+  .tri-pane-shell .nm-feature-text p {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .tri-pane-shell .feature-stage-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .tri-pane-shell .admin-stage {
+    min-height: 0;
+    padding: 9px 0 18px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Prevent pull-to-refresh on the feature pane */
+  .tri-pane-shell .feature-pane {
+    overscroll-behavior: none;
+  }
+}
+
+@keyframes nm-mobile-page-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 370px) {
+  .tri-pane-shell .root-section-list .nav-button strong {
+    font-size: 10px;
+  }
+
+  .tri-pane-shell .root-section-list .nav-button {
+    gap: 1px;
+    padding: 3px 1px 4px;
+  }
+
+  .tri-pane-shell .root-section-list .nav-button svg {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+  }
+}
+

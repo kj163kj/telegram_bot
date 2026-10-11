@@ -1,0 +1,9 @@
+/* Telegram theme variables */
+.tg-themed {
+  --admin-accent: var(--tg-theme-button-color, #e8b923);
+  --admin-bg: var(--tg-theme-bg-color, #f7f5ee);
+  --admin-text: var(--tg-theme-text-color, #1a1a1a);
+  --admin-muted: var(--tg-theme-hint-color, #8e8e93);
+  --admin-surface: var(--tg-theme-secondary-bg-color, #ffffff);
+}
+

@@ -1,0 +1,514 @@
+/* Keep spam-filter sheets visually aligned with the approved user editor. */
+.tri-pane-shell .feature-modal-root .spam-rule-sheet.setting-sheet,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet.setting-sheet {
+  width: min(560px, 100%);
+  max-height: calc(100% - 20px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  overflow-x: hidden;
+  overflow-y: hidden;
+  color: var(--nm-text, #1a1a1a);
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 22px;
+  box-shadow: 0 18px 70px rgba(39, 31, 15, 0.24), 0 1px 0 rgba(255, 255, 255, 0.74) inset;
+  box-sizing: border-box;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet > header,
+.tri-pane-shell .feature-modal-root .spam-rule-sheet > .keyword-sheet-actions,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet > .nm-setting-sheet-header,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet > .nm-setting-sheet-actions {
+  flex: 0 0 auto;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet-body,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(92, 78, 53, 0.3) transparent;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 3px;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet-body > * {
+  flex: 0 0 auto;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet-body::-webkit-scrollbar,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet-body::-webkit-scrollbar-thumb,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-body::-webkit-scrollbar-thumb {
+  background: rgba(92, 78, 53, 0.3);
+  border-radius: 999px;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet > header,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet > .nm-setting-sheet-header {
+  position: static;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  align-items: start;
+  gap: 12px;
+  margin: -2px -2px 0;
+  padding: 6px 6px 8px 10px;
+  background: transparent;
+  border-bottom: 0;
+  backdrop-filter: none;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet > header h2,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet > .nm-setting-sheet-header h2 {
+  margin: 0;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 20px;
+  font-weight: 430;
+  line-height: 1.18;
+  white-space: normal;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet > header p,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet > .nm-setting-sheet-header p {
+  margin: 6px 0 0;
+  color: var(--nm-text, #1a1a1a);
+  font-size: 13px;
+  line-height: 1.42;
+  opacity: 0.66;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet > header .icon-button,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet > .nm-setting-sheet-header .icon-button {
+  width: 42px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-setting-hover, #f0ebe0);
+  border-radius: 50%;
+  box-shadow: none;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .nm-form-list,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-form-list,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-sheet-option-list {
+  gap: 0;
+  overflow: hidden;
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-radius: 18px;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .nm-form-item {
+  min-height: 70px;
+  display: grid;
+  grid-template-columns: minmax(132px, 0.52fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .nm-form-item:last-child {
+  border-bottom: 0;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .nm-form-item > span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .nm-form-item strong,
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .sheet-option strong {
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 16px;
+  font-weight: 430;
+  line-height: 1.2;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .nm-form-item small {
+  color: var(--nm-text, #1a1a1a);
+  font-size: 12.3px;
+  line-height: 1.3;
+  opacity: 0.64;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .nm-form-item input,
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .nm-form-item textarea,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-sheet-field-list input,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-sheet-field-list textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  color: var(--nm-text, #1a1a1a);
+  font-size: 15px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.62);
+  border: 0;
+  border-radius: 13px;
+  outline: none;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .nm-form-item textarea {
+  min-height: 112px;
+  resize: vertical;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .nm-form-item input:focus,
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .nm-form-item textarea:focus,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-sheet-field-list input:focus,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-sheet-field-list textarea:focus {
+  box-shadow: 0 0 0 2px rgba(232, 185, 35, 0.38);
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .ai-format-list {
+  display: grid;
+  gap: 7px;
+  padding: 7px;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .sheet-option {
+  min-height: 58px;
+  display: grid;
+  gap: 4px;
+  padding: 11px 12px;
+  color: var(--nm-text, #1a1a1a);
+  text-align: left;
+  background: rgba(255, 255, 255, 0.56);
+  border: 0;
+  border-radius: 15px;
+  box-shadow: none;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .sheet-option:hover,
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .sheet-option.active {
+  background: var(--nm-link, #e8b923);
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .keyword-sheet-actions,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-actions {
+  position: static;
+  display: flex;
+  justify-content: flex-end;
+  grid-template-columns: none;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 0 0;
+  background: transparent;
+  border-top: 0;
+  backdrop-filter: none;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .keyword-sheet-actions .primary-button,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-actions .primary-button {
+  width: 100%;
+  min-height: 42px;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-link, #e8b923);
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-actions .primary-button,
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-actions .secondary-button {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-body {
+  padding: 0;
+}
+
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-sheet-field-list {
+  padding: 0;
+}
+
+.tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-form-list-title {
+  display: block;
+  padding: 11px 12px 5px;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 13px;
+  font-weight: 430;
+}
+
+.tri-pane-shell .message-control-feedback {
+  min-height: 42px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  margin: 0 9px 9px;
+  padding: 7px 10px;
+  color: #3e3525;
+  background: rgba(232, 185, 35, 0.14);
+  border: 1px solid rgba(232, 185, 35, 0.24);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.tri-pane-shell .message-control-feedback > svg {
+  color: #8e6c0c;
+}
+
+.tri-pane-shell .message-control-feedback.error {
+  color: #7a2d25;
+  background: rgba(183, 75, 62, 0.08);
+  border-color: rgba(183, 75, 62, 0.18);
+}
+
+.tri-pane-shell .message-control-feedback.error > svg {
+  color: #a54438;
+}
+
+.tri-pane-shell .nm-setting-sheet-error {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.tri-pane-shell .message-control-overview,
+.tri-pane-shell .message-control-detail {
+  width: min(760px, 100%);
+  margin: 0 auto;
+}
+
+.tri-pane-shell .message-control-detail {
+  display: grid;
+  gap: 9px;
+  padding: 0 9px 20px;
+}
+
+.tri-pane-shell .message-control-detail-header {
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+  padding: 4px 2px;
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .message-control-detail-header .icon-button {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.tri-pane-shell .message-control-detail-header h2 {
+  margin: 0;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 18px;
+  font-weight: 450;
+}
+
+.tri-pane-shell .message-control-section-label {
+  display: block;
+  margin: 5px 0 -2px;
+  padding: 0 10px;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 13.5px;
+  font-weight: 480;
+}
+
+.tri-pane-shell .message-control-note {
+  margin: 0;
+  padding: 0 10px 3px;
+  color: var(--nm-setting-value, #5a4f3d);
+  font-size: 12.8px;
+  line-height: 1.55;
+}
+
+.tri-pane-shell .message-control-toggle-list .setting-row {
+  min-height: 50px;
+}
+
+.tri-pane-shell .message-control-toggle-list .setting-copy strong {
+  font-size: 15px;
+}
+
+.tri-pane-shell .message-control-toggle-list .setting-toggle-value {
+  min-width: 104px;
+}
+
+@media (max-width: 760px) {
+  .tri-pane-shell .message-control-detail {
+    width: 100%;
+    padding: 0 8px 18px;
+  }
+
+  .tri-pane-shell .message-control-toggle-list .setting-toggle-value {
+    min-width: 52px;
+  }
+
+  .tri-pane-shell .message-control-toggle-list .setting-toggle-value > span:first-child {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell.profile-mode {
+    position: relative;
+    flex-direction: column;
+    width: 100%;
+    height: auto;
+    min-height: 100svh;
+    overflow: visible;
+  }
+
+  .tri-pane-shell.profile-mode .root-pane,
+  .tri-pane-shell.profile-mode .object-pane {
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto;
+  }
+
+  .tri-pane-shell.profile-mode .object-pane {
+    position: relative;
+    top: auto;
+    max-height: none;
+  }
+
+  .tri-pane-shell.profile-mode .object-pane,
+  .tri-pane-shell.profile-mode .object-pane-profile,
+  .tri-pane-shell.profile-mode .profile-manager {
+    overflow: visible;
+  }
+
+  .tri-pane-shell .root-account-actions {
+    margin-top: 4px;
+  }
+
+  .tri-pane-shell .root-account-actions .profile-nav {
+    width: auto;
+    margin: 0;
+  }
+
+  .tri-pane-shell .profile-password-form label {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+
+  .tri-pane-shell .passkey-bind-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tri-pane-shell .secondary-button.danger {
+  color: #9b2f2f;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+@media (max-width: 720px) {
+  .tri-pane-shell .restriction-time-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tri-pane-shell .restriction-weekday-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tri-pane-shell .restriction-permission-row {
+    grid-template-columns: 30px minmax(0, 1fr) 52px;
+  }
+
+  .tri-pane-shell .command-role-row {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .tri-pane-shell .command-role-row .setting-copy {
+    flex-basis: calc(100% - 36px);
+  }
+
+  .tri-pane-shell .command-role-actions {
+    width: 100%;
+    margin-inline-start: 32px;
+  }
+
+  .tri-pane-shell .command-role-chip {
+    flex: 1 1 0;
+  }
+}
+
+.tri-pane-shell .appearance-upload-input {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tri-pane-shell .appearance-preview {
+  min-height: 86px;
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-radius: 22px;
+}
+
+.tri-pane-shell .appearance-preview-logo {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-link, #e8b923);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.68) inset, 0 8px 22px rgba(232, 185, 35, 0.18);
+}
+
+.tri-pane-shell .appearance-preview-logo img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.tri-pane-shell .appearance-preview strong {
+  display: block;
+  overflow: hidden;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 24px;
+  font-weight: 430;
+  line-height: 1.05;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .appearance-preview small {
+  display: block;
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--nm-setting-value, #5a4f3d);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+

@@ -48,10 +48,10 @@ checks do not replace real-group acceptance. See `docs/PRODUCTION_RELEASE.md`.
 | 34 | Secret status, blank preserves keys, content-checked uploads and response headers | Upload/secret/setup tests; SSRF and Webhook protection retained |
 | 35 | Batched retention, durable cooldowns, bounded caches and retained unfinished dependencies | Retention test and isolated 100000-row EXPLAIN ANALYZE; production load deferred |
 | 36 | DB/worker/Webhook readiness, queue/429/AI/review metrics, CI and recovery runbook | Health/panic/metrics tests; CI passed; production backup restore and readiness passed |
-| 37 | Opt-in raid alerts (20 requests/60 seconds), manual 10-minute protection | Threshold/default/version tests and safety UI; no bulk auto-kick |
+| 37 | Opt-in raid alerts (20 requests/60 seconds) in join settings | Threshold/default/version tests; manual protection removed at owner's request |
 | 38 | Opt-in 10-minute observation and duplicate-link observation | Defaults/threshold/rate/message-ID dedupe tests; policies off by default |
 | 39 | Persistent reports/evidence/claims/decisions, penalty history and appeals | Concurrent claims, 429/restart, stale evidence, revoked actor and targeted reversal tests |
-| 40 | Topic/ViaBot/migration fields, topic isolation, capabilities and scoped menus | Idempotent migration preserves grants/warnings/cooldowns/origin; conflicts need manual recovery |
+| 40 | Topic/ViaBot/migration fields, topic isolation and scoped menus | Idempotent migration preserves grants/warnings/cooldowns/origin; conflicts need manual recovery; capabilities panel removed at owner's request |
 
 ## Verification
 

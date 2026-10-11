@@ -76,7 +76,7 @@ func (r *Runtime) migrateGroup(ctx context.Context, oldID, newID int64) error {
 		if err := tx.QueryRowContext(ctx, "SELECT enabled FROM `groups` WHERE chat_id=? FOR UPDATE", oldID).Scan(&enabled); err != nil {
 			return err
 		}
-		for _, table := range []string{"questions", "keyword_rules", "keyword_replies", "spam_filter_settings", "spam_filter_rules", "group_bot_admins", "moderation_command_settings", "message_control_settings", "scheduled_restriction_tasks", "moderation_warnings", "member_restriction_snapshots", "verification_cooldowns", "keyword_cooldowns", "member_observation", "group_protection", "warning_events", "warning_revocations", "moderation_penalties", "moderation_reviews"} {
+		for _, table := range []string{"questions", "keyword_rules", "keyword_replies", "spam_filter_settings", "spam_filter_rules", "group_bot_admins", "moderation_command_settings", "message_control_settings", "scheduled_restriction_tasks", "moderation_warnings", "member_restriction_snapshots", "verification_cooldowns", "keyword_cooldowns", "member_observation", "warning_events", "warning_revocations", "moderation_penalties", "moderation_reviews"} {
 			if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table+" WHERE chat_id=?", newID).Scan(&pending); err != nil {
 				return err
 			}

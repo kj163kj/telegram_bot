@@ -16,7 +16,6 @@ import ScheduledRestrictionManager from './ScheduledRestrictionManager.jsx'
 import ProfileManager from './ProfileManager.jsx'
 import LeaveSettingsManager from './LeaveSettingsManager.jsx'
 import MessageControlManager from './MessageControlManager.jsx'
-import SafetyManager from './SafetyManager.jsx'
 import BulkSettings from './BulkSettings.jsx'
 import useDraftProtection from './useDraftProtection.js'
 import InitialSetup from './InitialSetup.jsx'
@@ -27,7 +26,6 @@ function navigateAdmin(path) {
 }
 
 const groupFeatures = [
-  { key: 'safety', label: '群安全', description: '申请量告警与成员观察', icon: ShieldAlert },
   { key: 'dashboard', label: '数据', description: '查看审核状态和待审申请', icon: BarChart3 },
   { key: 'questions', label: '题库', description: '管理当前群的验证题目', icon: ListChecks },
   { key: 'keywords', label: '关键词', description: '检测违规内容并自动处罚', icon: ShieldAlert },
@@ -513,7 +511,6 @@ export default function Admin({ appearance, onAppearanceChange }) {
             {rootSection === 'settings' && feature === 'bulk' && <BulkSettings groups={groups} />}
             {rootSection === 'settings' && feature !== 'bulk' && <Settings key={`settings-${feature}`} section={feature} onAppearanceChange={onAppearanceChange} />}
             {rootSection === 'groups' && feature === 'dashboard' && <Dashboard key={chatId} chatId={chatId || 0} group={selectedGroup} currentUser={currentUser} />}
-            {rootSection === 'groups' && feature === 'safety' && <SafetyManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'questions' && <QuestionManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'keywords' && <KeywordManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'commands' && <CommandManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}

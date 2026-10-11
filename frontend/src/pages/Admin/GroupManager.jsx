@@ -5,6 +5,7 @@ import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import VerificationSuccessEditor from './VerificationSuccessEditor.jsx'
 import SettingsInheritance from './SettingsInheritance.jsx'
+import PolicySetting from './PolicySetting.jsx'
 
 const modes = [
   { value: 'full_quiz', label: '须知 + 人机验证 + 答题', description: '完整审核流程' },
@@ -156,6 +157,8 @@ export default function GroupManager({ chatId = 0, group, onGroupUpdate }) {
               onClick={() => setEditor(row)}
             />
           ))}
+          <PolicySetting kind="raid" chatId={chatId} values={values} onSaved={setValues} />
+          <PolicySetting kind="observation" chatId={chatId} values={values} onSaved={setValues} />
           <SettingRow
             icon={BellRing}
             title="群内验证成功通知"

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
+import PolicySetting from './PolicySetting.jsx'
 
 const commandModes = [
   { value: 'off', label: '关闭', description: '保留所有指令消息' },
@@ -186,7 +187,7 @@ export default function MessageControlManager({ chatId = 0, group }) {
           <span>{error}</span>
         </div>
       )}
-      {view === 'overview' && <Overview settings={settings} onView={setView} onCommand={() => openEditor(commandEditor(settings))} />}
+      {view === 'overview' && <Overview settings={settings} chatId={chatId} onView={setView} onCommand={() => openEditor(commandEditor(settings))} />}
       {view === 'channel_identity' && (
         <ChannelIdentityDetail
           settings={settings}
@@ -240,7 +241,7 @@ export default function MessageControlManager({ chatId = 0, group }) {
   )
 }
 
-function Overview({ settings, onView, onCommand }) {
+function Overview({ settings, chatId, onView, onCommand }) {
   return (
     <div className="manager-layout single-column message-control-overview">
       <section className="settings-list">
@@ -284,6 +285,7 @@ function Overview({ settings, onView, onCommand }) {
           value={settings.rate_limit_enabled ? '开启' : '关闭'}
           onClick={() => onView('rate_limit')}
         />
+        <PolicySetting key={chatId} kind="duplicate" chatId={chatId} />
       </section>
     </div>
   )

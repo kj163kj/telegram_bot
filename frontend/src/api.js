@@ -169,12 +169,9 @@ export const quizApi = {
 }
 
 export const adminApi = {
-  groupCapabilities: (chatId, signal) => request(`/api/admin/groups/${chatId}/capabilities`, { headers: authHeaders(), signal }),
   takeoverReview: (id) => request(`/api/admin/reviews/${id}/takeover`, { method: 'POST', headers: authHeaders() }),
   previewBulkSettings: (payload) => request('/api/admin/groups/settings/preview', { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload) }),
   applyBulkSettings: (payload) => request('/api/admin/groups/settings/apply', { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload) }),
-  protection: (chatId, signal) => request(`/api/admin/groups/${chatId}/protection`, { headers: authHeaders(), signal }),
-  setProtection: (chatId, active, version, minutes = 10) => request(`/api/admin/groups/${chatId}/protection`, { method: 'PUT', headers: { ...authHeaders(), 'X-Expected-Version': String(version) }, body: JSON.stringify({ active, minutes, expected_version: version }) }),
   failedTasks: (chatId = 0) => request(`/api/admin/failed-tasks?chat_id=${encodeURIComponent(chatId)}`, { headers: authHeaders() }),
   retryFailedTask: (item) => request(`/api/admin/failed-tasks/${item.kind}/${encodeURIComponent(item.id)}/retry`, { method: 'POST', headers: authHeaders() }),
   reconcileAction: (item) => request('/api/admin/actions/reconcile', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ event_key: item.id, step_key: item.step_key }) }),

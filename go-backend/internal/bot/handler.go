@@ -266,13 +266,6 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 		return nil
 	}
 	mode := firstNonEmpty(settings["verification_mode"], "full_quiz")
-	protected, err := r.protectionActive(ctx, event.Chat.ID)
-	if err != nil {
-		return err
-	}
-	if protected {
-		mode = "full_quiz"
-	}
 	requireChannel := truthy(settings["require_channel_join"])
 	if mode == "auto_approve" && !requireChannel {
 		return r.resolveJoin(ctx, event.Chat.ID, event.From.ID, "approve")

@@ -52,12 +52,10 @@ test('question pagination reaches item 101 and conflicts preserve the edited dra
   await page.screenshot({ path: test.info().outputPath('question-conflict.png'), fullPage: true })
 })
 
-test('group safety stays disabled while loading and records observation strategy', async ({ page }) => {
+test('join settings contain single-row policies with atomic dialog saves', async ({ page }) => {
   let release, submitted
   const gate = new Promise((resolve) => { release = resolve })
   await adminFixture(page, async (route, url) => {
-    if (url.pathname.endsWith('/capabilities')) { await route.fulfill({ json: { available: true, type: 'supergroup', is_forum: true, can_delete_messages: true, can_invite_users: true, can_restrict_members: false } }); return true }
-    if (url.pathname.endsWith('/protection')) { await route.fulfill({ json: { active: 0, version: 1 } }); return true }
     if (url.pathname.endsWith('/settings')) {
       if (route.request().method() === 'PUT') { submitted = route.request().postDataJSON(); await route.fulfill({ json: { version: 2 } }) }
       else { await gate; await route.fulfill({ json: { _version: 1, _overrides: {}, raid_alert_enabled: '0', raid_threshold: '20', raid_window_seconds: '60', observation_enabled: '0', observation_action: 'observe', observation_minutes: '10', observation_link_enabled: '1', observation_rate_per_minute: '5', observation_mute_minutes: '10', duplicate_ad_enabled: '0', duplicate_ad_threshold: '3', duplicate_ad_action: 'observe' } }) }
@@ -65,18 +63,70 @@ test('group safety stays disabled while loading and records observation strategy
     }
     return false
   })
-  await page.getByRole('button', { name: /群安全 申请量告警/ }).click()
-  await expect(page.getByText('正在读取配置...')).toBeVisible()
+  await expect(page.getByRole('button', { name: /群安全/ })).toHaveCount(0)
+  await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
   await expect(page.locator('.admin-stage')).toHaveAttribute('disabled', '')
   release()
-  await expect(page.getByRole('button', { name: /^新成员观察 已关闭/ })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /^新成员观察 已关闭/ })).toHaveCount(1)
   await page.getByRole('button', { name: /^新成员观察 已关闭/ }).click()
+  const dialog = page.getByRole('dialog', { name: '新成员观察', exact: true })
+  await dialog.getByLabel('启用', { exact: true }).check()
+  await dialog.getByLabel('新成员观察期（分钟）', { exact: true }).fill('15')
+  await dialog.getByLabel('命中策略', { exact: true }).selectOption('temp_mute')
+  await dialog.getByLabel('禁言时长（分钟）', { exact: true }).fill('8')
+  expect(submitted).toBeUndefined()
+  await page.screenshot({ path: test.info().outputPath('join-observation-dialog.png'), fullPage: true })
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('button', { name: /^新成员观察 已开启/ })).toBeVisible()
-  expect(submitted).toEqual({ values: { observation_enabled: '1' }, expected_version: 1, inherit: [] })
-  await expect(page.getByRole('button', { name: /^新成员命中策略 观察并通知/ })).toBeVisible()
-  await expect(page.getByText('未授权').first()).toBeVisible()
+  expect(submitted).toEqual({ values: { observation_enabled: '1', observation_minutes: '15', observation_action: 'temp_mute', observation_mute_minutes: '8' }, expected_version: 1, inherit: [] })
+  await expect(page.getByRole('button', { name: /新成员命中策略|临时答题保护|重复链接内容检测/ })).toHaveCount(0)
+  await page.getByRole('button', { name: /^入群申请量告警 已关闭/ }).click()
+  const raid = page.getByRole('dialog', { name: '入群申请量告警', exact: true })
+  await raid.getByLabel('启用', { exact: true }).check()
+  await raid.getByLabel('申请统计窗口（秒）').fill('120')
+  await raid.getByLabel('申请告警门槛').fill('30')
+  await raid.getByRole('button', { name: '保存', exact: true }).click()
+  expect(submitted).toEqual({ values: { raid_alert_enabled: '1', raid_window_seconds: '120', raid_threshold: '30' }, expected_version: 2, inherit: [] })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.screenshot({ path: test.info().outputPath('group-safety.png'), fullPage: true })
+})
+
+test('message control duplicate policy preserves drafts on conflict and reloads after cancellation', async ({ page }) => {
+  let submitted, writes = 0
+  await adminFixture(page, async (route, url) => {
+    if (url.pathname.endsWith('/message-control')) {
+      await route.fulfill({ json: { version: 1, auto_delete_types: {}, channel_whitelist: [], rate_weights: {}, command_delete_mode: 'off' } }); return true
+    }
+    if (url.pathname.endsWith('/settings')) {
+      if (route.request().method() === 'PUT') {
+        writes++; submitted = route.request().postDataJSON()
+        await route.fulfill({ status: 409, json: { detail: '配置已更新，请刷新后重试' } })
+      } else await route.fulfill({ json: { _version: 4, duplicate_ad_enabled: '0', duplicate_ad_threshold: '3', duplicate_ad_action: 'observe', duplicate_ad_mute_minutes: '7', observation_mute_minutes: '10' } })
+      return true
+    }
+    return false
+  })
+  await page.getByRole('button', { name: /消息管控 自动删除/ }).click()
+  await expect(page.getByRole('button', { name: /^重复链接内容检测 已关闭/ })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: /入群申请量告警|新成员观察/ })).toHaveCount(0)
+  await page.getByRole('button', { name: /^重复链接内容检测 已关闭/ }).click()
+  const dialog = page.getByRole('dialog', { name: '重复链接内容检测', exact: true })
+  await dialog.getByLabel('启用', { exact: true }).check()
+  await dialog.getByLabel('十分钟内重复内容门槛').fill('6')
+  await dialog.getByLabel('命中策略', { exact: true }).selectOption('temp_mute')
+  await expect(dialog.getByLabel('禁言时长（分钟）')).toHaveValue('7')
+  await dialog.getByLabel('禁言时长（分钟）').fill('12')
+  await page.screenshot({ path: test.info().outputPath('duplicate-policy-dialog.png'), fullPage: true })
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog.getByText('配置已更新，请刷新后重试')).toBeVisible()
+  await expect(dialog.getByLabel('十分钟内重复内容门槛')).toHaveValue('6')
+  expect(submitted).toEqual({ values: { duplicate_ad_enabled: '1', duplicate_ad_threshold: '6', duplicate_ad_action: 'temp_mute', duplicate_ad_mute_minutes: '12' }, expected_version: 4, inherit: [] })
+  expect(writes).toBe(1)
+  page.once('dialog', (event) => event.accept())
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await page.getByRole('button', { name: /^重复链接内容检测 已关闭/ }).click()
+  await dialog.getByLabel('启用', { exact: true }).check()
+  await expect(dialog.getByLabel('十分钟内重复内容门槛')).toHaveValue('3')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
 test('review claim cancellation releases the persisted claim', async ({ page }) => {

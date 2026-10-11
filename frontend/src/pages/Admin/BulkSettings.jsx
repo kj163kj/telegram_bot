@@ -9,7 +9,7 @@ const labels = {
   require_channel_join: '要求加入频道', required_channel_chat_id: '验证频道', required_channel_url: '频道链接',
   raid_alert_enabled: '入群申请量告警', raid_window_seconds: '申请统计窗口', raid_threshold: '申请告警门槛',
   observation_enabled: '新成员观察', observation_minutes: '新成员观察期', observation_link_enabled: '观察期链接检测', observation_rate_per_minute: '观察期每分钟上限', observation_action: '新成员命中策略', observation_mute_minutes: '观察规则禁言时长',
-  duplicate_ad_enabled: '重复链接内容检测', duplicate_ad_threshold: '重复内容门槛', duplicate_ad_action: '重复内容命中策略'
+  duplicate_ad_enabled: '重复链接内容检测', duplicate_ad_threshold: '重复内容门槛', duplicate_ad_action: '重复内容命中策略', duplicate_ad_mute_minutes: '重复内容禁言时长'
 }
 function labelFor(key) {
   const notice = /^verification_(success|failure|timeout)_(group|private)_(enabled|message|buttons)$/.exec(key)

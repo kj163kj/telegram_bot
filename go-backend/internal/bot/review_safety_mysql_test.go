@@ -55,6 +55,7 @@ func TestMySQLReviewDecisionsAndGroupObservation(t *testing.T) {
 		}
 	}
 	var bans atomic.Int64
+	var muteUntil atomic.Int64
 	var throttle atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		result := any(true)
@@ -63,6 +64,18 @@ func TestMySQLReviewDecisionsAndGroupObservation(t *testing.T) {
 		}
 		if strings.HasSuffix(req.URL.Path, "getChatAdministrators") {
 			result = []any{}
+		}
+		if strings.HasSuffix(req.URL.Path, "getChat") {
+			result = map[string]any{"permissions": fullPermissions(true)}
+		}
+		if strings.HasSuffix(req.URL.Path, "restrictChatMember") {
+			var payload struct {
+				Until int64 `json:"until_date"`
+			}
+			if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+				t.Error(err)
+			}
+			muteUntil.Store(payload.Until)
 		}
 		if strings.HasSuffix(req.URL.Path, "banChatMember") {
 			if throttle.Load() {
@@ -271,6 +284,22 @@ func TestMySQLReviewDecisionsAndGroupObservation(t *testing.T) {
 		}
 		if bans.Load() != 1 {
 			t.Fatal("observation punished user")
+		}
+	})
+	t.Run("duplicate mute duration is independent of new member observation", func(t *testing.T) {
+		if err := data.UpdateGroupSettings(ctx, chatID, map[string]string{"observation_enabled": "0", "observation_mute_minutes": "20", "duplicate_ad_enabled": "1", "duplicate_ad_threshold": "2", "duplicate_ad_action": "temp_mute", "duplicate_ad_mute_minutes": "7"}); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 2; i++ {
+			message := &Message{MessageID: int64(90 + i), Chat: Chat{ID: chatID, Type: "supergroup"}, From: &User{ID: userID}, Text: "https://example.test/independent"}
+			handled, err := r.observeContent(actions.WithEvent(ctx, db, messageEventKey(message)), message)
+			if err != nil || handled != (i == 1) {
+				t.Fatalf("handled=%v err=%v", handled, err)
+			}
+		}
+		seconds := muteUntil.Load() - time.Now().Unix()
+		if seconds < 410 || seconds > 420 {
+			t.Fatalf("mute duration=%d seconds; expected seven minutes", seconds)
 		}
 	})
 	t.Run("raid threshold and repeated update", func(t *testing.T) {

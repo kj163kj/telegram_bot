@@ -979,6 +979,54 @@ progress {
   text-align: center;
 }
 
+.policy-setting-entry {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.tri-pane-shell .policy-settings-fields > fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.tri-pane-shell .policy-settings-fields .nm-form-item {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 140px);
+  min-height: 60px;
+  font-size: 14px;
+}
+
+.tri-pane-shell .policy-settings-fields input[type="number"],
+.tri-pane-shell .policy-settings-fields select {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+  border-radius: 8px;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-input-bg, #fff);
+  font: inherit;
+}
+
+.tri-pane-shell .policy-settings-fields .policy-toggle {
+  grid-template-columns: minmax(0, 1fr) 24px;
+}
+
+.tri-pane-shell .policy-settings-fields input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--nm-accent, #efb919);
+}
+
+.tri-pane-shell .policy-settings-fields fieldset:disabled {
+  opacity: 0.6;
+}
+
 .verify-shell .login-brand-mark {
   width: 44px;
   height: 44px;

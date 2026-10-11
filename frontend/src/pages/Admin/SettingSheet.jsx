@@ -40,6 +40,7 @@ export function SettingSheet({
   options = [],
   confirmText = '完成',
   renderPreview = null,
+  renderFields = null,
   error = '',
   sheetClassName = '',
   backdropClassName = '',
@@ -77,7 +78,7 @@ export function SettingSheet({
     finally { submitting.current = false; setSaving(false) }
   }
 
-  const field = type === 'select' ? (
+  const field = renderFields ? renderFields(draft, setDraft) : type === 'select' ? (
     <div className="sheet-options nm-sheet-option-list">
       {options.map((option) => {
         const active = draft === option.value
@@ -118,7 +119,7 @@ export function SettingSheet({
         'nm-setting-sheet',
         sheetClassName,
         renderPreview ? 'with-preview' : ''
-      ].filter(Boolean).join(' ')} onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
+      ].filter(Boolean).join(' ')} role="dialog" aria-modal="true" aria-label={title} onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
         <header className="nm-setting-sheet-header">
           <div>
             <h2>{title}</h2>
@@ -134,7 +135,7 @@ export function SettingSheet({
               <div className="nm-setting-editor-field">{field}</div>
               {renderPreview(draft)}
             </div>
-          ) : field}
+          ) : renderFields ? <fieldset disabled={saving} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>{field}</fieldset> : field}
           {error && <p className="error-text nm-setting-sheet-error">{error}</p>}
           {submitError && <p className="error-text nm-setting-sheet-error">{submitError}</p>}
         </div>

@@ -41,15 +41,6 @@ func (r *Runtime) observeJoinRequest(ctx context.Context, event *ChatJoinRequest
 	return r.createSafetyReview(ctx, key, event.Chat.ID, 0, 0, "raid", fmt.Sprintf("最近 %d 秒收到 %d 个入群申请", intSetting(settings, "raid_window_seconds", 60), count), "")
 }
 
-func (r *Runtime) protectionActive(ctx context.Context, chatID int64) (bool, error) {
-	var active bool
-	err := r.db.QueryRowContext(ctx, "SELECT until_at>UTC_TIMESTAMP() FROM group_protection WHERE chat_id=?", chatID).Scan(&active)
-	if err == sql.ErrNoRows {
-		return false, nil
-	}
-	return active, err
-}
-
 func (r *Runtime) createSafetyReview(ctx context.Context, key string, chatID, userID, messageID int64, source, evidence, version string) error {
 	if _, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO moderation_reviews (event_key,chat_id,user_id,message_id,source,evidence,result_json,evidence_version) VALUES (?,?,?,?,?,?,'{}',?)", key, chatID, userID, messageID, source, truncate(evidence, 16000), version); err != nil {
 		return err
@@ -91,6 +82,7 @@ func (r *Runtime) observeContent(ctx context.Context, message *Message) (bool, e
 		link = link || entity.Type == "url" || entity.Type == "text_link"
 	}
 	reason, action := "", "observe"
+	muteMinutes := intSetting(settings, "observation_mute_minutes", 10)
 	if truthy(settings["observation_enabled"]) {
 		var newMember bool
 		err := r.db.QueryRowContext(ctx, "SELECT joined_at>=UTC_TIMESTAMP()-INTERVAL ? MINUTE FROM member_observation WHERE chat_id=? AND user_id=?", intSetting(settings, "observation_minutes", 10), message.Chat.ID, message.From.ID).Scan(&newMember)
@@ -116,6 +108,7 @@ func (r *Runtime) observeContent(ctx context.Context, message *Message) (bool, e
 		if count >= intSetting(settings, "duplicate_ad_threshold", 3) {
 			reason = "十分钟内重复链接内容达到门槛"
 			action = firstNonEmpty(settings["duplicate_ad_action"], "observe")
+			muteMinutes = intSetting(settings, "duplicate_ad_mute_minutes", muteMinutes)
 		}
 	}
 	if reason == "" {
@@ -135,6 +128,6 @@ func (r *Runtime) observeContent(ctx context.Context, message *Message) (bool, e
 	if mustJSON(fresh) != mustJSON(settings) {
 		return false, nil
 	}
-	_, err = r.applyContentAction(ctx, message.Chat.ID, message.From.ID, action, intSetting(settings, "observation_mute_minutes", 10), reason)
+	_, err = r.applyContentAction(ctx, message.Chat.ID, message.From.ID, action, muteMinutes, reason)
 	return true, err
 }

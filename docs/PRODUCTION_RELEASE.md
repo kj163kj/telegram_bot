@@ -1,6 +1,54 @@
 # Production Release: 2026-10-11
 
-## Latest Release: Owner Admin Updates
+## Latest Release: Admin Dialog and Layout Updates
+
+Frontend commit: `23f59272baf56de160a80e8cb313f64a3c5999ae`.
+Released on 2026-10-11 at 20:08:43 Asia/Shanghai at the owner's request.
+Twenty owner commits and test-only correction `3e42393` were pushed directly
+to `main`. The correction scopes the policy switch assertion to the enable
+checkbox instead of matching both switches. Its production frontend inputs
+are identical to `23f5927`; the deployed marker records that application commit.
+
+Includes shared scrolling dialogs, message-control detail dialogs, policy
+strategy choices, question/log controls and empty states, and layout fixes for
+keywords, scheduled restrictions, AI settings, users and bulk settings.
+The new local preview tool is excluded from production build inputs and was
+not deployed. Only frontend was recreated; API/Bot retain their container IDs
+and code `8bc559669c94f7126ae0359eabb1e472f287290e`. No schema or production
+configuration changes were made.
+
+Backup directory:
+`/opt/1panel/docker/compose/telegram_bot/backups/admin-owner-20261011T120127Z-23f5927`.
+A transaction-consistent database dump restored successfully in isolated
+MySQL 8.4.6 with no network access; table names and migration versions matched
+production. Live writes continued, so cross-time row counts were not compared.
+Source/configuration, uploads, the previous frontend image and a rollback
+command are preserved; backup checksums passed before deployment.
+
+CI for `3e42393` passed Go/MySQL tests, race, vet, frontend build and all
+38 browser tests:
+https://github.com/kj163kj/telegram_bot/actions/runs/38137845020 .
+Local frontend build and browser validation also passed after correcting the
+ambiguous assertion (36 unchanged cases plus two targeted reruns).
+Published short-screen checks passed for five dialogs at desktop/mobile widths
+and 640px height. Dialog bounds stayed within the viewport, with no JavaScript
+exceptions or horizontal page overflow. Representative screenshots were inspected.
+Forty regular desktop/mobile published page checks also passed. Authenticated
+scenes used intercepted API fixtures with zero production writes. Evidence is
+saved as `published-validation.tar.gz` in the backup directory; release/image
+metadata, metrics and this archive are covered by `RELEASE_SHA256SUMS`.
+
+All three services are healthy. API database and all 14 Bot task readiness
+checks passed. Pending/failed Telegram updates and content jobs, failed deletion
+tasks and unknown actions were zero. Six reviews remained pending and five AI
+failures were recorded for the day. The webhook worker had 11 historical
+failures and a current successful heartbeat. These records were not modified.
+
+Use the backup's `rollback-command.txt` to restore the previous frontend image;
+do not restore a live database for this frontend rollback. Real Telegram group
+acceptance remains deferred by the owner.
+
+## Previous Release: Owner Admin Updates
 
 Frontend commit: `8f58e3cd25ad5d3cc14c83911be293063045987d`.
 Released on 2026-10-11 at 16:52:36 Asia/Shanghai at the owner's request.

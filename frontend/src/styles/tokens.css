@@ -213,3 +213,7 @@
 .admin-shell, .admin-auth-shell {
   --admin-visible-line: #e5dfd3;
 }
+/* Admin interaction and feedback colors. */
+.admin-shell, .admin-auth-shell {
+  --admin-accent-text: #715300;
+}

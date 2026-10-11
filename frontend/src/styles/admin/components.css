@@ -2762,3 +2762,33 @@
     place-self: center;
   }
 }
+
+.admin-shell.tri-pane-shell, .admin-auth-shell.verify-shell {
+  --admin-muted: var(--admin-secondary-text);
+  --nm-setting-value: var(--admin-secondary-text);
+}
+.admin-shell.tri-pane-shell :is(.muted, .admin-brand small, .group-link small, .pane-header p, .nm-feature-text p, .setting-copy small, .setting-value, .nm-form-item small, .nm-empty-state p, .nm-setting-sheet-header p, .setting-sheet header p, .dashboard-section-tabs small, .log-detail-pill strong),
+.admin-auth-shell.verify-shell :is(.muted, .setup-header p, .setup-section-title small, .setup-field small, .setup-note, .setup-provider-copy small) {
+  color: var(--admin-secondary-text);
+  opacity: 1;
+}
+.admin-shell.tri-pane-shell :is(input, textarea)::placeholder,
+.admin-auth-shell.verify-shell :is(input, textarea)::placeholder {
+  color: var(--admin-secondary-text);
+  opacity: 1;
+}
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell .root-section-list .mobile-tab.nav-button.active {
+    color: var(--admin-accent-text);
+  }
+}
+.admin-shell.tri-pane-shell :is(small, .passkey-empty, .admin-topbar span, .setting-chevron, .group-drag-icon, .group-pin-button, .log-filter-grid label > span, .moderation-stat-copy em),
+.admin-auth-shell.verify-shell small {
+  color: var(--admin-secondary-text);
+  opacity: 1;
+}
+.admin-shell.tri-pane-shell :is(.nav-button.active, .group-link.active, .keyword-mode-button.active, .dashboard-section-tabs .active, .moderation-stat.active, .captcha-provider-button.active, .group-guard-mode.active) :is(small, em, .group-pin-button, .group-drag-icon),
+.admin-auth-shell.verify-shell .setup-provider-option.active small {
+  color: var(--nm-setting-title);
+  opacity: 1;
+}

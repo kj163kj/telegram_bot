@@ -455,7 +455,7 @@
 
   .tri-pane-shell .root-section-list .mobile-tab.nav-button.active {
     background: var(--admin-color-40) !important;
-    color: var(--nm-link, #e8b923) !important;
+    color: var(--admin-accent-text) !important;
   }
 
   .tri-pane-shell .root-section-list .mobile-tab.nav-button:active {

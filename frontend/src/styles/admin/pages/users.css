@@ -5,9 +5,11 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-12);
+  /* No outer inset: header, body and footer span the card so the scrolling
+     happens here and the bands meet the rounded corners. */
+  gap: 0;
   margin: auto;
-  padding: var(--admin-space-12);
+  padding: 0;
   overflow-x: hidden;
   overflow-y: auto;
   color: var(--nm-text, #1a1a1a);
@@ -19,17 +21,19 @@
   box-sizing: border-box;
 }
 
+/* overflow-x:hidden would compute overflow-y:visible into `auto`, turning this
+   into a non-scrolling scroll container that swallows the wheel and blocks
+   chaining to the sheet. Keep both axes visible so the sheet scrolls. */
 .user-sheet.setting-sheet .user-sheet-body {
   min-height: 0;
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   gap: var(--admin-space-12);
-  overflow-x: hidden;
-  overflow-y: visible;
+  padding: var(--admin-space-12);
+  overflow: visible;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  -webkit-overflow-scrolling: touch;
 }
 
 .user-sheet.setting-sheet > header,
@@ -50,12 +54,16 @@
 }
 
 .user-sheet.setting-sheet header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 42px;
+  grid-template-columns: minmax(0, 1fr) 44px;
   align-items: start;
   gap: var(--admin-space-12);
-  margin: -2px -2px 0;
-  padding: 8px 8px 8px 12px;
+  /* .keyword-sheet > header bleeds -13px to cancel a padded sheet; this card is
+     edge-to-edge, so reset it or the band overhangs the rounded corners. */
+  margin: 0;
 }
 
 .user-sheet.setting-sheet header h2 {
@@ -75,9 +83,9 @@
 }
 
 .user-sheet.setting-sheet .icon-button {
-  width: 42px;
-  height: 42px;
-  min-height: 42px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
   padding: 0;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-setting-hover, #f0ebe0);
@@ -249,6 +257,21 @@
   box-shadow: none;
 }
 
+/* The keyword action bar bleeds by -13px to cancel a padded sheet. This card is
+   edge-to-edge, so clear the bleed or the bar overhangs the rounded corners. */
+.user-sheet.setting-sheet > .keyword-sheet-actions {
+  margin-left: 0;
+  margin-right: 0;
+  margin-bottom: 0;
+}
+
+/* Same specificity as the keyword-sheet rule that would re-add a 16px inset on
+   small screens; without this the sticky header sticks below that inset and
+   leaves a gap above it. */
+.tri-pane-shell .user-sheet.setting-sheet {
+  padding: 0;
+}
+
 @media (max-width: 640px) {
   .user-sheet.setting-sheet .nm-form-item {
     grid-template-columns: 1fr;
@@ -258,7 +281,7 @@
 
 @media (max-width: 900px) {
 
-  .user-sheet.setting-sheet {
+  .tri-pane-shell .user-sheet.setting-sheet {
     align-self: auto;
     place-self: auto;
     width: min(560px, calc(100vw - 24px));
@@ -266,11 +289,10 @@
     max-height: calc(100vh - 24px);
     max-height: calc(100dvh - 24px);
     margin: auto;
-    padding: var(--admin-space-16);
+    padding: 0;
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
     border-radius: var(--admin-radius-20);
     animation: nm-mobile-dialog-in 0.2s ease-out both !important;
     transform-origin: center;

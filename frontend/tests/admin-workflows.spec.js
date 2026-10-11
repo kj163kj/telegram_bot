@@ -255,3 +255,27 @@ test('bulk configuration conflict keeps the concrete preview', async ({ page }) 
   expect(submitted).toEqual({ chat_ids: [-1], keys: ['quiz_count'], defaults_version: 4, versions: { '-1': 2 } })
   await page.screenshot({ path: test.info().outputPath('bulk-conflict.png'), fullPage: true })
 })
+
+test('command settings save the report notification mode as a versioned patch', async ({ page }) => {
+  let submitted, expectedVersion
+  await adminFixture(page, async (route, url) => {
+    if (url.pathname.endsWith('/moderation-commands')) {
+      if (route.request().method() === 'PUT') {
+        submitted = route.request().postDataJSON(); expectedVersion = route.request().headers()['x-expected-version']
+        await route.fulfill({ json: { version: 8, chat_id: -1, report_notify_mode: 'both' } })
+      } else await route.fulfill({ json: { version: 7, chat_id: -1, report_notify_mode: 'private' } })
+      return true
+    }
+    return false
+  })
+  await page.getByRole('button', { name: /指令管理 管理/ }).click()
+  await page.getByRole('button', { name: /^举报通知方式/ }).click()
+  const dialog = page.getByRole('dialog', { name: '举报通知方式', exact: true })
+  await dialog.getByText('私信 + 群内', { exact: true }).click()
+  await dialog.getByRole('button', { name: '完成', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText('配置尚未加载')).toHaveCount(0)
+  expect(expectedVersion).toBe('7')
+  expect(submitted.expected_version).toBe(7)
+  expect(submitted.values.report_notify_mode).toBe('both')
+})

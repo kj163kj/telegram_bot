@@ -227,6 +227,8 @@ function defaultSettings() {
 
 function normalizeSettings(data = {}) {
   const normalized = {
+    // Keep the loaded version and row snapshot so saves can be applied as patches.
+    ...data,
     ...defaultSettings(),
     warn_threshold: Math.max(Number(data.warn_threshold ?? 3), 1),
     warn_action: data.warn_action || 'temp_mute',

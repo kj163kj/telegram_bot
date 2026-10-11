@@ -9,7 +9,9 @@
   margin: 0;
   padding: var(--admin-space-12);
   overflow-x: hidden;
-  overflow-y: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   color: var(--nm-text, #1a1a1a);
   background: var(--admin-color-38);
   border: 1px solid rgba(255, 255, 255, 0.72);
@@ -27,12 +29,11 @@
 .tri-pane-shell .feature-modal-root .spam-rule-sheet-body,
 .tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-body {
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   overflow-x: hidden;
-  overflow-y: auto;
+  overflow-y: visible;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(92, 78, 53, 0.3) transparent;
+  scrollbar-width: none;
 }
 
 .tri-pane-shell .feature-modal-root .spam-rule-sheet-body {
@@ -48,7 +49,8 @@
 
 .tri-pane-shell .feature-modal-root .spam-rule-sheet-body::-webkit-scrollbar,
 .tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-body::-webkit-scrollbar {
-  width: 6px;
+  width: 0;
+  height: 0;
 }
 
 .tri-pane-shell .feature-modal-root .spam-rule-sheet-body::-webkit-scrollbar-thumb,
@@ -267,7 +269,10 @@
     max-height: calc(100vh - 24px);
     max-height: calc(100dvh - 24px);
     margin: auto;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
     border-radius: var(--admin-radius-20);
     box-sizing: border-box;
   }
@@ -275,9 +280,9 @@
   .tri-pane-shell .feature-modal-root .spam-rule-sheet-body,
   .tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-body {
     min-height: 0;
-    flex: 1 1 auto;
+    flex: 0 0 auto;
     overflow-x: hidden;
-    overflow-y: auto;
+    overflow-y: visible;
     overscroll-behavior: contain;
     touch-action: pan-y;
     -webkit-overflow-scrolling: touch;

@@ -1666,13 +1666,22 @@
   flex-direction: column;
   gap: 0;
   padding: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   color: var(--nm-text, #1a1a1a);
   background: var(--admin-color-33);
   border: 1px solid rgba(255, 255, 255, 0.72);
   border-radius: var(--admin-radius-24);
   box-shadow: var(--admin-shadow-14);
   backdrop-filter: blur(18px) saturate(180%);
+}
+
+/* Children keep their natural height so the sheet scrolls instead of the
+   header/body/actions shrinking or clipping inside a fixed-height box. */
+.tri-pane-shell .setting-sheet.nm-setting-sheet > * {
+  flex: 0 0 auto;
 }
 
 .tri-pane-shell .setting-sheet.nm-setting-sheet.with-preview {
@@ -1720,10 +1729,11 @@
 }
 
 .tri-pane-shell .nm-setting-sheet-body {
+  flex: 0 0 auto;
   min-height: 0;
   padding: var(--admin-space-12);
   overflow-x: hidden;
-  overflow-y: auto;
+  overflow-y: visible;
   scrollbar-width: none;
 }
 
@@ -2501,16 +2511,23 @@
     max-height: calc(100vh - 24px);
     max-height: calc(100dvh - 24px);
     margin: auto;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
     border-radius: var(--admin-radius-20);
     box-sizing: border-box;
   }
 
+  .tri-pane-shell .setting-sheet.nm-setting-sheet > * {
+    flex: 0 0 auto;
+  }
+
   .tri-pane-shell .nm-setting-sheet-body {
     min-height: 0;
-    flex: 1 1 auto;
+    flex: 0 0 auto;
     overflow-x: hidden;
-    overflow-y: auto;
+    overflow-y: visible;
     overscroll-behavior: contain;
     touch-action: pan-y;
     -webkit-overflow-scrolling: touch;
@@ -2734,26 +2751,19 @@
   line-height: 1.4;
 }
 .admin-shell.tri-pane-shell :is(.nm-setting-sheet-body, .user-sheet-body) {
+  flex: 0 0 auto;
   min-height: 0;
+  overflow: visible;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--admin-control-border) transparent;
+  scrollbar-width: none;
 }
 .admin-shell.tri-pane-shell :is(form, section, div):is(.setting-sheet, .nm-setting-sheet) > :is(.nm-setting-sheet-actions, .keyword-sheet-actions) {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
+  flex: 0 0 auto;
   margin-top: auto;
   padding: var(--admin-space-12) var(--admin-space-16);
   gap: var(--admin-space-12);
   background: var(--nm-body-background);
   border-top: 1px solid var(--admin-visible-line);
-}
-.admin-shell.tri-pane-shell form.question-sheet > .primary-button {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  flex-shrink: 0;
 }
 @media (max-width: 900px) {
   .admin-shell.tri-pane-shell div.sheet-backdrop {

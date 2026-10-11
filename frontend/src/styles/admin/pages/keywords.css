@@ -182,10 +182,8 @@
 }
 
 .tri-pane-shell .keyword-sheet-actions {
-  position: sticky;
-  bottom: -13px;
-  z-index: 2;
   display: grid;
+  flex: 0 0 auto;
   margin: 0 -13px -13px;
   padding: 12px 12px 12px;
   background: var(--admin-color-19);

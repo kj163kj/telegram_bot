@@ -29,6 +29,10 @@
   display: none;
 }
 
+.tri-pane-shell .profile-manager > * {
+  flex: 0 0 auto;
+}
+
 .tri-pane-shell .profile-summary {
   min-height: 72px;
   display: grid;

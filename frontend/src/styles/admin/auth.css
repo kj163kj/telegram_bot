@@ -77,7 +77,6 @@
 
 .admin-auth-shell .setup-section-title small,
 .admin-auth-shell .setup-field small,
-.admin-shell .setup-field small,
 .admin-auth-shell .setup-note {
   color: var(--nm-text);
   opacity: 0.62;
@@ -85,8 +84,7 @@
   line-height: 1.5;
 }
 
-.admin-auth-shell .setup-field,
-.admin-shell .setup-field {
+.admin-auth-shell .setup-field {
   display: grid;
   gap: var(--admin-space-8);
   color: var(--nm-setting-title);
@@ -95,9 +93,7 @@
 }
 
 .admin-auth-shell .setup-field input,
-.admin-auth-shell .setup-field select,
-.admin-shell .setup-field input,
-.admin-shell .setup-field select {
+.admin-auth-shell .setup-field select {
   min-height: 44px;
   padding: 0 12px;
   border: 1px solid rgba(84, 72, 52, 0.18);
@@ -109,9 +105,7 @@
 }
 
 .admin-auth-shell .setup-field input:focus,
-.admin-auth-shell .setup-field select:focus,
-.admin-shell .setup-field input:focus,
-.admin-shell .setup-field select:focus {
+.admin-auth-shell .setup-field select:focus {
   border-color: var(--nm-link);
   box-shadow: var(--admin-shadow-2);
 }

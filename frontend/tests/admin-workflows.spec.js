@@ -279,3 +279,24 @@ test('command settings save the report notification mode as a versioned patch', 
   expect(submitted.expected_version).toBe(7)
   expect(submitted.values.report_notify_mode).toBe('both')
 })
+
+test('passkey binding asks for the current password in a dialog and sections are never clipped', async ({ page }) => {
+  const calls = []
+  await adminFixture(page, async (route, url) => {
+    if (url.pathname === '/api/admin/reauthenticate') { calls.push(['reauth', route.request().postDataJSON().password]); await route.fulfill({ json: {} }); return true }
+    if (url.pathname === '/api/admin/passkeys/register/options') { calls.push(['options']); await route.fulfill({ status: 400, json: { detail: 'fixture stop' } }); return true }
+    return false
+  })
+  await page.setViewportSize({ width: page.viewportSize().width, height: 640 })
+  await page.locator('.root-pane, .root-section-list').getByRole('button', { name: /个人资料/ }).first().click()
+  const clipped = await page.locator('.profile-security-section').evaluateAll(items => items.map(el => el.scrollHeight - el.clientHeight))
+  expect(clipped.every(value => value <= 1)).toBe(true)
+  await expect(page.getByPlaceholder('当前密码')).toHaveCount(0)
+  await page.getByRole('button', { name: '绑定', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '确认身份', exact: true })
+  await dialog.locator('input[type="password"]').fill('current-password')
+  await dialog.getByRole('button', { name: '确认并绑定', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(() => calls).toEqual([['reauth', 'current-password'], ['options']])
+  await expect(page.getByText('fixture stop')).toBeVisible()
+})

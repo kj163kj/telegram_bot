@@ -134,7 +134,7 @@ test('join settings contain single-row policies with atomic dialog saves', async
   await page.getByRole('button', { name: /^新成员观察 已关闭/ }).click()
   const dialog = page.getByRole('dialog', { name: '新成员观察', exact: true })
   await dialog.getByLabel('启用', { exact: true }).check()
-  await expect(dialog.locator('.policy-toggle .nm-switch')).toHaveClass(/active/)
+  await expect(dialog.locator('.policy-toggle').filter({ has: page.getByRole('checkbox', { name: '启用', exact: true }) }).locator('.nm-switch')).toHaveClass(/active/)
   await dialog.getByLabel('新成员观察期（分钟）', { exact: true }).fill('15')
   await dialog.getByRole('radio', { name: '临时禁言', exact: true }).click()
   await dialog.getByLabel('禁言时长（分钟）', { exact: true }).fill('8')

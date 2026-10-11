@@ -190,3 +190,7 @@
 .admin-shell, .admin-auth-shell {
   --admin-control-border: #c9c1b2;
 }
+/* Admin interaction and feedback colors. */
+.admin-shell, .admin-auth-shell {
+  --admin-focus: #806000;
+}

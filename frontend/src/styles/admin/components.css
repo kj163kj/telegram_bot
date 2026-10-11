@@ -2548,9 +2548,6 @@
 }
 
 /* One visible keyboard focus treatment throughout the admin interface. */
-:is(.admin-shell, .admin-auth-shell) {
-  --admin-focus: #806000;
-}
 .admin-shell.tri-pane-shell :is(button, a, input, select, textarea):focus-visible,
 .admin-auth-shell.verify-shell :is(button, a, input, select, textarea):focus-visible {
   outline: 2px solid var(--admin-focus);
@@ -2577,6 +2574,52 @@
 @media (prefers-reduced-motion: reduce) {
   .admin-shell.tri-pane-shell :is(button, a, input, select, textarea),
   .admin-auth-shell.verify-shell :is(button, a, input, select, textarea) {
+    transition: none;
+  }
+}
+
+/* Editable controls share a quiet surface and a visible boundary. */
+.admin-shell.tri-pane-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), select, textarea),
+.admin-auth-shell.verify-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
+  min-height: 44px;
+  max-width: 100%;
+  padding: var(--admin-space-8) var(--admin-space-12);
+  color: var(--nm-setting-title);
+  background-color: var(--nm-body-background);
+  border: 1px solid var(--admin-control-border);
+  border-radius: var(--admin-radius-12);
+  line-height: 1.5;
+  box-shadow: none;
+}
+.admin-shell.tri-pane-shell textarea,
+.admin-auth-shell.verify-shell textarea {
+  resize: vertical;
+  min-height: 112px;
+}
+.admin-shell.tri-pane-shell :is(input, select, textarea):focus,
+.admin-auth-shell.verify-shell :is(input, select, textarea):focus {
+  border-color: var(--admin-focus);
+}
+:is(.admin-shell, .admin-auth-shell) :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--admin-focus);
+}
+.admin-shell.tri-pane-shell .nm-switch {
+  width: 52px;
+  height: 32px;
+  padding: var(--admin-space-4);
+}
+.admin-shell.tri-pane-shell .nm-switch i {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+}
+.admin-shell.tri-pane-shell .nm-toggle-row.active .nm-switch i,
+.admin-shell.tri-pane-shell .nm-switch.active i {
+  transform: translateX(20px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell.tri-pane-shell .nm-switch,
+  .admin-shell.tri-pane-shell .nm-switch i {
     transition: none;
   }
 }

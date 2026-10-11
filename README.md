@@ -129,6 +129,20 @@ MySQL 集成测试必须使用隔离数据库：
 NMVERIFY_RUN_MYSQL_TESTS=1 go test -count=1 ./internal/api ./internal/bot
 ```
 
+### 后台前端预览（本地）
+
+没有 Go / MySQL / Docker 运行时也想查看管理后台界面时，可用仅限本地的预览工具：
+
+```bash
+python tools/preview/preview_server.py --enable-demo-login
+# 打开 http://127.0.0.1:5173/admin/login ，账号密码均为 admin
+```
+
+该工具只绑定 `127.0.0.1`，演示登录默认关闭（需显式 `--enable-demo-login`），
+且不进入任何生产镜像。详见 `tools/preview/README.md`。
+`admin / admin` **仅用于本地预览，切勿在生产环境启用**；生产管理员仍由
+`INITIAL_ADMIN_PASSWORD`（16-72 字节，无默认值）初始化。
+
 ## 更新与备份
 
 更新前备份 1Panel MySQL 数据库和 `appearance_uploads` Volume，然后执行：

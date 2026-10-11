@@ -20,6 +20,10 @@ frontend/playwright-report/
 *.test
 coverage.out
 
+# Python caches
+__pycache__/
+*.pyc
+
 # Runtime files
 *.log
 logs/

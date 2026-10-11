@@ -42,7 +42,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--admin-font-16);
-    font-weight: 500;
+    font-weight: 600;
     color: var(--nm-text, #1a1a1a);
   }
 
@@ -58,7 +58,7 @@
     border: 0;
     border-radius: var(--admin-radius-16);
     font-size: var(--admin-font-13);
-    font-weight: 430;
+    font-weight: 600;
     cursor: pointer;
     transition: background 0.2s;
   }
@@ -152,7 +152,7 @@
     display: block;
     overflow: hidden;
     font-size: var(--admin-font-12);
-    font-weight: 430;
+    font-weight: 600;
     line-height: 1.15;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -441,7 +441,7 @@
 
   .admin-shell.tri-pane-shell .root-section-list .mobile-tab.nav-button strong {
     font-size: var(--admin-font-12);
-    font-weight: 430;
+    font-weight: 600;
     line-height: 1.15;
     white-space: nowrap;
     text-overflow: ellipsis;

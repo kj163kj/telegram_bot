@@ -88,7 +88,7 @@
   place-items: center;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-14);
-  font-weight: 520;
+  font-weight: 600;
   background: var(--admin-color-56);
   border: 0;
   border-radius: var(--admin-radius-12);
@@ -150,7 +150,7 @@
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-16);
-  font-weight: 380;
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

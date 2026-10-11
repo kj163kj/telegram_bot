@@ -34,7 +34,7 @@
   margin-bottom: var(--admin-space-4);
   color: var(--nm-setting-title);
   font-size: var(--admin-font-12);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
 }
 
@@ -241,7 +241,7 @@
   max-width: 100%;
   overflow: hidden;
   font-size: 18px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;

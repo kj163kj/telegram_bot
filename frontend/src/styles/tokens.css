@@ -12,9 +12,11 @@
   --admin-accent-soft: #e8b92312;
   --admin-card-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.08);
   --admin-pop-shadow: rgba(0, 0, 0, 0.1) 0 2px 12px;
-  --font-weight-default: 330;
-  --font-weight-medium: 430;
-  --font-weight-bold: 500;
+}
+.admin-shell, .admin-auth-shell {
+  --font-weight-default: 400;
+  --font-weight-medium: 600;
+  --font-weight-bold: 600;
 }
 .admin-shell.tri-pane-shell {
   --nm-html-background: #f7f5ee;

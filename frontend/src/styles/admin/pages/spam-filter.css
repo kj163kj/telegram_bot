@@ -77,7 +77,7 @@
   margin: 0;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-20);
-  font-weight: 430;
+  font-weight: 600;
   line-height: 1.18;
   white-space: normal;
 }
@@ -138,7 +138,7 @@
 .tri-pane-shell .feature-modal-root .spam-rule-sheet .sheet-option strong {
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-16);
-  font-weight: 430;
+  font-weight: 600;
   line-height: 1.2;
 }
 
@@ -245,7 +245,7 @@
   padding: 12px 12px 4px;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-13);
-  font-weight: 430;
+  font-weight: 600;
 }
 
 @media (max-width: 900px) {

@@ -45,7 +45,7 @@
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-12);
-  font-weight: 430;
+  font-weight: 600;
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -305,7 +305,7 @@
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-12);
-  font-weight: 430;
+  font-weight: 600;
   line-height: 1;
   text-overflow: ellipsis;
   text-transform: uppercase;

@@ -135,7 +135,7 @@
 .tri-pane-shell .dashboard-section-tabs strong {
   color: inherit;
   font-size: var(--admin-font-14);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .tri-pane-shell .dashboard-section-tabs small {

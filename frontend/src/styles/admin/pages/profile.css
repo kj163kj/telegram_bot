@@ -61,7 +61,7 @@
 .tri-pane-shell .profile-summary strong {
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-16);
-  font-weight: 520;
+  font-weight: 600;
 }
 
 .tri-pane-shell .profile-summary small {
@@ -101,7 +101,7 @@
 
 .tri-pane-shell .profile-feedback strong {
   font-size: var(--admin-font-14);
-  font-weight: 520;
+  font-weight: 600;
 }
 
 .tri-pane-shell .profile-feedback small {
@@ -142,7 +142,7 @@
 
 .tri-pane-shell .profile-security-section header strong {
   font-size: var(--admin-font-16);
-  font-weight: 480;
+  font-weight: 600;
 }
 
 .tri-pane-shell .profile-security-section header small {
@@ -248,7 +248,7 @@
 
 .tri-pane-shell .passkey-item strong {
   font-size: var(--admin-font-14);
-  font-weight: 480;
+  font-weight: 600;
 }
 
 .tri-pane-shell .passkey-item small {

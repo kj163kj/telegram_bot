@@ -57,7 +57,7 @@
   margin: 0;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-20);
-  font-weight: 430;
+  font-weight: 600;
   line-height: 1.18;
 }
 
@@ -93,7 +93,7 @@
   padding: 12px 12px 4px;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-13);
-  font-weight: 430;
+  font-weight: 600;
 }
 
 .user-sheet.setting-sheet .nm-form-item {
@@ -123,7 +123,7 @@
 .user-sheet.setting-sheet .sheet-option strong {
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-16);
-  font-weight: 430;
+  font-weight: 600;
   line-height: 1.2;
 }
 

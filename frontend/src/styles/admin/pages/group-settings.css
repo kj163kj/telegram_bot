@@ -106,7 +106,7 @@
   margin: 0;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-13);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .tri-pane-shell .verification-success-preview > div {
@@ -211,7 +211,7 @@
 .tri-pane-shell .group-guard-mode strong {
   color: var(--nm-setting-title);
   font-size: var(--admin-font-14);
-  font-weight: 430;
+  font-weight: 600;
 }
 
 .tri-pane-shell .group-guard-mode small {

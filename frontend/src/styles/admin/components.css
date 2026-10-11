@@ -340,7 +340,7 @@
   margin: 12px 16px 4px;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-12);
-  font-weight: 430;
+  font-weight: 600;
   line-height: 1;
   text-transform: uppercase;
   opacity: 0.72;
@@ -383,7 +383,7 @@
 
 .tri-pane-shell .admin-brand h1 {
   font-size: var(--admin-font-20);
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0;
 }
 
@@ -425,7 +425,7 @@
 
 .tri-pane-shell .admin-topbar h2 {
   font-size: var(--admin-font-16);
-  font-weight: 430;
+  font-weight: 600;
 }
 
 .tri-pane-shell .admin-topbar span {
@@ -447,7 +447,7 @@
   background: var(--nm-setting-bg);
   border-radius: var(--admin-radius-999);
   font-size: var(--admin-font-12);
-  font-weight: 430;
+  font-weight: 600;
 }
 
 .nm-feature-header {
@@ -482,7 +482,7 @@
 .nm-feature-text h1 {
   margin: 0 0 4px;
   font-size: var(--admin-font-20);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .nm-feature-text p {
@@ -591,7 +591,7 @@
 .tri-pane-shell .setting-row strong {
   color: var(--nm-setting-title);
   font-size: var(--admin-font-16);
-  font-weight: 330;
+  font-weight: 400;
 }
 
 .tri-pane-shell .setting-row small {
@@ -655,7 +655,7 @@
   margin-bottom: var(--admin-space-12);
   color: var(--nm-setting-title);
   font-size: var(--admin-font-14);
-  font-weight: 430;
+  font-weight: 600;
   text-transform: uppercase;
 }
 
@@ -764,7 +764,7 @@
 .tri-pane-shell .captcha-current-header strong {
   color: var(--nm-setting-title);
   font-size: var(--admin-font-14);
-  font-weight: 430;
+  font-weight: 600;
   text-transform: uppercase;
 }
 
@@ -1086,7 +1086,7 @@
   margin: 0 0 8px;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-20);
-  font-weight: 430;
+  font-weight: 600;
   letter-spacing: 0;
 }
 
@@ -1192,7 +1192,7 @@
   padding: 12px 12px 4px;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-13);
-  font-weight: 430;
+  font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -1218,7 +1218,7 @@
 .tri-pane-shell .nm-form-item strong {
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-16);
-  font-weight: 430;
+  font-weight: 600;
   line-height: 1.2;
 }
 
@@ -1302,7 +1302,7 @@
   background: var(--nm-setting-hover, #f0ebe0);
   border-radius: var(--admin-radius-8);
   font-size: var(--admin-font-13);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .tri-pane-shell .nm-option-row.active .option-letter {
@@ -1410,7 +1410,7 @@
 .tri-pane-shell .nm-toggle-copy strong {
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-16);
-  font-weight: 330;
+  font-weight: 400;
 }
 
 .tri-pane-shell .nm-toggle-copy small {
@@ -1572,7 +1572,7 @@
   overflow: hidden;
   color: var(--admin-color-27);
   font-size: var(--admin-font-24);
-  font-weight: 430;
+  font-weight: 600;
   line-height: 1.04;
   text-overflow: ellipsis;
 }
@@ -1686,7 +1686,7 @@
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-20);
-  font-weight: 430;
+  font-weight: 600;
   line-height: 1.14;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1830,7 +1830,7 @@
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-16);
-  font-weight: 330;
+  font-weight: 400;
   line-height: 1.18;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2055,7 +2055,7 @@
 .tri-pane-shell .ai-type-distribution > strong {
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-13);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .tri-pane-shell .ai-type-distribution > div,
@@ -2791,4 +2791,12 @@
 .admin-auth-shell.verify-shell .setup-provider-option.active small {
   color: var(--nm-setting-title);
   opacity: 1;
+}
+
+:is(.admin-shell, .admin-auth-shell) {
+  font-weight: 400;
+}
+.admin-shell.tri-pane-shell :is(h1, h2, h3, strong, .setting-copy > strong, .nm-form-list-title, .primary-button),
+.admin-auth-shell.verify-shell :is(h1, h2, h3, strong, .primary-button) {
+  font-weight: 600;
 }

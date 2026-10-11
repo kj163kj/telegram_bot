@@ -67,7 +67,7 @@
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-16);
-  font-weight: 430;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -198,7 +198,7 @@
 .tri-pane-shell .keyword-button-title strong {
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-14);
-  font-weight: 430;
+  font-weight: 600;
   text-transform: uppercase;
 }
 
@@ -236,7 +236,7 @@
 .tri-pane-shell .nm-choice-copy strong {
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-16);
-  font-weight: 330;
+  font-weight: 400;
 }
 
 .tri-pane-shell .nm-choice-copy small {

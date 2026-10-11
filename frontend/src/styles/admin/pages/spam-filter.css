@@ -1,4 +1,4 @@
-/* Keep spam-filter sheets visually aligned with the approved user editor. */
+/* admin/pages/spam-filter: rules retain their relative source order. */
 .tri-pane-shell .feature-modal-root .spam-rule-sheet.setting-sheet,
 .tri-pane-shell .feature-modal-root .spam-setting-sheet.setting-sheet {
   width: min(560px, 100%);
@@ -19,7 +19,6 @@
 }
 
 .tri-pane-shell .feature-modal-root .spam-rule-sheet > header,
-.tri-pane-shell .feature-modal-root .spam-rule-sheet > .keyword-sheet-actions,
 .tri-pane-shell .feature-modal-root .spam-setting-sheet > .nm-setting-sheet-header,
 .tri-pane-shell .feature-modal-root .spam-setting-sheet > .nm-setting-sheet-actions {
   flex: 0 0 auto;
@@ -204,7 +203,6 @@
   background: var(--nm-link, #e8b923);
 }
 
-.tri-pane-shell .feature-modal-root .spam-rule-sheet .keyword-sheet-actions,
 .tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-actions {
   position: static;
   display: flex;
@@ -218,7 +216,6 @@
   backdrop-filter: none;
 }
 
-.tri-pane-shell .feature-modal-root .spam-rule-sheet .keyword-sheet-actions .primary-button,
 .tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-actions .primary-button {
   width: 100%;
   min-height: 42px;
@@ -251,264 +248,42 @@
   font-weight: 430;
 }
 
-.tri-pane-shell .message-control-feedback {
-  min-height: 42px;
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  align-items: center;
-  gap: 7px;
-  margin: 0 9px 9px;
-  padding: 7px 10px;
-  color: #3e3525;
-  background: rgba(232, 185, 35, 0.14);
-  border: 1px solid rgba(232, 185, 35, 0.24);
-  border-radius: 8px;
-  font-size: 13px;
-}
-
-.tri-pane-shell .message-control-feedback > svg {
-  color: #8e6c0c;
-}
-
-.tri-pane-shell .message-control-feedback.error {
-  color: #7a2d25;
-  background: rgba(183, 75, 62, 0.08);
-  border-color: rgba(183, 75, 62, 0.18);
-}
-
-.tri-pane-shell .message-control-feedback.error > svg {
-  color: #a54438;
-}
-
-.tri-pane-shell .nm-setting-sheet-error {
-  margin: 10px 0 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-}
-
-.tri-pane-shell .message-control-overview,
-.tri-pane-shell .message-control-detail {
-  width: min(760px, 100%);
-  margin: 0 auto;
-}
-
-.tri-pane-shell .message-control-detail {
-  display: grid;
-  gap: 9px;
-  padding: 0 9px 20px;
-}
-
-.tri-pane-shell .message-control-detail-header {
-  min-height: 52px;
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  align-items: center;
-  gap: 5px;
-  padding: 4px 2px;
-  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
-}
-
-.tri-pane-shell .message-control-detail-header .icon-button {
-  width: 34px;
-  height: 34px;
-  min-height: 34px;
-  padding: 0;
-  border-radius: 50%;
-}
-
-.tri-pane-shell .message-control-detail-header h2 {
-  margin: 0;
-  color: var(--nm-setting-title, #3e3525);
-  font-size: 18px;
-  font-weight: 450;
-}
-
-.tri-pane-shell .message-control-section-label {
-  display: block;
-  margin: 5px 0 -2px;
-  padding: 0 10px;
-  color: var(--nm-setting-title, #3e3525);
-  font-size: 13.5px;
-  font-weight: 480;
-}
-
-.tri-pane-shell .message-control-note {
-  margin: 0;
-  padding: 0 10px 3px;
-  color: var(--nm-setting-value, #5a4f3d);
-  font-size: 12.8px;
-  line-height: 1.55;
-}
-
-.tri-pane-shell .message-control-toggle-list .setting-row {
-  min-height: 50px;
-}
-
-.tri-pane-shell .message-control-toggle-list .setting-copy strong {
-  font-size: 15px;
-}
-
-.tri-pane-shell .message-control-toggle-list .setting-toggle-value {
-  min-width: 104px;
-}
-
-@media (max-width: 760px) {
-  .tri-pane-shell .message-control-detail {
-    width: 100%;
-    padding: 0 8px 18px;
-  }
-
-  .tri-pane-shell .message-control-toggle-list .setting-toggle-value {
-    min-width: 52px;
-  }
-
-  .tri-pane-shell .message-control-toggle-list .setting-toggle-value > span:first-child {
-    display: none;
-  }
-}
-
 @media (max-width: 900px) {
-  .admin-shell.tri-pane-shell.profile-mode {
-    position: relative;
+
+  .tri-pane-shell .spam-setting-list .setting-copy small {
+    display: block;
+    overflow: visible;
+    line-height: 1.38;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .tri-pane-shell .feature-modal-root .spam-rule-sheet.setting-sheet,
+  .tri-pane-shell .feature-modal-root .spam-setting-sheet.setting-sheet {
+    display: flex;
     flex-direction: column;
-    width: 100%;
-    height: auto;
-    min-height: 100svh;
-    overflow: visible;
+    width: min(560px, calc(100vw - 24px));
+    max-width: 100%;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    overflow: hidden;
+    border-radius: 20px;
+    box-sizing: border-box;
   }
 
-  .tri-pane-shell.profile-mode .root-pane,
-  .tri-pane-shell.profile-mode .object-pane {
+  .tri-pane-shell .feature-modal-root .spam-rule-sheet-body,
+  .tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-body {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tri-pane-shell .feature-modal-root .spam-rule-sheet > header {
     flex: 0 0 auto;
-    width: 100%;
-    height: auto;
-  }
-
-  .tri-pane-shell.profile-mode .object-pane {
-    position: relative;
-    top: auto;
-    max-height: none;
-  }
-
-  .tri-pane-shell.profile-mode .object-pane,
-  .tri-pane-shell.profile-mode .object-pane-profile,
-  .tri-pane-shell.profile-mode .profile-manager {
-    overflow: visible;
-  }
-
-  .tri-pane-shell .root-account-actions {
-    margin-top: 4px;
-  }
-
-  .tri-pane-shell .root-account-actions .profile-nav {
-    width: auto;
-    margin: 0;
-  }
-
-  .tri-pane-shell .profile-password-form label {
-    grid-template-columns: 1fr;
-    gap: 5px;
-  }
-
-  .tri-pane-shell .passkey-bind-row {
-    grid-template-columns: 1fr;
   }
 }
-
-.tri-pane-shell .secondary-button.danger {
-  color: #9b2f2f;
-  background: rgba(255, 255, 255, 0.7);
-}
-
-@media (max-width: 720px) {
-  .tri-pane-shell .restriction-time-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .tri-pane-shell .restriction-weekday-list {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .tri-pane-shell .restriction-permission-row {
-    grid-template-columns: 30px minmax(0, 1fr) 52px;
-  }
-
-  .tri-pane-shell .command-role-row {
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-
-  .tri-pane-shell .command-role-row .setting-copy {
-    flex-basis: calc(100% - 36px);
-  }
-
-  .tri-pane-shell .command-role-actions {
-    width: 100%;
-    margin-inline-start: 32px;
-  }
-
-  .tri-pane-shell .command-role-chip {
-    flex: 1 1 0;
-  }
-}
-
-.tri-pane-shell .appearance-upload-input {
-  position: fixed;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.tri-pane-shell .appearance-preview {
-  min-height: 86px;
-  display: grid;
-  grid-template-columns: 54px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
-  color: var(--nm-text, #1a1a1a);
-  background: var(--nm-setting-bg, #f7f5f0);
-  border-radius: 22px;
-}
-
-.tri-pane-shell .appearance-preview-logo {
-  width: 54px;
-  height: 54px;
-  display: grid;
-  place-items: center;
-  color: var(--nm-text, #1a1a1a);
-  background: var(--nm-link, #e8b923);
-  border-radius: 18px;
-  overflow: hidden;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.68) inset, 0 8px 22px rgba(232, 185, 35, 0.18);
-}
-
-.tri-pane-shell .appearance-preview-logo img {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: cover;
-}
-
-.tri-pane-shell .appearance-preview strong {
-  display: block;
-  overflow: hidden;
-  color: var(--nm-setting-title, #3e3525);
-  font-size: 24px;
-  font-weight: 430;
-  line-height: 1.05;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tri-pane-shell .appearance-preview small {
-  display: block;
-  margin-top: 6px;
-  overflow: hidden;
-  color: var(--nm-setting-value, #5a4f3d);
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-

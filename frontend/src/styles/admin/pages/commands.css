@@ -1,0 +1,93 @@
+/* admin/pages/commands: rules retain their relative source order. */
+.tri-pane-shell .command-role-row {
+  align-items: center;
+  cursor: default;
+}
+
+.tri-pane-shell .command-role-row:active {
+  transform: none;
+}
+
+.tri-pane-shell .command-role-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: 10px;
+}
+
+.tri-pane-shell .command-role-chip {
+  min-height: 30px;
+  padding: 6px 10px;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.62);
+  border: 0;
+  border-radius: 10px;
+  transition: background-color 0.2s, transform 0.16s, color 0.2s;
+}
+
+.tri-pane-shell .command-role-chip:hover,
+.tri-pane-shell .command-role-chip:focus-visible {
+  background: var(--nm-setting-hover, #f0ebe0);
+}
+
+.tri-pane-shell .command-role-chip:active {
+  transform: scale(0.96);
+}
+
+.tri-pane-shell .command-role-chip.active {
+  color: #2f260f;
+  background: var(--nm-link, #e8b923);
+}
+
+@media (max-width: 720px) {
+
+  .tri-pane-shell .command-role-row {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .tri-pane-shell .command-role-row .setting-copy {
+    flex-basis: calc(100% - 36px);
+  }
+
+  .tri-pane-shell .command-role-actions {
+    width: 100%;
+    margin-inline-start: 32px;
+  }
+
+  .tri-pane-shell .command-role-chip {
+    flex: 1 1 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .tri-pane-shell .command-role-row .setting-icon {
+    margin-inline: 0 10px;
+  }
+
+  .tri-pane-shell .command-role-row .setting-copy {
+    flex-basis: calc(100% - 46px);
+  }
+
+  .tri-pane-shell .command-role-actions {
+    width: calc(100% - 36px);
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-inline-start: 36px;
+  }
+
+  .tri-pane-shell .command-role-chip,
+  .tri-pane-shell .command-role-chip.active {
+    width: auto;
+    min-width: 0;
+    min-height: 34px;
+    flex: 0 0 auto;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+}

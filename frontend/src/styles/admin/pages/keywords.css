@@ -1,0 +1,426 @@
+/* admin/pages/keywords: rules retain their relative source order. */
+.user-sheet.setting-sheet > .keyword-sheet-actions {
+  flex: 0 0 auto;
+}
+
+.user-sheet.setting-sheet .keyword-sheet-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+.tri-pane-shell .keyword-card header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.tri-pane-shell .keyword-card footer {
+  justify-content: flex-end;
+}
+
+.tri-pane-shell .keyword-mode-tabs {
+  width: min(620px, calc(100% - 18px));
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 auto 9px;
+}
+
+.tri-pane-shell .keyword-mode-button {
+  min-height: 58px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  color: var(--nm-text, #1a1a1a);
+  text-align: left;
+  background: var(--nm-setting-bg, #f7f5f0);
+  border: 0;
+  border-radius: 18px;
+  transition: background-color 0.2s, box-shadow 0.2s, transform 0.16s;
+}
+
+.tri-pane-shell .keyword-mode-button:hover,
+.tri-pane-shell .keyword-mode-button:focus-visible {
+  background: var(--nm-setting-hover, #f0ebe0);
+}
+
+.tri-pane-shell .keyword-mode-button.active {
+  background: var(--nm-link, #e8b923);
+  box-shadow: 0 0 8px rgba(232, 185, 35, 0.22);
+}
+
+.tri-pane-shell .keyword-mode-button:active {
+  transform: scale(0.985);
+}
+
+.tri-pane-shell .keyword-mode-button > span:last-child {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.tri-pane-shell .keyword-mode-button strong {
+  overflow: hidden;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 16.5px;
+  font-weight: 430;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .keyword-mode-button small {
+  overflow: hidden;
+  color: var(--nm-text, #1a1a1a);
+  font-size: 12.2px;
+  opacity: 0.66;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .keyword-reply-preview {
+  max-height: 46px;
+  margin: 0;
+  padding-left: 34px;
+  overflow: hidden;
+  color: var(--nm-setting-value, #5a4f3d);
+  font-size: 13.5px;
+  line-height: 1.55;
+  opacity: 0.78;
+  white-space: pre-line;
+}
+
+.tri-pane-shell .keyword-choice-list {
+  gap: 0;
+}
+
+.tri-pane-shell .keyword-backdrop.sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  padding: 10px;
+  overflow: hidden;
+  background: rgba(37, 30, 17, 0.26);
+  border-radius: 0;
+  backdrop-filter: blur(8px) saturate(160%);
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+
+.tri-pane-shell .keyword-sheet.setting-sheet {
+  align-self: center;
+  width: min(560px, 100%);
+  max-height: calc(100% - 20px);
+  margin: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  box-sizing: border-box;
+}
+
+.tri-pane-shell .keyword-sheet.setting-sheet::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.tri-pane-shell .keyword-sheet > header {
+  position: sticky;
+  top: -13px;
+  z-index: 2;
+  margin: -13px -13px 2px;
+  padding: 13px 13px 8px;
+  background: rgba(255, 255, 255, 0.88);
+  border-bottom: 1px solid rgba(232, 226, 214, 0.72);
+  backdrop-filter: blur(10px) saturate(180%);
+}
+
+.tri-pane-shell .keyword-sheet-actions {
+  position: sticky;
+  bottom: -13px;
+  z-index: 2;
+  display: grid;
+  margin: 0 -13px -13px;
+  padding: 10px 13px 13px;
+  background: rgba(255, 255, 255, 0.88);
+  border-top: 1px solid rgba(232, 226, 214, 0.72);
+  backdrop-filter: blur(10px) saturate(180%);
+}
+
+.tri-pane-shell .keyword-sheet-actions .primary-button {
+  width: 100%;
+}
+
+.tri-pane-shell .keyword-button-row {
+  min-height: 54px;
+  display: grid;
+  grid-template-columns: minmax(96px, 0.35fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--nm-setting-border, #fff);
+}
+
+.tri-pane-shell .keyword-button-row input {
+  min-width: 0;
+  height: 42px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.62);
+  border: 0;
+  border-radius: 13px;
+  outline: none;
+}
+
+.tri-pane-shell .keyword-button-row input:focus {
+  box-shadow: 0 0 0 2px rgba(232, 185, 35, 0.38);
+}
+
+.tri-pane-shell .keyword-button-title {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--nm-setting-border, #fff);
+}
+
+.tri-pane-shell .keyword-button-title strong {
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 14.5px;
+  font-weight: 430;
+  text-transform: uppercase;
+}
+
+.tri-pane-shell .keyword-add-button.secondary-button {
+  min-height: 30px;
+  flex: 0 0 auto;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: 15px;
+  font-size: 13px;
+}
+
+.tri-pane-shell .nm-choice-row {
+  min-height: 62px;
+  display: grid;
+  grid-template-columns: minmax(118px, 0.38fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-bottom: 1px solid var(--nm-setting-border, #fff);
+}
+
+.tri-pane-shell .nm-choice-row:last-child {
+  border-bottom: 0;
+}
+
+.tri-pane-shell .nm-choice-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tri-pane-shell .nm-choice-copy strong {
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 16.5px;
+  font-weight: 330;
+}
+
+.tri-pane-shell .nm-choice-copy small {
+  margin-top: 2px;
+  color: var(--nm-text, #1a1a1a);
+  font-size: 12.6px;
+  line-height: 1.35;
+  opacity: 0.7;
+}
+
+.tri-pane-shell .nm-choice-options {
+  display: flex;
+  justify-content: flex-end;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.tri-pane-shell .nm-choice-pill {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 10px;
+  color: var(--nm-setting-value, #5a4f3d);
+  background: transparent;
+  border: 0;
+  border-radius: 16px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.2s, box-shadow 0.2s, transform 0.16s;
+}
+
+.tri-pane-shell .nm-choice-pill:hover {
+  background: rgba(232, 185, 35, 0.13);
+}
+
+.tri-pane-shell .nm-choice-pill.active {
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-link, #e8b923);
+  box-shadow: 0 0 8px rgba(232, 185, 35, 0.25);
+}
+
+.tri-pane-shell .nm-choice-pill:active {
+  transform: scale(0.95);
+}
+
+@media (max-width: 900px) {
+
+  .tri-pane-shell .keyword-sheet.setting-sheet {
+    max-height: calc(100vh - 20px);
+    max-height: calc(100dvh - 20px);
+    max-height: calc(100svh - 20px);
+  }
+}
+
+@media (max-width: 760px) {
+
+  .tri-pane-shell .nm-choice-row {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .tri-pane-shell .nm-choice-options {
+    justify-content: flex-start;
+  }
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet > .keyword-sheet-actions {
+  flex: 0 0 auto;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .keyword-sheet-actions {
+  position: static;
+  display: flex;
+  justify-content: flex-end;
+  grid-template-columns: none;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 0 0;
+  background: transparent;
+  border-top: 0;
+  backdrop-filter: none;
+}
+
+.tri-pane-shell .feature-modal-root .spam-rule-sheet .keyword-sheet-actions .primary-button {
+  width: 100%;
+  min-height: 42px;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-link, #e8b923);
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.tri-pane-shell .verification-success-buttons .keyword-button-row:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 900px) {
+
+  .tri-pane-shell .verification-success-body .keyword-button-row {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) auto;
+  }
+
+  .tri-pane-shell .restriction-card .keyword-reply-preview {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 4px;
+    padding-inline-start: 0;
+    text-align: left;
+  }
+
+  .tri-pane-shell .restriction-card .keyword-reply-preview > svg,
+  .tri-pane-shell .restriction-card .keyword-reply-preview > strong {
+    flex: 0 0 auto;
+  }
+
+  .tri-pane-shell .keyword-backdrop.sheet-backdrop {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 1000;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .tri-pane-shell .keyword-sheet.setting-sheet {
+    width: min(100%, 560px);
+    max-height: calc(100dvh - 16px);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .tri-pane-shell .keyword-backdrop.sheet-backdrop {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 1200;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    display: flex;
+    align-items: center !important;
+    justify-content: center;
+    padding:
+      max(12px, env(safe-area-inset-top, 0px))
+      max(12px, env(safe-area-inset-right, 0px))
+      max(12px, env(safe-area-inset-bottom, 0px))
+      max(12px, env(safe-area-inset-left, 0px));
+    overflow: hidden;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
+  }
+
+  .tri-pane-shell .keyword-sheet.setting-sheet {
+    align-self: auto;
+    place-self: auto;
+    width: min(560px, calc(100vw - 24px));
+    max-width: 100%;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 14px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 20px;
+    animation: nm-mobile-dialog-in 0.2s ease-out both !important;
+    transform-origin: center;
+    box-sizing: border-box;
+  }
+
+  .tri-pane-shell .feature-modal-root .spam-rule-sheet > .keyword-sheet-actions {
+    flex: 0 0 auto;
+  }
+}

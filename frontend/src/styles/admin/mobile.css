@@ -1,27 +1,8 @@
-/* Mobile admin navigation: root tabs stay fixed at the bottom; deeper panes are full pages. */
-.tri-pane-shell .mobile-root-item,
-.tri-pane-shell .mobile-feature-back,
-.tri-pane-shell .mobile-profile-logout {
+/* admin/mobile: rules retain their relative source order. */
+.tri-pane-shell .mobile-feature-back {
   display: none;
 }
-
 @media (max-width: 900px) {
-  .admin-shell.tri-pane-shell {
-    --mobile-root-nav-height: 64px;
-    --mobile-top-bar-height: 44px;
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100vh;
-    height: 100dvh;
-    min-height: 0;
-    display: block;
-    padding: 0;
-    overflow: hidden;
-    background: var(--nm-html-background, #f7f5ee);
-  }
-
-  /* Mobile top bar */
   .admin-mobile-top-bar {
     position: fixed;
     inset: 0 0 auto;
@@ -106,11 +87,6 @@
     animation: none;
   }
 
-  .tri-pane-shell .admin-brand,
-  .tri-pane-shell .root-account-actions {
-    display: none;
-  }
-
   .tri-pane-shell .root-section-list {
     width: 100%;
     height: 56px;
@@ -187,7 +163,6 @@
   }
 
   .tri-pane-shell .object-pane,
-  .tri-pane-shell .feature-pane,
   .tri-pane-shell.users-mode .object-pane,
   .tri-pane-shell.profile-mode .object-pane {
     position: absolute;
@@ -212,36 +187,6 @@
     display: none;
   }
 
-  .admin-shell.tri-pane-shell.has-feature-pane .feature-pane {
-    display: flex;
-    animation: nm-mobile-page-in 0.24s cubic-bezier(0.2, 0.75, 0.25, 1) both;
-  }
-
-  .tri-pane-shell .pane-header,
-  .tri-pane-shell .group-feature-header {
-    position: relative;
-    top: auto;
-    z-index: 9;
-    width: 100%;
-    height: 50px;
-    min-height: 50px;
-    display: grid;
-    grid-template-columns: 32px minmax(0, 1fr);
-    flex: 0 0 50px;
-    gap: 8px;
-    padding: 0 12px;
-    background: rgba(255, 255, 255, 0.92);
-    border-bottom: 0.5px solid rgba(84, 72, 52, 0.08);
-    box-shadow: 0 1px 8px rgba(43, 35, 20, 0.03);
-    backdrop-filter: blur(12px) saturate(150%);
-    font-size: 15px;
-  }
-
-  .tri-pane-shell .profile-pane-header {
-    grid-template-columns: 34px minmax(0, 1fr) 38px;
-  }
-
-  .tri-pane-shell .mobile-profile-logout,
   .tri-pane-shell .mobile-feature-back {
     width: 34px;
     height: 34px;
@@ -263,19 +208,6 @@
   }
 
   .tri-pane-shell .mobile-feature-back:active {
-    transform: scale(0.9);
-  }
-
-  .tri-pane-shell .mobile-profile-logout {
-    color: #9b3d35;
-  }
-
-  .tri-pane-shell .mobile-profile-logout:hover,
-  .tri-pane-shell .mobile-profile-logout:focus-visible {
-    background: rgba(155, 61, 53, 0.1);
-  }
-
-  .tri-pane-shell .mobile-profile-logout:active {
     transform: scale(0.9);
   }
 
@@ -348,102 +280,7 @@
     flex-direction: column;
     overflow: hidden;
   }
-
-  .tri-pane-shell.profile-mode .profile-manager {
-    min-height: 0;
-    overflow-x: hidden;
-    overflow-y: auto;
-  }
-
-  .tri-pane-shell .admin-topbar {
-    position: relative;
-    top: auto;
-    z-index: 9;
-    width: 100%;
-    height: 50px;
-    min-height: 50px;
-    display: grid;
-    grid-template-columns: 32px minmax(0, 1fr);
-    flex: 0 0 50px;
-    gap: 8px;
-    padding: 0 12px;
-    margin: 0;
-    background: rgba(255, 255, 255, 0.92);
-    border-bottom: 0.5px solid rgba(84, 72, 52, 0.08);
-    backdrop-filter: blur(12px) saturate(150%);
-  }
-
-  .tri-pane-shell .admin-topbar .feature-badge,
-  .tri-pane-shell .admin-topbar > strong {
-    display: none;
-  }
-
-  .tri-pane-shell .admin-topbar h2 {
-    overflow: hidden;
-    font-size: 17px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .tri-pane-shell .admin-topbar span {
-    display: block;
-    overflow: hidden;
-    font-size: 11.5px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .tri-pane-shell .nm-feature-header {
-    padding: 14px 12px;
-  }
-
-  .tri-pane-shell .nm-feature-icon {
-    width: 56px;
-    height: 56px;
-    border-radius: 16px;
-  }
-
-  .tri-pane-shell .nm-feature-text h1 {
-    font-size: 18px;
-  }
-
-  .tri-pane-shell .nm-feature-text p {
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .tri-pane-shell .feature-stage-wrap {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .tri-pane-shell .admin-stage {
-    min-height: 0;
-    padding: 9px 0 18px;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  /* Prevent pull-to-refresh on the feature pane */
-  .tri-pane-shell .feature-pane {
-    overscroll-behavior: none;
-  }
 }
-
-@keyframes nm-mobile-page-in {
-  from {
-    opacity: 0;
-    transform: translateX(18px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
 @media (max-width: 370px) {
   .tri-pane-shell .root-section-list .nav-button strong {
     font-size: 10px;
@@ -460,4 +297,232 @@
     flex: 0 0 18px;
   }
 }
+@media (max-width: 900px) {
 
+  .tri-pane-shell .group-link {
+    min-height: 54px;
+    padding: 6px 8px;
+  }
+}
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+
+  .tri-pane-shell .object-pane {
+    animation: none;
+  }
+}
+@media (max-width: 900px) {
+  .nav-button,
+  .group-link {
+    min-height: var(--mobile-tap-min);
+  }
+  .group-link:active,
+  .nav-button:active {
+    transform: scale(0.97);
+    transition: transform 0.08s ease;
+  }
+  .tri-pane-shell .root-pane {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 10px;
+    background: rgba(255, 255, 255, 0.94);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    box-shadow: 0 1px 8px rgba(0, 0, 0, 0.04);
+  }
+
+  .tri-pane-shell .root-section-list {
+    display: flex;
+    flex-direction: row;
+    gap: 2px;
+    flex: 1;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tri-pane-shell .root-section-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tri-pane-shell .root-section-list .nav-button {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 0 14px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .tri-pane-shell .root-section-list .nav-button strong {
+    font-size: 15px;
+  }
+  .tri-pane-shell .object-pane {
+    border-radius: 0;
+  }
+
+  .tri-pane-shell .object-pane .groups-list {
+    padding-bottom: 4px;
+    margin: 8px;
+  }
+
+  .tri-pane-shell .group-link {
+    border-radius: 16px;
+    min-height: 52px;
+    padding: 6px 10px;
+  }
+
+  .tri-pane-shell .group-avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+  }
+
+  .tri-pane-shell .group-link strong {
+    font-size: 16px;
+  }
+
+  .tri-pane-shell .group-link small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 640px) {
+  .tri-pane-shell .object-pane .groups-list,
+  .tri-pane-shell .object-pane .settings-list {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+@media (max-width: 900px) {
+  .tri-pane-shell .root-section-list {
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: space-around !important;
+    align-items: center !important;
+    width: 100% !important;
+    height: 56px !important;
+    min-height: 0 !important;
+    padding: 0 4px !important;
+    margin: 0 !important;
+    gap: 0 !important;
+    overflow: visible !important;
+  }
+
+  .tri-pane-shell .root-section-list .mobile-tab.nav-button {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 25% !important;
+    height: 56px !important;
+    min-height: 56px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 2px !important;
+    flex: 1 1 0 !important;
+    padding: 4px 2px 5px !important;
+    margin: 0 !important;
+    background: transparent !important;
+    border-radius: 10px !important;
+    text-align: center !important;
+    transition: background-color 0.2s, transform 0.16s !important;
+  }
+
+  .tri-pane-shell .root-section-list .mobile-tab.nav-button svg {
+    width: 18px !important;
+    height: 18px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .tri-pane-shell .root-section-list .mobile-tab.nav-button span {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 1px !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .tri-pane-shell .root-section-list .mobile-tab.nav-button strong {
+    font-size: 11px !important;
+    font-weight: 430 !important;
+    line-height: 1.15 !important;
+    white-space: nowrap !important;
+    text-overflow: ellipsis !important;
+    overflow: hidden !important;
+    max-width: 100% !important;
+  }
+
+  .tri-pane-shell .root-section-list .mobile-tab.nav-button small {
+    display: none !important;
+  }
+
+  .tri-pane-shell .root-section-list .mobile-tab.nav-button.active {
+    background: rgba(232, 185, 35, 0.15) !important;
+    color: var(--nm-link, #e8b923) !important;
+  }
+
+  .tri-pane-shell .root-section-list .mobile-tab.nav-button:active {
+    transform: scale(0.92) !important;
+  }
+}
+@media (min-width: 901px) {
+  .admin-mobile-top-bar {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+
+  .admin-shell.tri-pane-shell.profile-mode .object-pane {
+    position: absolute;
+    inset: calc(var(--mobile-top-bar-height) + env(safe-area-inset-top, 0px)) 0 calc(var(--mobile-root-nav-height) + env(safe-area-inset-bottom, 0px));
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+  }
+
+  .admin-shell.tri-pane-shell.profile-mode .root-pane {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    height: calc(var(--mobile-root-nav-height) + env(safe-area-inset-bottom, 0px));
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .admin-shell.tri-pane-shell.profile-mode .object-pane-profile {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .tri-pane-shell .object-pane-users .nm-manager-toolbar {
+    min-width: 0;
+  }
+
+  .tri-pane-shell .object-pane-users .nm-manager-toolbar .nm-manager-title {
+    min-width: 0;
+    flex: 1 1 0;
+    overflow: hidden;
+  }
+
+  .tri-pane-shell .object-pane-users .nm-manager-add.primary-button {
+    width: auto;
+    min-width: 0;
+    max-width: 44%;
+    min-height: 36px;
+    flex: 0 0 auto;
+    padding: 0 10px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .tri-pane-shell .object-pane .drilled-feature-list {
+    height: 0;
+    min-height: 0;
+    flex: 1 1 0;
+    padding-bottom: 14px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+}

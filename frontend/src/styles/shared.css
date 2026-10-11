@@ -1,0 +1,137 @@
+/* shared: rules retain their relative source order. */
+.panel {
+  width: min(920px, 100%);
+  background: #ffffff;
+  border: 1px solid #dbe5e2;
+  border-radius: 8px;
+  box-shadow: 0 20px 70px rgba(15, 45, 50, 0.12);
+}
+
+.center-panel {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+  padding: 36px;
+}
+
+.markdown-body {
+  line-height: 1.7;
+  color: #22313f;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3 {
+  margin-top: 0;
+}
+
+.primary-button,
+.secondary-button,
+.icon-button {
+  border: 0;
+  border-radius: 8px;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.primary-button {
+  color: #ffffff;
+  background: #0f6872;
+}
+
+.primary-button:hover,
+.secondary-button:hover,
+.icon-button:hover {
+  transform: translateY(-1px);
+}
+
+.secondary-button {
+  color: #20313b;
+  background: #e8efed;
+}
+
+.compact {
+  min-height: 34px;
+  padding: 0 12px;
+}
+
+.error-text {
+  color: #b93c34;
+}
+
+.muted {
+  color: #77878a;
+}
+
+.icon-button {
+  width: 42px;
+  padding: 0;
+  color: #20313b;
+  background: #e8efed;
+}
+
+.icon-button.danger {
+  color: #b93c34;
+}
+
+.primary-button {
+  background: #256c74;
+}
+
+.secondary-button,
+.icon-button {
+  background: #f1eee6;
+}
+
+@media (max-width: 900px) {
+
+  .center-panel {
+    padding: 20px;
+  }
+}
+
+.primary-button {
+  color: var(--admin-text);
+  background: var(--admin-accent);
+}
+
+.secondary-button,
+.icon-button {
+  color: var(--admin-text);
+  background: var(--admin-panel-2);
+}
+
+.primary-button,
+.secondary-button,
+.icon-button {
+  border-radius: 999px;
+  transition: background-color 0.2s, transform 0.18s, box-shadow 0.2s;
+}
+
+.primary-button:active,
+.secondary-button:active,
+.icon-button:active {
+  transform: scale(0.96);
+}
+
+@media (max-width: 640px) {
+
+  .panel {
+    border-radius: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .center-panel {
+    padding: 24px 16px;
+    min-height: 100svh;
+    min-height: 100dvh;
+    align-content: center;
+  }
+}

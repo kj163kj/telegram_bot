@@ -1,0 +1,69 @@
+/* tokens: rules retain their relative source order. */
+.admin-shell {
+  --admin-bg: #f7f5ee;
+  --admin-surface: rgba(255, 255, 255, 0.86);
+  --admin-panel: #fbfaf6;
+  --admin-panel-2: #f1eee6;
+  --admin-line: #e6dfd0;
+  --admin-text: #1f1b16;
+  --admin-muted: #776d5d;
+  --admin-accent: #e5b526;
+  --admin-accent-2: #256c74;
+}
+.admin-shell.tri-pane-shell {
+  --nm-html-background: #f7f5ee;
+  --nm-body-background: #ffffff;
+  --nm-body-hover: #f9f7f0;
+  --nm-text: #1a1a1a;
+  --nm-link: #e8b923;
+  --nm-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.08);
+  --nm-pop-shadow: rgba(0, 0, 0, 0.1) 0 2px 12px;
+  --nm-sidebar-bg: rgba(255, 255, 255, 0.92);
+  --nm-setting-bg: #f7f5f0;
+  --nm-setting-hover: #f0ebe0;
+  --nm-setting-border: #ffffff;
+  --nm-setting-title: #3e3525;
+  --nm-setting-value: #5a4f3d;
+  --nm-picture-bg: #f0ebe0;
+  --nm-content-bg: #fafaf7;
+}
+.admin-shell {
+  --admin-bg: #f7f5ee;
+  --admin-surface: #ffffff;
+  --admin-panel: #f7f5f0;
+  --admin-panel-2: #f0ebe0;
+  --admin-line: #ffffff;
+  --admin-text: #1a1a1a;
+  --admin-muted: #5a4f3d;
+  --admin-accent: #e8b923;
+  --admin-accent-soft: #e8b92312;
+  --admin-card-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.08);
+  --admin-pop-shadow: rgba(0, 0, 0, 0.1) 0 2px 12px;
+  --font-weight-default: 330;
+  --font-weight-medium: 430;
+  --font-weight-bold: 500;
+}
+.verify-shell {
+  --nm-html-background: #f7f5ee;
+  --nm-body-background: #ffffff;
+  --nm-text: #1a1a1a;
+  --nm-link: #e8b923;
+  --nm-setting-bg: #f7f5f0;
+  --nm-setting-hover: #f0ebe0;
+  --nm-setting-border: rgba(84, 72, 52, 0.11);
+  --nm-setting-title: #3e3525;
+  --nm-setting-value: #5a4f3d;
+}
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell {
+    --mobile-root-nav-height: 64px;
+    --mobile-top-bar-height: 44px;
+  }
+}
+:root {
+  --safe-area-top: env(safe-area-inset-top, 0px);
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-left: env(safe-area-inset-left, 0px);
+  --safe-area-right: env(safe-area-inset-right, 0px);
+  --mobile-tap-min: 44px;
+}

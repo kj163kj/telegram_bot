@@ -1,0 +1,228 @@
+/* admin/pages/scheduled: rules retain their relative source order. */
+.tri-pane-shell .restriction-summary p {
+  margin: 0;
+  color: var(--nm-text, #1a1a1a);
+  font-size: 13.5px;
+  line-height: 1.5;
+  opacity: 0.72;
+}
+
+.tri-pane-shell .restriction-task-list {
+  margin-bottom: 18px;
+}
+
+.tri-pane-shell .restriction-card .restriction-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 9px 0 0;
+}
+
+.tri-pane-shell .restriction-card .restriction-card-meta span {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 12.5px;
+  background: rgba(255, 255, 255, 0.58);
+  border-radius: 9px;
+}
+
+.tri-pane-shell .restriction-permission-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.tri-pane-shell .restriction-card footer {
+  align-items: center;
+}
+
+.tri-pane-shell .restriction-card .compact-toggle {
+  min-height: auto;
+  width: 52px;
+  height: 30px;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.tri-pane-shell .restriction-card .compact-toggle .nm-switch {
+  margin: 0;
+}
+
+.tri-pane-shell .restriction-sheet {
+  width: min(620px, calc(100vw - 24px));
+  max-height: min(86vh, 820px);
+  overflow: auto;
+}
+
+.tri-pane-shell .restriction-time-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.tri-pane-shell .restriction-time-grid .nm-form-item {
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .restriction-weekdays {
+  padding-bottom: 10px;
+}
+
+.tri-pane-shell .restriction-weekday-list {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 7px;
+  padding: 0 10px 10px;
+}
+
+.tri-pane-shell .restriction-weekday {
+  height: 38px;
+  display: grid;
+  place-items: center;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 14px;
+  font-weight: 520;
+  background: rgba(255, 255, 255, 0.56);
+  border: 0;
+  border-radius: 12px;
+  transition: background-color 0.2s, transform 0.16s, color 0.2s;
+}
+
+.tri-pane-shell .restriction-weekday:hover,
+.tri-pane-shell .restriction-weekday:focus-visible {
+  background: var(--nm-setting-hover, #f0ebe0);
+}
+
+.tri-pane-shell .restriction-weekday:active {
+  transform: scale(0.96);
+}
+
+.tri-pane-shell .restriction-weekday.active {
+  color: #2e260f;
+  background: var(--nm-link, #e8b923);
+}
+
+.tri-pane-shell .restriction-permission-list {
+  overflow: hidden;
+}
+
+.tri-pane-shell .restriction-permission-row {
+  min-height: 41px;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-setting-bg, #f7f5f0);
+  border: 0;
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+  text-align: left;
+  transition: background-color 0.2s, transform 0.16s;
+}
+
+.tri-pane-shell .restriction-permission-row:hover,
+.tri-pane-shell .restriction-permission-row:focus-visible {
+  background: var(--nm-setting-hover, #f0ebe0);
+}
+
+.tri-pane-shell .restriction-permission-row:active {
+  transform: scale(0.988);
+}
+
+.tri-pane-shell .restriction-permission-row:last-child {
+  border-bottom: 0;
+}
+
+.tri-pane-shell .restriction-permission-row .setting-icon {
+  margin: 0;
+}
+
+.tri-pane-shell .restriction-permission-row strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 15.5px;
+  font-weight: 380;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .restriction-permission-row .nm-switch {
+  justify-self: end;
+}
+
+.tri-pane-shell .restriction-sheet-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .tri-pane-shell .restriction-time-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tri-pane-shell .restriction-weekday-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tri-pane-shell .restriction-permission-row {
+    grid-template-columns: 30px minmax(0, 1fr) 52px;
+  }
+}
+
+@media (max-width: 900px) {
+
+  .tri-pane-shell .restriction-backdrop.sheet-backdrop {
+    z-index: 1000;
+    align-items: flex-end;
+    overflow-x: hidden;
+    overflow-y: auto;
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 1200;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    display: flex;
+    align-items: center !important;
+    justify-content: center;
+    padding:
+      max(12px, env(safe-area-inset-top, 0px))
+      max(12px, env(safe-area-inset-right, 0px))
+      max(12px, env(safe-area-inset-bottom, 0px))
+      max(12px, env(safe-area-inset-left, 0px));
+    overflow: hidden;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
+  }
+
+  .tri-pane-shell .restriction-sheet {
+    align-self: auto;
+    place-self: auto;
+    width: min(560px, calc(100vw - 24px));
+    max-width: 100%;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 14px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 20px;
+    animation: nm-mobile-dialog-in 0.2s ease-out both !important;
+    transform-origin: center;
+    box-sizing: border-box;
+  }
+}

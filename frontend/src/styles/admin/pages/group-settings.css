@@ -1,0 +1,346 @@
+/* admin/pages/group-settings: rules retain their relative source order. */
+.policy-setting-entry {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.tri-pane-shell .policy-settings-fields > fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.tri-pane-shell .policy-settings-fields .nm-form-item {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 140px);
+  min-height: 60px;
+  font-size: 14px;
+}
+
+.tri-pane-shell .policy-settings-fields input[type="number"],
+.tri-pane-shell .policy-settings-fields select {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+  border-radius: 8px;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-input-bg, #fff);
+  font: inherit;
+}
+
+.tri-pane-shell .policy-settings-fields .policy-toggle {
+  grid-template-columns: minmax(0, 1fr) 24px;
+}
+
+.tri-pane-shell .policy-settings-fields input[type="checkbox"] {
+  -webkit-appearance: checkbox;
+  appearance: auto;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  margin: 0;
+  border-radius: 3px;
+  accent-color: var(--nm-accent, #efb919);
+}
+
+.tri-pane-shell .policy-settings-fields fieldset:disabled {
+  opacity: 0.6;
+}
+
+.tri-pane-shell .leave-template-preview p {
+  min-height: 96px;
+  margin: 8px 0 0;
+  padding: 12px;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 14px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: 8px;
+}
+
+.tri-pane-shell .setting-sheet.verification-success-sheet {
+  width: min(620px, 100%);
+  max-height: min(760px, calc(100% - 20px));
+}
+
+.tri-pane-shell .verification-success-body {
+  display: grid;
+  gap: 10px;
+}
+
+.tri-pane-shell .verification-success-body .nm-form-list {
+  overflow: hidden;
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-radius: 18px;
+}
+
+.tri-pane-shell .verification-success-body textarea {
+  min-height: 116px;
+  resize: vertical;
+}
+
+.tri-pane-shell .verification-success-empty {
+  margin: 0;
+  padding: 20px 14px;
+  color: var(--nm-setting-value, #5a4f3d);
+  font-size: 13px;
+  text-align: center;
+}
+
+.tri-pane-shell .verification-success-preview {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-radius: 18px;
+}
+
+.tri-pane-shell .verification-success-preview > strong {
+  margin: 0;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.tri-pane-shell .verification-success-preview > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tri-pane-shell .verification-success-preview span {
+  min-width: 0;
+  min-height: 38px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 0 10px;
+  color: #1876a6;
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: 11px;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .verification-success-sheet .nm-setting-sheet-actions .primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+@media (max-width: 900px) {
+
+  .tri-pane-shell .setting-sheet.verification-success-sheet {
+    max-height: calc(100svh - 12px);
+  }
+}
+
+.tri-pane-shell .group-guard-settings {
+  display: grid;
+  gap: 12px;
+}
+
+.tri-pane-shell .group-guard-settings > .error-text {
+  margin: 0 9px;
+}
+
+.tri-pane-shell .group-guard-mode-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 9px;
+}
+
+.tri-pane-shell .group-guard-mode {
+  min-width: 0;
+  min-height: 68px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  color: var(--nm-text);
+  text-align: left;
+  background: var(--nm-setting-bg);
+  border: 0;
+  border-radius: 18px;
+  transition: background-color 0.2s, transform 0.16s;
+}
+
+.tri-pane-shell .group-guard-mode:hover,
+.tri-pane-shell .group-guard-mode:focus-visible {
+  background: var(--nm-setting-hover);
+}
+
+.tri-pane-shell .group-guard-mode.active {
+  background: var(--nm-link);
+  box-shadow: 0 0 8px rgba(232, 185, 35, 0.18);
+}
+
+.tri-pane-shell .group-guard-mode:active {
+  transform: scale(0.985);
+}
+
+.tri-pane-shell .group-guard-mode:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.tri-pane-shell .group-guard-mode > span:nth-child(2) {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.tri-pane-shell .group-guard-mode strong,
+.tri-pane-shell .group-guard-mode small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .group-guard-mode strong {
+  color: var(--nm-setting-title);
+  font-size: 14px;
+  font-weight: 430;
+}
+
+.tri-pane-shell .group-guard-mode small {
+  color: var(--nm-text);
+  font-size: 11.5px;
+  opacity: 0.68;
+}
+
+.tri-pane-shell .group-guard-mode-icon {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  background: var(--nm-setting-hover);
+  border-radius: 9px;
+}
+
+.tri-pane-shell .group-guard-mode.active .group-guard-mode-icon {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.tri-pane-shell .group-guard-toolbar {
+  margin: 4px 9px 0;
+}
+
+.tri-pane-shell .group-guard-request-list {
+  margin: 0 9px 13px;
+  overflow: hidden;
+  border-radius: 20px;
+}
+
+.tri-pane-shell .group-guard-request-title {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.tri-pane-shell .group-guard-request-title strong,
+.tri-pane-shell .group-guard-request-title small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .group-guard-request-title small {
+  color: var(--nm-text);
+  font-size: 11.5px;
+  opacity: 0.66;
+}
+
+.tri-pane-shell .group-guard-request-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.tri-pane-shell .group-guard-request-meta > span {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  padding: 8px 9px;
+  background: var(--nm-setting-hover);
+  border-radius: 8px;
+}
+
+.tri-pane-shell .group-guard-request-meta small,
+.tri-pane-shell .group-guard-request-meta strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .group-guard-request-meta small {
+  color: var(--nm-text);
+  font-size: 10.5px;
+  opacity: 0.62;
+}
+
+.tri-pane-shell .group-guard-request-meta strong {
+  color: var(--nm-setting-title);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.tri-pane-shell .group-guard-request footer {
+  justify-content: flex-end;
+}
+
+.tri-pane-shell .group-guard-empty {
+  margin: 0;
+  border-radius: 20px;
+}
+
+@media (max-width: 760px) {
+  .tri-pane-shell .group-guard-mode-list,
+  .tri-pane-shell .group-guard-request-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .tri-pane-shell .group-guard-mode strong,
+  .tri-pane-shell .group-guard-mode small {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 900px) {
+
+  .tri-pane-shell .setting-sheet.verification-success-sheet {
+    max-height: calc(100svh - 16px);
+    width: min(100%, 560px);
+    max-height: calc(100dvh - 16px);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .tri-pane-shell .verification-success-preview span {
+    color: var(--nm-text, #1a1a1a);
+    background: var(--nm-link, #e8b923);
+  }
+  .tri-pane-shell .setting-sheet.verification-success-sheet {
+    display: flex;
+    flex-direction: column;
+    width: min(560px, calc(100vw - 24px));
+    max-width: 100%;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    overflow: hidden;
+    border-radius: 20px;
+    box-sizing: border-box;
+  }
+}

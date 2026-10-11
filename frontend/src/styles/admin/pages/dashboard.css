@@ -1,0 +1,300 @@
+/* admin/pages/dashboard: rules retain their relative source order. */
+.stat-card {
+  background: var(--admin-surface);
+  border: 1px solid rgba(255, 255, 255, 0.74);
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(92, 76, 42, 0.08);
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.stat-card {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+}
+
+.stat-card span {
+  color: var(--admin-muted, #5c6f73);
+}
+
+.stat-card strong {
+  font-size: 30px;
+  line-height: 1;
+}
+
+@media (max-width: 900px) {
+
+  .stat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tri-pane-shell .stat-grid {
+  margin: 0 9px 13px;
+  gap: 9px;
+}
+
+.tri-pane-shell .stat-card {
+  background: var(--nm-setting-bg);
+  border: 0;
+  border-radius: 20px;
+  box-shadow: none;
+}
+
+.stat-grid {
+  margin: 0 9px;
+  gap: 9px;
+}
+
+.stat-card {
+  background: var(--admin-panel);
+  border: 0;
+  border-radius: 20px;
+  box-shadow: none;
+  animation: nm-list-in 0.34s cubic-bezier(0.175, 0.885, 0.32, 1.12) both;
+  min-height: 92px;
+}
+
+.stat-card strong {
+  font-weight: var(--font-weight-bold);
+}
+
+.tri-pane-shell .dashboard-section-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0 9px 12px;
+  padding: 5px;
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.tri-pane-shell .dashboard-section-tabs > button {
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  color: var(--nm-setting-value, #5a4f3d);
+  text-align: center;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.4;
+  background: transparent;
+  border: 0;
+  border-radius: 15px;
+  transition: background-color 0.18s, transform 0.16s;
+}
+
+.tri-pane-shell .dashboard-section-tabs > button > svg {
+  flex-shrink: 0;
+}
+
+.tri-pane-shell .dashboard-page .review-queue article p {
+  overflow-wrap: anywhere;
+}
+
+.tri-pane-shell .dashboard-section-tabs > button:hover,
+.tri-pane-shell .dashboard-section-tabs > button:focus-visible {
+  background: var(--nm-setting-hover, #f0ebe0);
+  outline: 0;
+}
+
+.tri-pane-shell .dashboard-section-tabs > button:active {
+  transform: scale(0.99);
+}
+
+.tri-pane-shell .dashboard-section-tabs > button.active {
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-link, #e8b923);
+}
+
+.tri-pane-shell .dashboard-section-tabs span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.tri-pane-shell .dashboard-section-tabs strong,
+.tri-pane-shell .dashboard-section-tabs small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .dashboard-section-tabs strong {
+  color: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.tri-pane-shell .dashboard-section-tabs small {
+  color: inherit;
+  font-size: 11.5px;
+  opacity: 0.68;
+}
+
+.tri-pane-shell .dashboard-panel-view {
+  animation: nm-content-rise 0.24s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+}
+
+.tri-pane-shell .dashboard-verification-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.tri-pane-shell .moderation-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 9px 12px;
+}
+
+.tri-pane-shell .moderation-stat {
+  min-width: 0;
+  min-height: 92px;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  color: var(--nm-setting-value, #5a4f3d);
+  text-align: left;
+  background: var(--admin-panel, var(--nm-setting-bg, #f7f5f0));
+  border: 0;
+  border-radius: 20px;
+  box-shadow: none;
+  transition: background-color 0.18s, transform 0.16s;
+}
+
+.tri-pane-shell .moderation-stat:hover,
+.tri-pane-shell .moderation-stat:focus-visible {
+  background: var(--nm-setting-hover, #f0ebe0);
+  outline: 0;
+}
+
+.tri-pane-shell .moderation-stat:active {
+  transform: scale(0.99);
+}
+
+.tri-pane-shell .moderation-stat.active {
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-link, #e8b923);
+}
+
+.tri-pane-shell .moderation-stat-icon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: var(--nm-setting-title, #3e3525);
+  background: var(--admin-accent, var(--nm-link, #e8b923));
+  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+}
+
+.tri-pane-shell .moderation-stat.active .moderation-stat-icon {
+  background: rgba(255, 255, 255, 0.48);
+}
+
+.tri-pane-shell .moderation-stat-copy {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.tri-pane-shell .moderation-stat-copy small,
+.tri-pane-shell .moderation-stat-copy em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .moderation-stat-copy small {
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 13.5px;
+}
+
+.tri-pane-shell .moderation-stat-copy strong {
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.tri-pane-shell .moderation-stat-copy em {
+  grid-column: 1 / -1;
+  color: var(--nm-setting-value, #5a4f3d);
+  font-size: 11.5px;
+  font-style: normal;
+  opacity: 0.68;
+}
+
+@media (max-width: 520px) {
+  .tri-pane-shell .dashboard-section-tabs small {
+    display: none;
+  }
+
+  .tri-pane-shell .dashboard-section-tabs > button {
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .tri-pane-shell .dashboard-section-tabs strong {
+    font-size: 12px;
+  }
+
+  .tri-pane-shell .moderation-stat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tri-pane-shell .dashboard-verification-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tri-pane-shell .dashboard-panel-view {
+    animation: none;
+  }
+}
+
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+
+  .tri-pane-shell .dashboard-panel-view {
+    animation: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .tri-pane-shell .stat-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    margin: 0 8px 8px;
+  }
+
+  .tri-pane-shell .stat-card {
+    padding: 12px 14px;
+    border-radius: 16px;
+  }
+
+  .tri-pane-shell .stat-card strong {
+    font-size: 24px;
+  }
+  .tri-pane-shell .dashboard-panel-view {
+    padding: 0 8px;
+  }
+}

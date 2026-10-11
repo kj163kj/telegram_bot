@@ -1,0 +1,388 @@
+/* admin/pages/profile: rules retain their relative source order. */
+.profile-avatar {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: #ffffff;
+  background: var(--admin-accent-2);
+  border-radius: 50%;
+}
+
+.tri-pane-shell .root-account-actions .profile-nav {
+  width: calc(100% - 18px);
+  margin: 0 9px;
+}
+
+.tri-pane-shell .profile-manager {
+  min-height: 0;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 9px 14px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.tri-pane-shell .profile-manager::-webkit-scrollbar {
+  display: none;
+}
+
+.tri-pane-shell .profile-summary {
+  min-height: 72px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-radius: 18px;
+}
+
+.tri-pane-shell .profile-avatar {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  color: #2f260f;
+  background: var(--nm-link, #e8b923);
+  border-radius: 50%;
+}
+
+.tri-pane-shell .profile-summary strong,
+.tri-pane-shell .profile-summary small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .profile-summary strong {
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 17px;
+  font-weight: 520;
+}
+
+.tri-pane-shell .profile-summary small {
+  margin-top: 3px;
+  font-size: 12.4px;
+  opacity: 0.64;
+}
+
+.tri-pane-shell .profile-message {
+  margin: 0;
+  padding: 9px 11px;
+  background: rgba(255, 255, 255, 0.65);
+  border-radius: 12px;
+}
+
+.tri-pane-shell .profile-feedback {
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  color: var(--nm-setting-title, #3e3525);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(232, 185, 35, 0.22);
+  border-radius: 14px;
+}
+
+.tri-pane-shell .profile-feedback > svg {
+  color: #9a7612;
+}
+
+.tri-pane-shell .profile-feedback strong,
+.tri-pane-shell .profile-feedback small {
+  display: block;
+}
+
+.tri-pane-shell .profile-feedback strong {
+  font-size: 14px;
+  font-weight: 520;
+}
+
+.tri-pane-shell .profile-feedback small {
+  margin-top: 2px;
+  font-size: 12.2px;
+  opacity: 0.66;
+}
+
+.tri-pane-shell .profile-security-section {
+  overflow: hidden;
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-radius: 18px;
+}
+
+.tri-pane-shell .profile-security-section > header {
+  min-height: 58px;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .profile-security-section > header > span {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  background: var(--nm-link, #e8b923);
+  border-radius: 8px;
+}
+
+.tri-pane-shell .profile-security-section header strong,
+.tri-pane-shell .profile-security-section header small {
+  display: block;
+}
+
+.tri-pane-shell .profile-security-section header strong {
+  font-size: 15.5px;
+  font-weight: 480;
+}
+
+.tri-pane-shell .profile-security-section header small {
+  margin-top: 2px;
+  font-size: 12.2px;
+  opacity: 0.62;
+}
+
+.tri-pane-shell .profile-password-form {
+  display: grid;
+  gap: 0;
+}
+
+.tri-pane-shell .profile-password-form label {
+  min-height: 60px;
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .profile-password-form label > span {
+  font-size: 14px;
+  color: var(--nm-setting-title, #3e3525);
+}
+
+.tri-pane-shell .profile-password-form input,
+.tri-pane-shell .passkey-bind-row input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  color: var(--nm-text, #1a1a1a);
+  font-size: 14.5px;
+  background: rgba(255, 255, 255, 0.68);
+  border: 0;
+  border-radius: 13px;
+  outline: none;
+}
+
+.tri-pane-shell .profile-password-form input:focus,
+.tri-pane-shell .passkey-bind-row input:focus {
+  box-shadow: 0 0 0 2px rgba(232, 185, 35, 0.38);
+}
+
+.tri-pane-shell .profile-password-form > .primary-button {
+  width: auto;
+  min-height: 40px;
+  margin: 10px 12px;
+  border-radius: 20px;
+}
+
+.tri-pane-shell .passkey-bind-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .passkey-bind-row .primary-button {
+  min-width: 104px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+}
+
+.tri-pane-shell .passkey-list {
+  display: grid;
+}
+
+.tri-pane-shell .passkey-item {
+  min-height: 60px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .passkey-item:last-child {
+  border-bottom: 0;
+}
+
+.tri-pane-shell .passkey-item-icon {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.66);
+  border-radius: 10px;
+}
+
+.tri-pane-shell .passkey-item strong,
+.tri-pane-shell .passkey-item small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .passkey-item strong {
+  font-size: 14.5px;
+  font-weight: 480;
+}
+
+.tri-pane-shell .passkey-item small {
+  margin-top: 3px;
+  font-size: 11.8px;
+  opacity: 0.62;
+}
+
+.tri-pane-shell .passkey-item .icon-button {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 50%;
+}
+
+.tri-pane-shell .passkey-empty {
+  margin: 0;
+  padding: 18px 12px;
+  font-size: 13px;
+  text-align: center;
+  opacity: 0.58;
+}
+
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell.profile-mode {
+    position: relative;
+    flex-direction: column;
+    width: 100%;
+    height: auto;
+    min-height: 100svh;
+    overflow: visible;
+  }
+
+  .tri-pane-shell.profile-mode .profile-manager {
+    overflow: visible;
+  }
+
+  .tri-pane-shell .root-account-actions .profile-nav {
+    width: auto;
+    margin: 0;
+  }
+
+  .tri-pane-shell .profile-password-form label {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+
+  .tri-pane-shell .passkey-bind-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tri-pane-shell .mobile-profile-logout {
+  display: none;
+}
+
+@media (max-width: 900px) {
+
+  .tri-pane-shell .profile-pane-header {
+    grid-template-columns: 34px minmax(0, 1fr) 38px;
+  }
+
+  .tri-pane-shell .mobile-profile-logout {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    background: var(--nm-setting-bg, #f7f5f0);
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.16s;
+    color: #9b3d35;
+  }
+
+  .tri-pane-shell .mobile-profile-logout:hover,
+  .tri-pane-shell .mobile-profile-logout:focus-visible {
+    background: rgba(155, 61, 53, 0.1);
+  }
+
+  .tri-pane-shell .mobile-profile-logout:active {
+    transform: scale(0.9);
+  }
+
+  .tri-pane-shell.profile-mode .profile-manager {
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .admin-shell.tri-pane-shell.profile-mode {
+    position: fixed;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .admin-shell.tri-pane-shell.profile-mode .profile-manager {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-shell.tri-pane-shell.profile-mode .profile-manager > * {
+    min-width: 0;
+    flex: 0 0 auto;
+  }
+
+  .tri-pane-shell .profile-password-form,
+  .tri-pane-shell .profile-password-form label,
+  .tri-pane-shell .profile-password-form input,
+  .tri-pane-shell .profile-password-form > .primary-button {
+    min-width: 0;
+  }
+
+  .tri-pane-shell .profile-password-form label {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .tri-pane-shell .profile-password-form > .primary-button {
+    width: calc(100% - 24px);
+    flex: 0 0 auto;
+  }
+}

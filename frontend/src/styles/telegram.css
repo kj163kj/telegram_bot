@@ -1,4 +1,4 @@
-/* When running inside Telegram WebApp, match theme */
+/* telegram: rules retain their relative source order. */
 .telegram-webapp [data-webapp-viewport="true"] {
   background: var(--tg-theme-bg-color, #ffffff);
   color: var(--tg-theme-text-color, #1a1a1a);
@@ -14,3 +14,11 @@
   color: var(--tg-theme-text-color, #1a1a1a);
 }
 
+@media (max-width: 900px) {
+  .telegram-webapp .tri-pane-shell .primary-button,
+  .telegram-webapp .verify-shell .primary-button,
+  .telegram-webapp .primary-button {
+    color: var(--nm-text, #1a1a1a);
+    background: var(--nm-link, #e8b923);
+  }
+}

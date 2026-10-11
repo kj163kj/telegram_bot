@@ -1,0 +1,217 @@
+/* admin/pages/settings: rules retain their relative source order. */
+.tri-pane-shell .captcha-provider-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  overflow: visible;
+  background: transparent;
+  border-radius: 0;
+}
+
+.tri-pane-shell .captcha-provider-cell {
+  min-width: 0;
+  margin: 0;
+}
+
+.tri-pane-shell .captcha-provider-button {
+  width: 100%;
+  min-width: 0;
+  min-height: 64px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 10px;
+  color: var(--nm-text);
+  text-align: left;
+  background: var(--nm-setting-bg);
+  border: 0;
+  border-radius: 18px;
+  box-sizing: border-box;
+  transition: background-color 0.2s, box-shadow 0.2s, transform 0.16s;
+}
+
+.tri-pane-shell .captcha-provider-button:hover,
+.tri-pane-shell .captcha-provider-button:focus-visible {
+  background: var(--nm-setting-hover);
+}
+
+.tri-pane-shell .captcha-provider-button.active {
+  background: var(--nm-link);
+  box-shadow: 0 0 8px rgba(232, 185, 35, 0.18);
+}
+
+.tri-pane-shell .captcha-provider-button:active {
+  transform: scale(0.985);
+}
+
+.tri-pane-shell .captcha-provider-button > span:nth-child(2) {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.tri-pane-shell .captcha-provider-button strong {
+  overflow: hidden;
+  color: var(--nm-setting-title);
+  font-size: 15.5px;
+  font-weight: 330;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .captcha-provider-button small {
+  overflow: hidden;
+  color: var(--nm-text);
+  font-size: 12px;
+  line-height: 1.25;
+  opacity: 0.68;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .captcha-provider-icon {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  color: var(--nm-text);
+  background: var(--nm-setting-hover);
+  border-radius: 9px;
+}
+
+.tri-pane-shell .captcha-provider-button.active .captcha-provider-icon {
+  background: rgba(255, 255, 255, 0.52);
+}
+
+.tri-pane-shell .ai-model-settings {
+  width: min(760px, calc(100% - 18px));
+  display: grid;
+  gap: 9px;
+  margin: 0 auto;
+}
+
+.tri-pane-shell .ai-model-list {
+  margin: 0;
+  overflow: hidden;
+  border-radius: 20px;
+}
+
+.tri-pane-shell .ai-model-card footer {
+  justify-content: flex-end;
+}
+
+.tri-pane-shell .ai-model-empty {
+  margin: 0;
+}
+
+.tri-pane-shell .ai-model-sheet .nm-toggle-row {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .tri-pane-shell .captcha-provider-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tri-pane-shell .bulk-settings-page > fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+}
+
+.tri-pane-shell .bulk-settings-page .nm-form-item {
+  grid-template-columns: 20px minmax(0, 1fr);
+  min-height: 54px;
+  overflow-wrap: anywhere;
+}
+
+.tri-pane-shell .bulk-settings-page .nm-form-item input[type="checkbox"] {
+  -webkit-appearance: checkbox;
+  appearance: auto;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  border-radius: 3px;
+  accent-color: var(--nm-accent, #eabb17);
+}
+
+.tri-pane-shell .appearance-settings-list {
+  gap: 12px;
+  margin: 0 9px;
+}
+
+.tri-pane-shell .appearance-setting-group {
+  display: grid;
+  gap: 0;
+  overflow: hidden;
+  border-radius: 20px;
+}
+
+.tri-pane-shell .appearance-setting-group .setting-row {
+  margin: 0;
+}
+
+.tri-pane-shell .appearance-upload-input {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tri-pane-shell .appearance-preview {
+  min-height: 86px;
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-radius: 22px;
+}
+
+.tri-pane-shell .appearance-preview-logo {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-link, #e8b923);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.68) inset, 0 8px 22px rgba(232, 185, 35, 0.18);
+}
+
+.tri-pane-shell .appearance-preview-logo img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.tri-pane-shell .appearance-preview strong {
+  display: block;
+  overflow: hidden;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 24px;
+  font-weight: 430;
+  line-height: 1.05;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tri-pane-shell .appearance-preview small {
+  display: block;
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--nm-setting-value, #5a4f3d);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

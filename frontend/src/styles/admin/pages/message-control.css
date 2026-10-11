@@ -1,0 +1,114 @@
+/* admin/pages/message-control: rules retain their relative source order. */
+.tri-pane-shell .message-control-page {
+  min-height: 0;
+}
+
+.tri-pane-shell .message-control-feedback {
+  min-height: 42px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  margin: 0 9px 9px;
+  padding: 7px 10px;
+  color: #3e3525;
+  background: rgba(232, 185, 35, 0.14);
+  border: 1px solid rgba(232, 185, 35, 0.24);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.tri-pane-shell .message-control-feedback > svg {
+  color: #8e6c0c;
+}
+
+.tri-pane-shell .message-control-feedback.error {
+  color: #7a2d25;
+  background: rgba(183, 75, 62, 0.08);
+  border-color: rgba(183, 75, 62, 0.18);
+}
+
+.tri-pane-shell .message-control-feedback.error > svg {
+  color: #a54438;
+}
+
+.tri-pane-shell .message-control-overview,
+.tri-pane-shell .message-control-detail {
+  width: min(760px, 100%);
+  margin: 0 auto;
+}
+
+.tri-pane-shell .message-control-detail {
+  display: grid;
+  gap: 9px;
+  padding: 0 9px 20px;
+}
+
+.tri-pane-shell .message-control-detail-header {
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+  padding: 4px 2px;
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .message-control-detail-header .icon-button {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.tri-pane-shell .message-control-detail-header h2 {
+  margin: 0;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 18px;
+  font-weight: 450;
+}
+
+.tri-pane-shell .message-control-section-label {
+  display: block;
+  margin: 5px 0 -2px;
+  padding: 0 10px;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 13.5px;
+  font-weight: 480;
+}
+
+.tri-pane-shell .message-control-note {
+  margin: 0;
+  padding: 0 10px 3px;
+  color: var(--nm-setting-value, #5a4f3d);
+  font-size: 12.8px;
+  line-height: 1.55;
+}
+
+.tri-pane-shell .message-control-toggle-list .setting-row {
+  min-height: 50px;
+}
+
+.tri-pane-shell .message-control-toggle-list .setting-copy strong {
+  font-size: 15px;
+}
+
+.tri-pane-shell .message-control-toggle-list .setting-toggle-value {
+  min-width: 104px;
+}
+
+@media (max-width: 760px) {
+  .tri-pane-shell .message-control-detail {
+    width: 100%;
+    padding: 0 8px 18px;
+  }
+
+  .tri-pane-shell .message-control-toggle-list .setting-toggle-value {
+    min-width: 52px;
+  }
+
+  .tri-pane-shell .message-control-toggle-list .setting-toggle-value > span:first-child {
+    display: none;
+  }
+}

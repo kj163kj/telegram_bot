@@ -1,0 +1,680 @@
+/* admin/shell: rules retain their relative source order. */
+.admin-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 230px 300px minmax(0, 1fr);
+  color: var(--admin-text);
+  background: var(--admin-bg);
+}
+
+.tri-pane-shell {
+  grid-template-columns: 230px 300px minmax(0, 1fr);
+}
+
+.pane-header {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+}
+
+.pane-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  color: #201800;
+  background: #e5b526;
+  border-radius: 8px;
+}
+
+.pane-header strong,
+.pane-header small {
+  display: block;
+}
+
+.pane-header small {
+  color: var(--admin-muted);
+}
+
+.feature-pane {
+  min-width: 0;
+  height: 100vh;
+  overflow: auto;
+  padding: 14px;
+  background: var(--admin-bg);
+}
+
+.admin-stage {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.feature-intro {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 20px;
+  text-align: center;
+  background: var(--admin-surface);
+  border: 1px solid rgba(255, 255, 255, 0.74);
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(92, 76, 42, 0.08);
+}
+
+.feature-intro.compact-intro {
+  padding: 16px;
+}
+
+.feature-intro h1 {
+  margin: 0;
+  font-size: 21px;
+}
+
+.feature-intro p {
+  margin: 0;
+  color: var(--admin-muted);
+}
+
+@media (max-width: 900px) {
+
+  .admin-shell {
+    grid-template-columns: 1fr;
+    min-height: 100svh;
+  }
+
+  .pane-header {
+    display: none;
+  }
+
+  .feature-pane {
+    height: auto;
+    min-height: 100svh;
+    padding: 10px;
+    overflow: visible;
+  }
+}
+
+.admin-shell.tri-pane-shell:not(.has-feature-pane) {
+  background:
+    linear-gradient(90deg, transparent 0 589px, rgba(255, 255, 255, 0.18) 589px, transparent 760px),
+    var(--nm-html-background, #f7f5ee);
+}
+
+.admin-shell.tri-pane-shell.has-feature-pane .feature-pane {
+  display: flex;
+  animation: nm-frame-slide-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+}
+
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell:not(.has-feature-pane) {
+    background: var(--nm-html-background, #f7f5ee);
+  }
+}
+
+.admin-shell.tri-pane-shell {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  grid-template-columns: none;
+  gap: 9px;
+  width: 100vw;
+  height: 100vh;
+  min-height: 0;
+  padding: 9px;
+  overflow: hidden;
+  color: var(--nm-text);
+  background: var(--nm-html-background);
+  font-family: var(--app-font-family, "MiSans VF", MiSans, "PingFang SC", "Microsoft Yahei", HanHei SC, Arial, system-ui, sans-serif);
+  font-weight: 330;
+}
+
+.tri-pane-shell .feature-pane {
+  position: relative;
+  top: auto;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--nm-body-background);
+  border: 0;
+  border-radius: 24px;
+  box-shadow: var(--nm-shadow);
+  backdrop-filter: none;
+  animation: nm-frame-slide-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  flex: 1 1 auto;
+  max-width: none;
+  min-width: 430px;
+  transform-origin: left center;
+}
+
+@media (min-width: 1440px) {
+  .tri-pane-shell .feature-pane {
+    flex: 0 1 760px;
+    max-width: 760px;
+  }
+}
+
+.tri-pane-shell .pane-header {
+  z-index: 9;
+  height: 45px;
+  min-height: 45px;
+  padding: 0 12px;
+  margin: 0;
+  background-color: rgba(255, 255, 255, 0.88);
+  border: 0;
+  border-bottom: 1px solid var(--nm-setting-hover);
+  border-radius: 0;
+  box-shadow: 0 0 15px 0 rgba(0, 0, 0, 0.03);
+  backdrop-filter: blur(10px) saturate(180%);
+  display: grid;
+  grid-template-columns: 32px 1fr;
+}
+
+.tri-pane-shell .pane-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--nm-text);
+  background: var(--nm-picture-bg);
+  border-radius: 50%;
+}
+
+.tri-pane-shell .pane-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.tri-pane-shell .pane-header strong {
+  font-size: 17px;
+  font-weight: 430;
+}
+
+.tri-pane-shell .pane-header small {
+  font-size: 12px;
+  opacity: 0.66;
+}
+
+.tri-pane-shell .admin-stage {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 18px 0 18px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.tri-pane-shell .admin-stage::-webkit-scrollbar {
+  display: none;
+}
+
+.tri-pane-shell .admin-stage .feature-intro {
+  display: none;
+}
+
+.tri-pane-shell .admin-stage .page-header {
+  min-height: 40px;
+  margin: 0;
+  padding: 0 21px;
+  background: transparent;
+  border: 0;
+}
+
+.tri-pane-shell .admin-stage .page-header h1 {
+  font-size: 14.5px;
+  font-weight: 430;
+  color: var(--nm-setting-title);
+  text-transform: uppercase;
+}
+
+.tri-pane-shell .admin-stage .page-header p {
+  display: none;
+}
+
+.tri-pane-shell .ai-model-settings .nm-manager-toolbar {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: auto;
+    min-height: 100svh;
+    padding: 0;
+    gap: 0;
+    overflow: visible;
+  }
+
+  .tri-pane-shell .feature-pane {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    border-radius: 0;
+    box-shadow: none;
+    flex: none;
+    min-height: 100svh;
+  }
+
+  .tri-pane-shell .pane-header {
+    display: none;
+  }
+}
+
+.admin-shell {
+  height: 100vh;
+  min-height: 0;
+  grid-template-columns: 180px minmax(350px, 420px) minmax(420px, 1fr);
+  gap: 9px;
+  padding: 9px;
+  overflow: hidden;
+  line-height: 1.21;
+  font-family: var(--app-font-family, "MiSans VF", MiSans, "PingFang SC", "Microsoft Yahei", system-ui, sans-serif);
+  font-weight: var(--font-weight-default);
+}
+
+.feature-pane {
+  height: calc(100vh - 18px);
+  border: 0;
+  border-radius: 24px;
+  box-shadow: var(--admin-card-shadow);
+  overflow: hidden;
+  animation: nm-frame-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  padding: 0;
+  background: var(--admin-surface);
+  animation-delay: 80ms;
+}
+
+.pane-header {
+  height: 45px;
+  grid-template-columns: 32px 1fr;
+  gap: 8px;
+  padding: 0 14px;
+  background-color: rgba(255, 255, 255, 0.88);
+  border-bottom: 1px solid var(--admin-panel-2);
+  box-shadow: 0 0 15px 0 rgba(0, 0, 0, 0.03);
+  backdrop-filter: blur(10px) saturate(180%);
+}
+
+.pane-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--admin-panel-2);
+}
+
+.pane-header strong {
+  font-size: 17px;
+  font-weight: var(--font-weight-medium);
+}
+
+.pane-header small {
+  font-size: 12.5px;
+  opacity: 0.7;
+}
+
+.feature-pane::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.feature-pane {
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-stage {
+  width: 100%;
+  max-width: none;
+  flex: 1;
+  overflow: auto;
+  padding: 9px 0 18px;
+  scrollbar-width: none;
+}
+
+.admin-stage::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.feature-intro {
+  padding: 16px;
+  background: #fafaf7;
+  border: 0;
+  border-bottom: 1px solid var(--admin-panel-2);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.feature-intro.compact-intro {
+  padding: 16px;
+}
+
+.feature-intro h1 {
+  font-size: 20px;
+  font-weight: var(--font-weight-bold);
+}
+
+.feature-intro p {
+  max-width: 520px;
+  font-size: 14.4px;
+  line-height: 1.6;
+  opacity: 0.73;
+}
+
+@media (max-width: 900px) {
+  .admin-shell {
+    height: auto;
+    min-height: 100svh;
+    padding: 0;
+    gap: 0;
+    overflow: visible;
+  }
+
+  .feature-pane {
+    height: auto;
+    border-radius: 0;
+    box-shadow: none;
+    min-height: 100svh;
+  }
+
+  .admin-stage {
+    padding-bottom: 18px;
+    overflow: visible;
+  }
+}
+
+.tri-pane-shell .admin-stage .nm-manager-toolbar {
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 9px 9px;
+  padding: 7px 11px;
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-setting-bg, #f7f5f0);
+  border: 0;
+  border-radius: 18px;
+  box-shadow: none;
+}
+
+.tri-pane-shell .admin-stage .nm-manager-toolbar h1 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: 17px;
+  font-weight: 430;
+  line-height: 1.12;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: none;
+}
+
+@media (max-width: 760px) {
+  .tri-pane-shell .admin-stage .nm-manager-toolbar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 6px 6px;
+    padding: 6px 10px;
+    border-radius: 14px;
+  }
+
+  .tri-pane-shell .admin-stage .nm-manager-toolbar .nm-manager-title {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .tri-pane-shell .admin-stage .nm-manager-toolbar .nm-manager-title span:last-child {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .tri-pane-shell .admin-stage .nm-manager-toolbar .nm-manager-title h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tri-pane-shell .admin-stage .nm-manager-toolbar .nm-manager-title small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: block;
+  }
+
+  .tri-pane-shell .admin-stage .nm-manager-toolbar .nm-toolbar-icon-button {
+    flex: 0 0 auto;
+    min-width: 40px;
+    height: 40px;
+  }
+}
+
+.admin-shell.tri-pane-shell {
+  grid-template-columns: none;
+  gap: 9px;
+  padding: 9px;
+  background: var(--nm-html-background, #f7f5ee);
+}
+
+.tri-pane-shell .feature-pane {
+  height: calc(100vh - 18px);
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell {
+    grid-template-columns: 1fr;
+    padding: 0;
+  }
+
+  .tri-pane-shell .feature-pane {
+    height: auto;
+    margin: 0;
+  }
+}
+
+.tri-pane-shell .admin-stage .page-header.nm-manager-toolbar {
+  min-height: 50px;
+  height: auto;
+  margin: 0 9px 9px;
+  padding: 7px 11px;
+  background: var(--nm-setting-bg, #f7f5f0);
+  border: 0;
+  border-radius: 18px;
+  box-shadow: none;
+}
+
+.tri-pane-shell .admin-stage .page-header.nm-manager-toolbar .nm-manager-title {
+  min-height: 34px;
+}
+
+.tri-pane-shell .admin-stage .page-header.nm-manager-toolbar h1 {
+  font-size: 16.5px;
+  line-height: 1.08;
+}
+
+.tri-pane-shell .admin-stage .page-header.nm-manager-toolbar .nm-manager-title small {
+  font-size: 12px;
+}
+
+.tri-pane-shell .admin-stage .page-header.nm-manager-toolbar .nm-manager-mini-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.tri-pane-shell .admin-stage .page-header.nm-manager-toolbar .nm-manager-add.primary-button {
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 17px;
+}
+
+.tri-pane-shell .admin-stage .nm-manager-toolbar .nm-toolbar-icon-button {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  background: var(--nm-setting-hover, #f0ebe0);
+  border-radius: 50%;
+}
+
+.tri-pane-shell .admin-stage .nm-manager-toolbar .badge {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0 12px;
+  border-radius: 999px;
+}
+
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    display: block;
+    padding: 0;
+    overflow: hidden;
+    background: var(--nm-html-background, #f7f5ee);
+  }
+
+  .tri-pane-shell .feature-pane {
+    position: absolute;
+    inset: calc(var(--mobile-top-bar-height) + env(safe-area-inset-top, 0px)) 0 calc(var(--mobile-root-nav-height) + env(safe-area-inset-bottom, 0px)) 0;
+    z-index: 1;
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+    max-height: none;
+    flex: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: var(--nm-body-background, #ffffff);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .admin-shell.tri-pane-shell.has-feature-pane .feature-pane {
+    display: flex;
+    animation: nm-mobile-page-in 0.24s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+  }
+
+  .tri-pane-shell .pane-header {
+    position: relative;
+    top: auto;
+    z-index: 9;
+    width: 100%;
+    height: 50px;
+    min-height: 50px;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    flex: 0 0 50px;
+    gap: 8px;
+    padding: 0 12px;
+    background: rgba(255, 255, 255, 0.92);
+    border-bottom: 0.5px solid rgba(84, 72, 52, 0.08);
+    box-shadow: 0 1px 8px rgba(43, 35, 20, 0.03);
+    backdrop-filter: blur(12px) saturate(150%);
+    font-size: 15px;
+  }
+
+  .tri-pane-shell .admin-stage {
+    min-height: 0;
+    padding: 9px 0 18px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tri-pane-shell .feature-pane {
+    overscroll-behavior: none;
+  }
+}
+
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+  .admin-shell.tri-pane-shell.has-feature-pane .feature-pane {
+    animation: none;
+  }
+
+  .tri-pane-shell .feature-pane {
+    animation: none;
+  }
+
+  .tri-pane-shell .admin-stage .admin-page {
+    animation: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell {
+    padding-bottom: calc(var(--mobile-tap-min) + 24px + var(--safe-area-bottom));
+  }
+  .tri-pane-shell .feature-pane {
+    min-height: 100svh;
+    border-radius: 16px 16px 0 0;
+    margin-top: -8px;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+  }
+  .tri-pane-shell .admin-stage {
+    padding: 8px 0 40px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .feature-intro {
+    padding: 20px 16px;
+    border-radius: 0;
+  }
+
+  .feature-intro h1 {
+    font-size: 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  .tri-pane-shell .admin-stage {
+    -webkit-overflow-scrolling: touch;
+  }
+  .admin-shell.tri-pane-shell {
+    overscroll-behavior: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .tri-pane-shell .admin-stage .nm-manager-toolbar {
+    min-width: 0;
+  }
+
+  .tri-pane-shell .admin-stage .nm-manager-toolbar .nm-manager-title {
+    min-width: 0;
+    flex: 1 1 0;
+    overflow: hidden;
+  }
+  .admin-shell.tri-pane-shell.has-feature-pane .feature-pane {
+    position: absolute;
+    inset: calc(var(--mobile-top-bar-height) + env(safe-area-inset-top, 0px)) 0 calc(var(--mobile-root-nav-height) + env(safe-area-inset-bottom, 0px));
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    overflow: hidden;
+    border-radius: 0;
+    animation-fill-mode: none;
+  }
+
+  .tri-pane-shell .dashboard-page > .nm-manager-toolbar,
+  .tri-pane-shell .restriction-page > .nm-manager-toolbar {
+    margin-inline: 9px;
+  }
+}

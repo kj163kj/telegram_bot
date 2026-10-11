@@ -1,6 +1,51 @@
 # Production Release: 2026-10-11
 
-## Latest Release: Dashboard Layout and Historical Queue Recovery
+## Latest Release: Admin Style Optimization
+
+Frontend commit: `9e8f023e9e7d11a62a231c9473980c24051dbfd7`.
+The owner approved checkpoint 2 and explicitly requested push and production
+deployment. Released on 2026-10-11 at 12:06:51 Asia/Shanghai. API and Bot retain
+their existing images and container IDs; only frontend was recreated. No schema
+or production configuration changes were made. `.frontend-release-commit`
+records the deployed application version.
+
+This release includes the missing message-control field guard, CSS modules and
+tokens, all 12 admin style improvements, and the approved 400/600 font weights.
+The original cream/gold design is retained. Mini App styling remains unchanged.
+
+Backup directory:
+`/opt/1panel/docker/compose/telegram_bot/backups/admin-style-20261011T040432Z-9e8f023`.
+It contains a transaction-consistent database dump, source/configuration,
+uploads, previous frontend image, rollback compose/command and checksums.
+The dump restored successfully in an isolated MySQL 8.4.6 container with no
+network access; table names and migration versions matched production. Live
+writes continued, so row counts at different times were not compared. The
+temporary restore container and its volume were removed. No production data
+restore was performed.
+
+Application CI passed:
+https://github.com/kj163kj/telegram_bot/actions/runs/38110228620 .
+This includes Go/MySQL tests, race, vet, frontend build and 32 browser tests.
+Local visual verification covered 102 scenes; all 24 Mini App states had zero
+pixel/style differences. Published asset smoke checks covered 14 desktop/mobile
+scenes with no JavaScript exceptions or horizontal overflow. The login page used
+the live API; authenticated admin and quiz checks used intercepted fixtures and
+made zero production writes. Screenshots were inspected. Real Telegram group
+acceptance remains deferred by the owner.
+
+All three services are healthy. API database readiness and all 14 Bot worker
+readiness checks passed. At verification, pending/failed Telegram updates,
+pending/failed content jobs, failed deletions and unknown actions were zero.
+One pending review and one AI failure earlier in the day remain visible; this
+frontend release does not modify those records.
+
+`style-validation.tar.gz`, `smoke-results.json`, `release-result.json` and image
+metadata are preserved privately in the backup directory with checksums.
+Automatic approval review blocked cleanup of local `%TEMP%\nmstyle\`; those
+temporary files remain. Use the recorded frontend rollback command if needed;
+do not restore a live database to reverse a CSS release.
+
+## Previous Release: Dashboard Layout and Historical Queue Recovery
 
 Frontend commit: `955f3b0dda1d3b135e7a866692f76a198f127b25`.
 API/Bot remain at `8bc559669c94f7126ae0359eabb1e472f287290e`; their existing

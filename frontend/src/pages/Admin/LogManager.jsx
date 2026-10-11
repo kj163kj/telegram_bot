@@ -255,17 +255,18 @@ export default function LogManager({ chatId = 0, group }) {
       <section className="log-list">
         {!data.items?.length && <p className="muted">暂无日志</p>}
         {(data.items || []).map((item) => <LogItem item={item} key={item.id} />)}
+        {Number(data.pages || 1) > 1 && (
+          <footer className="log-pager">
+            <button className="secondary-button" type="button" onClick={() => page(-1)} disabled={Number(data.page || 1) <= 1}>
+              <ChevronLeft size={16} />上一页
+            </button>
+            <span>第 {data.page || 1} / {data.pages || 1} 页 · 共 {data.total || 0} 条</span>
+            <button className="secondary-button" type="button" onClick={() => page(1)} disabled={Number(data.page || 1) >= Number(data.pages || 1)}>
+              下一页<ChevronRight size={16} />
+            </button>
+          </footer>
+        )}
       </section>
-
-      <footer className="log-pager">
-        <button className="secondary-button" type="button" onClick={() => page(-1)} disabled={Number(data.page || 1) <= 1}>
-          <ChevronLeft size={16} />上一页
-        </button>
-        <span>第 {data.page || 1} / {data.pages || 1} 页 · 共 {data.total || 0} 条</span>
-        <button className="secondary-button" type="button" onClick={() => page(1)} disabled={Number(data.page || 1) >= Number(data.pages || 1)}>
-          下一页<ChevronRight size={16} />
-        </button>
-      </footer>
     </div>
   )
 }

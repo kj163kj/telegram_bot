@@ -241,6 +241,15 @@
   margin: 0 8px;
 }
 
+.tri-pane-shell .log-list > .muted {
+  margin: 0;
+  padding: var(--admin-space-24) var(--admin-space-16);
+  line-height: 1.5;
+  text-align: center;
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-radius: var(--admin-radius-20);
+}
+
 .tri-pane-shell .log-card {
   display: grid;
   gap: var(--admin-space-12);
@@ -327,7 +336,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--admin-space-8);
-  margin: var(--admin-space-8);
+  margin: 0;
   color: var(--nm-setting-value, #5a4f3d);
   font-size: var(--admin-font-13);
   text-align: center;

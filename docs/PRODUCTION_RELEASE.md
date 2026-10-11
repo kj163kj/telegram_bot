@@ -1,6 +1,48 @@
 # Production Release: 2026-10-11
 
-## Latest Release: Admin Style Optimization
+## Latest Release: Owner Admin Updates
+
+Frontend commit: `8f58e3cd25ad5d3cc14c83911be293063045987d`.
+Released on 2026-10-11 at 16:52:36 Asia/Shanghai at the owner's request.
+The owner's commits were already on GitHub; `git push origin main` confirmed
+the branch was current. Only frontend was recreated. API/Bot retain
+`8bc559669c94f7126ae0359eabb1e472f287290e` and their existing container IDs.
+No schema or production configuration changes were made.
+
+Includes the owner's restored font sizes/weights, command-setting version
+preservation, Passkey identity dialog, profile overflow fix, review cards,
+admin user dialog placement, question search/pagination and keyword/settings
+layout changes. This supersedes the previous release's 400/600 weight choice.
+
+Backup directory:
+`/opt/1panel/docker/compose/telegram_bot/backups/admin-owner-20261011T085127Z-8f58e3c`.
+The transaction-consistent database dump restored successfully in an isolated
+MySQL 8.4.6 container with no network access. All table names and migration
+versions matched production; live writes continued, so row counts from
+different times were not compared. Source/configuration, uploads, old frontend
+image, checksums and a frontend rollback command are preserved in that directory.
+
+Application CI passed:
+https://github.com/kj163kj/telegram_bot/actions/runs/38125436988 .
+Go/MySQL tests, race, vet, frontend build and 38 browser tests passed.
+Published asset smoke checks passed 28 desktop/mobile scenes, with no JavaScript
+exceptions or horizontal page overflow. Authenticated scenes used intercepted
+API fixtures and made no production writes. Four additional desktop/mobile
+checks covered the user editor and Passkey identity dialogs; screenshots were
+inspected. Published validation evidence and release/image metadata are saved
+in the backup directory and verified by `RELEASE_SHA256SUMS`.
+Real Telegram group acceptance remains deferred by the owner.
+
+All three services are healthy; API database and all 14 Bot task readiness
+checks passed. Pending/failed Telegram updates and content jobs, failed deletion
+tasks and unknown actions were zero. Five reviews were pending and four AI
+failures were recorded for the day. The webhook worker had five historical
+failures but a current successful heartbeat. These records were not modified.
+
+Use the backup's `rollback-command.txt` to restore the old frontend image.
+Do not restore a live database to reverse this frontend release.
+
+## Previous Release: Admin Style Optimization
 
 Frontend commit: `9e8f023e9e7d11a62a231c9473980c24051dbfd7`.
 The owner approved checkpoint 2 and explicitly requested push and production

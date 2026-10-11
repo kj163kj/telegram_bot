@@ -205,3 +205,7 @@
   --admin-surface-hover: #eee8db;
   --admin-danger-hover: #f9ddd7;
 }
+/* Admin interaction and feedback colors. */
+.admin-shell, .admin-auth-shell {
+  --admin-secondary-text: #665b49;
+}

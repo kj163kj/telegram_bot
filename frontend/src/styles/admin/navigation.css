@@ -1,12 +1,12 @@
 /* admin/navigation: rules retain their relative source order. */
 .nav-button {
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--admin-radius-8);
   min-height: 42px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--admin-space-8);
   padding: 0 16px;
   transition: transform 0.15s ease, background 0.15s ease;
 }
@@ -23,15 +23,15 @@
   height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--admin-space-12);
   padding: 14px 10px;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--admin-color-41);
   border-right: 1px solid var(--admin-line);
   backdrop-filter: blur(16px) saturate(140%);
 }
 
 .object-pane {
-  background: rgba(255, 255, 255, 0.48);
+  background: var(--admin-color-42);
 }
 
 .object-pane .groups-list,
@@ -43,7 +43,7 @@
 
 .root-section-list {
   display: grid;
-  gap: 4px;
+  gap: var(--admin-space-4);
 }
 
 .nav-button small {
@@ -55,14 +55,14 @@
   width: 100%;
   min-height: 54px;
   color: var(--admin-text);
-  background: transparent;
+  background: var(--admin-color-transparent);
   padding: 6px 10px;
-  border-radius: 8px;
+  border-radius: var(--admin-radius-8);
 }
 
 .nav-button span {
   display: grid;
-  gap: 2px;
+  gap: var(--admin-space-2);
   text-align: left;
   min-width: 0;
 }
@@ -75,13 +75,13 @@
 }
 
 .nav-button.active {
-  color: #1b1607;
+  color: var(--admin-color-43);
   background: var(--admin-accent);
-  box-shadow: 0 2px 8px rgba(202, 159, 24, 0.24);
+  box-shadow: var(--admin-shadow-19);
 }
 
 .nav-button.active small {
-  color: rgba(31, 27, 22, 0.72);
+  color: var(--admin-color-44);
 }
 
 .group-link {
@@ -90,22 +90,22 @@
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 10px;
+  gap: var(--admin-space-10);
   padding: 7px 10px;
   text-align: left;
   color: var(--admin-text);
   background: var(--admin-surface);
   border: 1px solid rgba(255, 255, 255, 0.74);
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(92, 76, 42, 0.06);
+  border-radius: var(--admin-radius-8);
+  box-shadow: var(--admin-shadow-3);
 }
 
 .group-link:hover {
-  background: #f6f1e5;
+  background: var(--admin-color-4);
 }
 
 .group-link.active {
-  background: #e5b526;
+  background: var(--admin-color-5);
 }
 
 .group-avatar {
@@ -115,17 +115,17 @@
   place-items: center;
   flex: 0 0 auto;
   border-radius: 50%;
-  color: #2c2413;
-  background: #f1eee6;
+  color: var(--admin-color-6);
+  background: var(--admin-color-7);
 }
 
 .group-link.active .group-avatar {
-  background: rgba(255, 255, 255, 0.58);
+  background: var(--admin-color-26);
 }
 
 .group-link span:not(.group-avatar) {
   display: grid;
-  gap: 2px;
+  gap: var(--admin-space-2);
   min-width: 0;
 }
 
@@ -150,24 +150,24 @@
     left: auto;
     height: auto;
     display: grid;
-    gap: 8px;
-    padding: 8px;
+    gap: var(--admin-space-8);
+    padding: var(--admin-space-8);
     border-right: 0;
     border-bottom: 1px solid var(--admin-line);
     border-radius: 0;
-    box-shadow: 0 4px 22px rgba(45, 35, 10, 0.08);
+    box-shadow: var(--admin-shadow-20);
   }
 
   .root-pane {
     top: 0;
     z-index: 30;
-    background: rgba(255, 255, 255, 0.86);
+    background: var(--admin-color-22);
   }
 
   .object-pane {
     top: 68px;
     z-index: 25;
-    background: rgba(247, 245, 238, 0.92);
+    background: var(--admin-color-45);
   }
 
   .root-pane .logout {
@@ -176,13 +176,13 @@
 
   .root-section-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    gap: var(--admin-space-6);
   }
 
   .nav-button {
     min-height: 52px;
     justify-content: center;
-    padding: 8px;
+    padding: var(--admin-space-8);
   }
 
   .nav-button span {
@@ -195,10 +195,10 @@
 
   .object-pane .settings-list {
     display: flex;
-    gap: 7px;
+    gap: var(--admin-space-7);
     overflow-x: auto;
     overflow-y: hidden;
-    padding-bottom: 2px;
+    padding-bottom: var(--admin-space-2);
     scrollbar-width: none;
   }
 
@@ -240,7 +240,7 @@
   padding: 4px 0 4px 6px;
   color: inherit;
   text-align: left;
-  background: transparent;
+  background: var(--admin-color-transparent);
   border: 0;
 }
 
@@ -263,7 +263,7 @@
   place-items: center;
   margin-inline: 4px 7px;
   color: var(--nm-setting-value, #5a4f3d);
-  background: transparent;
+  background: var(--admin-color-transparent);
   border: 0;
   border-radius: 50%;
   opacity: 0.64;
@@ -272,7 +272,7 @@
 
 .tri-pane-shell .group-pin-button:hover,
 .tri-pane-shell .group-pin-button:focus-visible {
-  background: rgba(255, 255, 255, 0.42);
+  background: var(--admin-color-46);
   opacity: 1;
 }
 
@@ -301,7 +301,7 @@
   display: grid;
   place-items: center;
   color: var(--nm-text, #1a1a1a);
-  background: transparent;
+  background: var(--admin-color-transparent);
   border: 0;
   border-radius: 50%;
   transition: background-color 0.2s, transform 0.16s;
@@ -319,7 +319,7 @@
 .tri-pane-shell .drilled-feature-list {
   flex: 1 1 auto;
   justify-content: flex-start;
-  margin-top: 9px;
+  margin-top: var(--admin-space-9);
 }
 
 .tri-pane-shell .drilled-feature-list .object-feature-button {
@@ -331,8 +331,8 @@
   .tri-pane-shell .drilled-feature-list {
     flex-direction: column;
     width: auto;
-    margin: 9px;
-    border-radius: 20px;
+    margin: var(--admin-space-9);
+    border-radius: var(--admin-radius-20);
     overflow: hidden;
   }
 
@@ -368,7 +368,7 @@
 }
 
 .tri-pane-shell .object-feature-button.active {
-  box-shadow: 0 0 8px 0 rgba(232, 185, 35, 0.25);
+  box-shadow: var(--admin-shadow-21);
 }
 
 @media (max-width: 900px) {
@@ -386,7 +386,7 @@
   height: 100%;
   padding: 0;
   overflow: visible;
-  background: transparent;
+  background: var(--admin-color-transparent);
   border: 0;
   border-radius: 0;
   box-shadow: none;
@@ -403,7 +403,7 @@
   overflow: hidden;
   background: var(--nm-body-background);
   border: 0;
-  border-radius: 24px;
+  border-radius: var(--admin-radius-24);
   box-shadow: var(--nm-shadow);
   backdrop-filter: none;
   animation: nm-frame-slide-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
@@ -430,7 +430,7 @@
 .tri-pane-shell .root-section-list {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--admin-space-3);
 }
 
 .tri-pane-shell .nav-button {
@@ -438,15 +438,15 @@
   min-height: 38px;
   padding: 0 12px;
   color: var(--nm-text);
-  background: transparent;
-  border-radius: 25px;
+  background: var(--admin-color-transparent);
+  border-radius: var(--admin-radius-25);
   transition: padding 0.4s, background-color 0.4s, transform 0.16s;
 }
 
 .tri-pane-shell .nav-button:hover,
 .tri-pane-shell .nav-button:focus-visible,
 .tri-pane-shell .nav-button.active {
-  background: rgba(245, 239, 224, 0.98);
+  background: var(--admin-color-47);
   box-shadow: none;
 }
 
@@ -461,7 +461,7 @@
 }
 
 .tri-pane-shell .nav-button strong {
-  font-size: 17px;
+  font-size: var(--admin-font-17);
   font-weight: 430;
 }
 
@@ -476,7 +476,7 @@
   flex-direction: column;
   width: calc(100% - 18px);
   min-height: 0;
-  margin: 9px;
+  margin: var(--admin-space-9);
   overflow: auto;
   scrollbar-width: none;
 }
@@ -490,8 +490,8 @@
   display: flex;
   flex-direction: column;
   width: calc(100% - 18px);
-  margin: 9px;
-  border-radius: 20px;
+  margin: var(--admin-space-9);
+  border-radius: var(--admin-radius-20);
   overflow: hidden;
   animation: nm-content-rise 0.28s cubic-bezier(0.17, 0.84, 0.44, 1) both;
 }
@@ -531,12 +531,12 @@
   width: 32px;
   height: 32px;
   flex-basis: 32px;
-  border-radius: 10px;
+  border-radius: var(--admin-radius-10);
   background: var(--nm-link);
 }
 
 .tri-pane-shell .object-feature-button.active .group-avatar {
-  background: rgba(255, 255, 255, 0.58);
+  background: var(--admin-color-26);
 }
 
 .tri-pane-shell .object-pane .groups-list::-webkit-scrollbar,
@@ -554,7 +554,7 @@
   margin: 0 0 2.3px;
   padding: 4px 6px;
   color: var(--nm-text);
-  background: transparent;
+  background: var(--admin-color-transparent);
   border: 0;
   border-radius: 28px 20px 20px 28px;
   box-shadow: none;
@@ -583,12 +583,12 @@
   color: var(--nm-text);
   background: var(--nm-picture-bg);
   border-radius: 50%;
-  font-size: 18px;
+  font-size: var(--admin-font-18);
   font-weight: 500;
 }
 
 .tri-pane-shell .group-link.active .group-avatar {
-  background: rgba(255, 255, 255, 0.58);
+  background: var(--admin-color-26);
 }
 
 .tri-pane-shell .group-link span:not(.group-avatar) {
@@ -602,14 +602,14 @@
 
 .tri-pane-shell .group-link strong {
   width: 100%;
-  font-size: 18px;
+  font-size: var(--admin-font-18);
   font-weight: 500;
 }
 
 .tri-pane-shell .group-link small {
   width: 100%;
   color: var(--nm-text);
-  font-size: 13.5px;
+  font-size: var(--admin-font-13-5);
   opacity: 0.6;
 }
 
@@ -629,8 +629,8 @@
     top: 0;
     z-index: 30;
     flex: none;
-    padding: 9px;
-    background: rgba(255, 255, 255, 0.88);
+    padding: var(--admin-space-9);
+    background: var(--admin-color-19);
     backdrop-filter: blur(10px) saturate(180%);
   }
 
@@ -652,7 +652,7 @@
     flex-direction: row;
     width: auto;
     min-height: 58px;
-    margin: 9px;
+    margin: var(--admin-space-9);
     overflow-x: auto;
     overflow-y: hidden;
   }
@@ -680,9 +680,9 @@
   .tri-pane-shell .object-feature-list .object-feature-button:last-of-type {
     width: min(64vw, 240px);
     flex: 0 0 auto;
-    border-radius: 20px;
+    border-radius: var(--admin-radius-20);
     border-bottom: 0;
-    margin-inline-end: 7px;
+    margin-inline-end: var(--admin-space-7);
   }
 
   .tri-pane-shell .object-pane .group-link {
@@ -695,7 +695,7 @@
 .object-pane {
   height: calc(100vh - 18px);
   border: 0;
-  border-radius: 24px;
+  border-radius: var(--admin-radius-24);
   box-shadow: var(--admin-card-shadow);
   overflow: hidden;
   animation: nm-frame-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
@@ -703,7 +703,7 @@
 
 .root-pane {
   padding: 12px 9px;
-  background-color: rgba(255, 255, 255, 0.92);
+  background-color: var(--admin-color-10);
   backdrop-filter: blur(12px) saturate(180%);
 }
 
@@ -714,21 +714,21 @@
 }
 
 .root-section-list {
-  gap: 3px;
-  margin-top: 6px;
+  gap: var(--admin-space-3);
+  margin-top: var(--admin-space-6);
 }
 
 .nav-button {
   min-height: 38px;
   padding: 0 12px;
-  border-radius: 25px;
+  border-radius: var(--admin-radius-25);
   transition: padding 0.4s, background-color 0.28s, transform 0.18s;
 }
 
 .nav-button:hover,
 .nav-button:focus-visible,
 .nav-button.active {
-  background: #f9f7f0;
+  background: var(--admin-color-48);
   box-shadow: none;
 }
 
@@ -746,23 +746,23 @@
 }
 
 .nav-button span {
-  gap: 1px;
+  gap: var(--admin-space-1);
 }
 
 .nav-button strong {
-  font-size: 17px;
+  font-size: var(--admin-font-17);
   font-weight: var(--font-weight-medium);
 }
 
 .nav-button small {
-  font-size: 12.5px;
+  font-size: var(--admin-font-12-5);
   opacity: 0.68;
 }
 
 .object-pane .groups-list,
 .object-pane .settings-list {
   width: calc(100% - 18px);
-  margin: 9px;
+  margin: var(--admin-space-9);
   padding: 0;
 }
 
@@ -772,7 +772,7 @@
   padding: 4px 6px;
   border: 0;
   border-radius: 28px 20px 20px 28px;
-  background: transparent;
+  background: var(--admin-color-transparent);
   box-shadow: none;
   transition: background-color 0.28s, transform 0.18s;
   animation: nm-list-in 0.38s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
@@ -799,21 +799,21 @@
   color: var(--admin-text);
   background: var(--admin-panel-2);
   border-radius: 50%;
-  font-size: 17px;
+  font-size: var(--admin-font-17);
   font-weight: var(--font-weight-bold);
 }
 
 .group-link.active .group-avatar {
-  background: rgba(255, 255, 255, 0.58);
+  background: var(--admin-color-26);
 }
 
 .group-link strong {
-  font-size: 18px;
+  font-size: var(--admin-font-18);
   font-weight: var(--font-weight-bold);
 }
 
 .group-link small {
-  font-size: 13.5px;
+  font-size: var(--admin-font-13-5);
   opacity: 0.65;
 }
 
@@ -827,7 +827,7 @@
   }
 
   .root-pane {
-    padding: 9px;
+    padding: var(--admin-space-9);
   }
 
   .object-pane {
@@ -841,7 +841,7 @@
   .object-pane .groups-list,
   .object-pane .settings-list {
     width: auto;
-    margin: 9px;
+    margin: var(--admin-space-9);
   }
 
   .object-list .group-link,
@@ -854,7 +854,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--admin-space-8);
   max-width: 100%;
 }
 
@@ -863,7 +863,7 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--admin-space-8);
   overflow: hidden;
 }
 
@@ -872,24 +872,24 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--admin-space-8);
   margin: 0 6px;
   padding: 7px 9px;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-setting-bg, #f7f5f0);
-  border-radius: 18px;
+  border-radius: var(--admin-radius-18);
 }
 
 .tri-pane-shell .object-pane-users .nm-manager-toolbar h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--admin-font-16);
   font-weight: 430;
 }
 
 .tri-pane-shell .object-pane-users .nm-manager-toolbar small {
   display: block;
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--admin-font-12);
   text-overflow: ellipsis;
   white-space: nowrap;
   opacity: 0.68;
@@ -900,8 +900,8 @@
   min-width: 98px;
   height: 34px;
   padding: 0 13px;
-  border-radius: 17px;
-  font-size: 13px;
+  border-radius: var(--admin-radius-17);
+  font-size: var(--admin-font-13);
 }
 
 .tri-pane-shell .object-pane-users .nm-manager-add svg {
@@ -909,9 +909,9 @@
 }
 
 .tri-pane-shell .object-pane-users .user-card {
-  gap: 10px;
-  padding: 12px;
-  border-radius: 20px;
+  gap: var(--admin-space-10);
+  padding: var(--admin-space-12);
+  border-radius: var(--admin-radius-20);
 }
 
 .tri-pane-shell .object-pane-users .user-card header,
@@ -922,19 +922,19 @@
 .tri-pane-shell .object-pane-users .user-card header strong {
   min-width: 0;
   overflow: hidden;
-  font-size: 16px;
+  font-size: var(--admin-font-16);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .tri-pane-shell .object-pane-users .user-card .question-options-preview {
-  gap: 6px;
+  gap: var(--admin-space-6);
 }
 
 .tri-pane-shell .object-pane-users .user-card .answer-chip {
   min-height: 27px;
   padding: 0 9px;
-  font-size: 12.5px;
+  font-size: var(--admin-font-12-5);
 }
 
 .tri-pane-shell .root-pane {
@@ -943,10 +943,10 @@
   height: calc(100vh - 18px);
   padding: 0;
   gap: 0;
-  color: #211d16;
+  color: var(--admin-color-27);
   background: var(--admin-surface, rgba(255, 255, 255, 0.92));
   border: 0;
-  border-radius: 24px;
+  border-radius: var(--admin-radius-24);
   box-shadow: var(--admin-card-shadow, 0 2px 8px 0 rgba(0, 0, 0, 0.08));
   overflow: hidden;
   backdrop-filter: blur(12px) saturate(180%);
@@ -959,8 +959,8 @@
 
 .tri-pane-shell .root-section-list {
   display: grid;
-  gap: 4px;
-  margin: 9px;
+  gap: var(--admin-space-4);
+  margin: var(--admin-space-9);
 }
 
 .tri-pane-shell .nav-button {
@@ -970,12 +970,12 @@
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
   align-items: center;
-  gap: 9px;
+  gap: var(--admin-space-9);
   padding: 0 15px;
-  color: #211d16;
-  background: transparent;
+  color: var(--admin-color-27);
+  background: var(--admin-color-transparent);
   border: 0;
-  border-radius: 24px;
+  border-radius: var(--admin-radius-24);
   box-shadow: none;
   text-align: left;
   transition: background-color 0.22s, transform 0.16s;
@@ -1011,7 +1011,7 @@
   display: block;
   overflow: hidden;
   color: inherit;
-  font-size: 19px;
+  font-size: var(--admin-font-19);
   font-weight: 330;
   line-height: 1.05;
   text-overflow: ellipsis;
@@ -1027,7 +1027,7 @@
   .tri-pane-shell .root-pane {
     height: auto;
     min-height: 0;
-    padding: 10px;
+    padding: var(--admin-space-10);
     border-right: 0;
     border-bottom: 1px solid rgba(109, 87, 46, 0.1);
   }

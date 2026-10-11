@@ -16,7 +16,7 @@
 .tri-pane-shell .policy-settings-fields .nm-form-item {
   grid-template-columns: minmax(0, 1fr) minmax(0, 140px);
   min-height: 60px;
-  font-size: 14px;
+  font-size: var(--admin-font-14);
 }
 
 .tri-pane-shell .policy-settings-fields input[type="number"],
@@ -26,7 +26,7 @@
   height: 40px;
   padding: 6px 10px;
   border: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
-  border-radius: 8px;
+  border-radius: var(--admin-radius-8);
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-input-bg, #fff);
   font: inherit;
@@ -44,7 +44,7 @@
   min-height: 20px;
   padding: 0;
   margin: 0;
-  border-radius: 3px;
+  border-radius: var(--admin-radius-3);
   accent-color: var(--nm-accent, #efb919);
 }
 
@@ -55,14 +55,14 @@
 .tri-pane-shell .leave-template-preview p {
   min-height: 96px;
   margin: 8px 0 0;
-  padding: 12px;
+  padding: var(--admin-space-12);
   color: var(--nm-setting-title, #3e3525);
-  font-size: 14px;
+  font-size: var(--admin-font-14);
   line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  background: rgba(255, 255, 255, 0.72);
-  border-radius: 8px;
+  background: var(--admin-color-41);
+  border-radius: var(--admin-radius-8);
 }
 
 .tri-pane-shell .setting-sheet.verification-success-sheet {
@@ -72,13 +72,13 @@
 
 .tri-pane-shell .verification-success-body {
   display: grid;
-  gap: 10px;
+  gap: var(--admin-space-10);
 }
 
 .tri-pane-shell .verification-success-body .nm-form-list {
   overflow: hidden;
   background: var(--nm-setting-bg, #f7f5f0);
-  border-radius: 18px;
+  border-radius: var(--admin-radius-18);
 }
 
 .tri-pane-shell .verification-success-body textarea {
@@ -90,29 +90,29 @@
   margin: 0;
   padding: 20px 14px;
   color: var(--nm-setting-value, #5a4f3d);
-  font-size: 13px;
+  font-size: var(--admin-font-13);
   text-align: center;
 }
 
 .tri-pane-shell .verification-success-preview {
   display: grid;
-  gap: 8px;
-  padding: 12px;
+  gap: var(--admin-space-8);
+  padding: var(--admin-space-12);
   background: var(--nm-setting-bg, #f7f5f0);
-  border-radius: 18px;
+  border-radius: var(--admin-radius-18);
 }
 
 .tri-pane-shell .verification-success-preview > strong {
   margin: 0;
   color: var(--nm-setting-title, #3e3525);
-  font-size: 13px;
+  font-size: var(--admin-font-13);
   font-weight: 500;
 }
 
 .tri-pane-shell .verification-success-preview > div {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--admin-space-6);
 }
 
 .tri-pane-shell .verification-success-preview span {
@@ -122,10 +122,10 @@
   place-items: center;
   overflow: hidden;
   padding: 0 10px;
-  color: #1876a6;
-  background: rgba(255, 255, 255, 0.72);
-  border-radius: 11px;
-  font-size: 13px;
+  color: var(--admin-color-49);
+  background: var(--admin-color-41);
+  border-radius: var(--admin-radius-11);
+  font-size: var(--admin-font-13);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -134,7 +134,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--admin-space-6);
 }
 
 @media (max-width: 900px) {
@@ -146,7 +146,7 @@
 
 .tri-pane-shell .group-guard-settings {
   display: grid;
-  gap: 12px;
+  gap: var(--admin-space-12);
 }
 
 .tri-pane-shell .group-guard-settings > .error-text {
@@ -156,7 +156,7 @@
 .tri-pane-shell .group-guard-mode-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--admin-space-8);
   margin: 0 9px;
 }
 
@@ -166,13 +166,13 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) 18px;
   align-items: center;
-  gap: 8px;
-  padding: 10px;
+  gap: var(--admin-space-8);
+  padding: var(--admin-space-10);
   color: var(--nm-text);
   text-align: left;
   background: var(--nm-setting-bg);
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--admin-radius-18);
   transition: background-color 0.2s, transform 0.16s;
 }
 
@@ -183,7 +183,7 @@
 
 .tri-pane-shell .group-guard-mode.active {
   background: var(--nm-link);
-  box-shadow: 0 0 8px rgba(232, 185, 35, 0.18);
+  box-shadow: var(--admin-shadow-22);
 }
 
 .tri-pane-shell .group-guard-mode:active {
@@ -198,7 +198,7 @@
 .tri-pane-shell .group-guard-mode > span:nth-child(2) {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--admin-space-3);
 }
 
 .tri-pane-shell .group-guard-mode strong,
@@ -210,13 +210,13 @@
 
 .tri-pane-shell .group-guard-mode strong {
   color: var(--nm-setting-title);
-  font-size: 14px;
+  font-size: var(--admin-font-14);
   font-weight: 430;
 }
 
 .tri-pane-shell .group-guard-mode small {
   color: var(--nm-text);
-  font-size: 11.5px;
+  font-size: var(--admin-font-11-5);
   opacity: 0.68;
 }
 
@@ -226,11 +226,11 @@
   display: grid;
   place-items: center;
   background: var(--nm-setting-hover);
-  border-radius: 9px;
+  border-radius: var(--admin-radius-9);
 }
 
 .tri-pane-shell .group-guard-mode.active .group-guard-mode-icon {
-  background: rgba(255, 255, 255, 0.5);
+  background: var(--admin-color-50);
 }
 
 .tri-pane-shell .group-guard-toolbar {
@@ -240,13 +240,13 @@
 .tri-pane-shell .group-guard-request-list {
   margin: 0 9px 13px;
   overflow: hidden;
-  border-radius: 20px;
+  border-radius: var(--admin-radius-20);
 }
 
 .tri-pane-shell .group-guard-request-title {
   min-width: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--admin-space-2);
 }
 
 .tri-pane-shell .group-guard-request-title strong,
@@ -258,23 +258,23 @@
 
 .tri-pane-shell .group-guard-request-title small {
   color: var(--nm-text);
-  font-size: 11.5px;
+  font-size: var(--admin-font-11-5);
   opacity: 0.66;
 }
 
 .tri-pane-shell .group-guard-request-meta {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
+  gap: var(--admin-space-7);
 }
 
 .tri-pane-shell .group-guard-request-meta > span {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--admin-space-3);
   padding: 8px 9px;
   background: var(--nm-setting-hover);
-  border-radius: 8px;
+  border-radius: var(--admin-radius-8);
 }
 
 .tri-pane-shell .group-guard-request-meta small,
@@ -286,13 +286,13 @@
 
 .tri-pane-shell .group-guard-request-meta small {
   color: var(--nm-text);
-  font-size: 10.5px;
+  font-size: var(--admin-font-10-5);
   opacity: 0.62;
 }
 
 .tri-pane-shell .group-guard-request-meta strong {
   color: var(--nm-setting-title);
-  font-size: 12px;
+  font-size: var(--admin-font-12);
   font-weight: 400;
 }
 
@@ -302,7 +302,7 @@
 
 .tri-pane-shell .group-guard-empty {
   margin: 0;
-  border-radius: 20px;
+  border-radius: var(--admin-radius-20);
 }
 
 @media (max-width: 760px) {
@@ -340,7 +340,7 @@
     max-height: calc(100dvh - 24px);
     margin: auto;
     overflow: hidden;
-    border-radius: 20px;
+    border-radius: var(--admin-radius-20);
     box-sizing: border-box;
   }
 }

@@ -15,8 +15,8 @@
   display: grid;
   grid-template-columns: 38px 1fr;
   align-items: center;
-  gap: 10px;
-  padding: 10px;
+  gap: var(--admin-space-10);
+  padding: var(--admin-space-10);
 }
 
 .pane-icon {
@@ -24,9 +24,9 @@
   height: 38px;
   display: grid;
   place-items: center;
-  color: #201800;
-  background: #e5b526;
-  border-radius: 8px;
+  color: var(--admin-color-3);
+  background: var(--admin-color-5);
+  border-radius: var(--admin-radius-8);
 }
 
 .pane-header strong,
@@ -42,7 +42,7 @@
   min-width: 0;
   height: 100vh;
   overflow: auto;
-  padding: 14px;
+  padding: var(--admin-space-14);
   background: var(--admin-bg);
 }
 
@@ -54,22 +54,22 @@
 .feature-intro {
   display: grid;
   justify-items: center;
-  gap: 8px;
-  padding: 20px;
+  gap: var(--admin-space-8);
+  padding: var(--admin-space-20);
   text-align: center;
   background: var(--admin-surface);
   border: 1px solid rgba(255, 255, 255, 0.74);
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(92, 76, 42, 0.08);
+  border-radius: var(--admin-radius-8);
+  box-shadow: var(--admin-shadow-1);
 }
 
 .feature-intro.compact-intro {
-  padding: 16px;
+  padding: var(--admin-space-16);
 }
 
 .feature-intro h1 {
   margin: 0;
-  font-size: 21px;
+  font-size: var(--admin-font-21);
 }
 
 .feature-intro p {
@@ -91,7 +91,7 @@
   .feature-pane {
     height: auto;
     min-height: 100svh;
-    padding: 10px;
+    padding: var(--admin-space-10);
     overflow: visible;
   }
 }
@@ -118,11 +118,11 @@
   inset: 0;
   display: flex;
   grid-template-columns: none;
-  gap: 9px;
+  gap: var(--admin-space-9);
   width: 100vw;
   height: 100vh;
   min-height: 0;
-  padding: 9px;
+  padding: var(--admin-space-9);
   overflow: hidden;
   color: var(--nm-text);
   background: var(--nm-html-background);
@@ -139,7 +139,7 @@
   overflow: hidden;
   background: var(--nm-body-background);
   border: 0;
-  border-radius: 24px;
+  border-radius: var(--admin-radius-24);
   box-shadow: var(--nm-shadow);
   backdrop-filter: none;
   animation: nm-frame-slide-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
@@ -162,11 +162,11 @@
   min-height: 45px;
   padding: 0 12px;
   margin: 0;
-  background-color: rgba(255, 255, 255, 0.88);
+  background-color: var(--admin-color-19);
   border: 0;
   border-bottom: 1px solid var(--nm-setting-hover);
   border-radius: 0;
-  box-shadow: 0 0 15px 0 rgba(0, 0, 0, 0.03);
+  box-shadow: var(--admin-shadow-6);
   backdrop-filter: blur(10px) saturate(180%);
   display: grid;
   grid-template-columns: 32px 1fr;
@@ -186,12 +186,12 @@
 }
 
 .tri-pane-shell .pane-header strong {
-  font-size: 17px;
+  font-size: var(--admin-font-17);
   font-weight: 430;
 }
 
 .tri-pane-shell .pane-header small {
-  font-size: 12px;
+  font-size: var(--admin-font-12);
   opacity: 0.66;
 }
 
@@ -219,12 +219,12 @@
   min-height: 40px;
   margin: 0;
   padding: 0 21px;
-  background: transparent;
+  background: var(--admin-color-transparent);
   border: 0;
 }
 
 .tri-pane-shell .admin-stage .page-header h1 {
-  font-size: 14.5px;
+  font-size: var(--admin-font-14-5);
   font-weight: 430;
   color: var(--nm-setting-title);
   text-transform: uppercase;
@@ -270,8 +270,8 @@
   height: 100vh;
   min-height: 0;
   grid-template-columns: 180px minmax(350px, 420px) minmax(420px, 1fr);
-  gap: 9px;
-  padding: 9px;
+  gap: var(--admin-space-9);
+  padding: var(--admin-space-9);
   overflow: hidden;
   line-height: 1.21;
   font-family: var(--app-font-family, "MiSans VF", MiSans, "PingFang SC", "Microsoft Yahei", system-ui, sans-serif);
@@ -281,7 +281,7 @@
 .feature-pane {
   height: calc(100vh - 18px);
   border: 0;
-  border-radius: 24px;
+  border-radius: var(--admin-radius-24);
   box-shadow: var(--admin-card-shadow);
   overflow: hidden;
   animation: nm-frame-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
@@ -293,11 +293,11 @@
 .pane-header {
   height: 45px;
   grid-template-columns: 32px 1fr;
-  gap: 8px;
+  gap: var(--admin-space-8);
   padding: 0 14px;
-  background-color: rgba(255, 255, 255, 0.88);
+  background-color: var(--admin-color-19);
   border-bottom: 1px solid var(--admin-panel-2);
-  box-shadow: 0 0 15px 0 rgba(0, 0, 0, 0.03);
+  box-shadow: var(--admin-shadow-6);
   backdrop-filter: blur(10px) saturate(180%);
 }
 
@@ -309,12 +309,12 @@
 }
 
 .pane-header strong {
-  font-size: 17px;
+  font-size: var(--admin-font-17);
   font-weight: var(--font-weight-medium);
 }
 
 .pane-header small {
-  font-size: 12.5px;
+  font-size: var(--admin-font-12-5);
   opacity: 0.7;
 }
 
@@ -343,8 +343,8 @@
 }
 
 .feature-intro {
-  padding: 16px;
-  background: #fafaf7;
+  padding: var(--admin-space-16);
+  background: var(--admin-color-74);
   border: 0;
   border-bottom: 1px solid var(--admin-panel-2);
   border-radius: 0;
@@ -352,17 +352,17 @@
 }
 
 .feature-intro.compact-intro {
-  padding: 16px;
+  padding: var(--admin-space-16);
 }
 
 .feature-intro h1 {
-  font-size: 20px;
+  font-size: var(--admin-font-20);
   font-weight: var(--font-weight-bold);
 }
 
 .feature-intro p {
   max-width: 520px;
-  font-size: 14.4px;
+  font-size: var(--admin-font-14-4);
   line-height: 1.6;
   opacity: 0.73;
 }
@@ -384,7 +384,7 @@
   }
 
   .admin-stage {
-    padding-bottom: 18px;
+    padding-bottom: var(--admin-space-18);
     overflow: visible;
   }
 }
@@ -394,13 +394,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--admin-space-12);
   margin: 0 9px 9px;
   padding: 7px 11px;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-setting-bg, #f7f5f0);
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--admin-radius-18);
   box-shadow: none;
 }
 
@@ -408,7 +408,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
-  font-size: 17px;
+  font-size: var(--admin-font-17);
   font-weight: 430;
   line-height: 1.12;
   text-overflow: ellipsis;
@@ -421,10 +421,10 @@
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--admin-space-8);
     margin: 0 6px 6px;
     padding: 6px 10px;
-    border-radius: 14px;
+    border-radius: var(--admin-radius-14);
   }
 
   .tri-pane-shell .admin-stage .nm-manager-toolbar .nm-manager-title {
@@ -459,8 +459,8 @@
 
 .admin-shell.tri-pane-shell {
   grid-template-columns: none;
-  gap: 9px;
-  padding: 9px;
+  gap: var(--admin-space-9);
+  padding: var(--admin-space-9);
   background: var(--nm-html-background, #f7f5ee);
 }
 
@@ -488,7 +488,7 @@
   padding: 7px 11px;
   background: var(--nm-setting-bg, #f7f5f0);
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--admin-radius-18);
   box-shadow: none;
 }
 
@@ -497,12 +497,12 @@
 }
 
 .tri-pane-shell .admin-stage .page-header.nm-manager-toolbar h1 {
-  font-size: 16.5px;
+  font-size: var(--admin-font-16-5);
   line-height: 1.08;
 }
 
 .tri-pane-shell .admin-stage .page-header.nm-manager-toolbar .nm-manager-title small {
-  font-size: 12px;
+  font-size: var(--admin-font-12);
 }
 
 .tri-pane-shell .admin-stage .page-header.nm-manager-toolbar .nm-manager-mini-icon {
@@ -513,7 +513,7 @@
 .tri-pane-shell .admin-stage .page-header.nm-manager-toolbar .nm-manager-add.primary-button {
   min-height: 34px;
   padding: 0 13px;
-  border-radius: 17px;
+  border-radius: var(--admin-radius-17);
 }
 
 .tri-pane-shell .admin-stage .nm-manager-toolbar .nm-toolbar-icon-button {
@@ -530,7 +530,7 @@
   align-items: center;
   flex: 0 0 auto;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: var(--admin-radius-999);
 }
 
 @media (max-width: 900px) {
@@ -581,13 +581,13 @@
     display: grid;
     grid-template-columns: 32px minmax(0, 1fr);
     flex: 0 0 50px;
-    gap: 8px;
+    gap: var(--admin-space-8);
     padding: 0 12px;
-    background: rgba(255, 255, 255, 0.92);
+    background: var(--admin-color-10);
     border-bottom: 0.5px solid rgba(84, 72, 52, 0.08);
-    box-shadow: 0 1px 8px rgba(43, 35, 20, 0.03);
+    box-shadow: var(--admin-shadow-15);
     backdrop-filter: blur(12px) saturate(150%);
-    font-size: 15px;
+    font-size: var(--admin-font-15);
   }
 
   .tri-pane-shell .admin-stage {
@@ -625,7 +625,7 @@
     min-height: 100svh;
     border-radius: 16px 16px 0 0;
     margin-top: -8px;
-    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--admin-shadow-28);
     overflow: hidden;
   }
   .tri-pane-shell .admin-stage {
@@ -638,7 +638,7 @@
   }
 
   .feature-intro h1 {
-    font-size: 18px;
+    font-size: var(--admin-font-18);
   }
 }
 
@@ -675,6 +675,6 @@
 
   .tri-pane-shell .dashboard-page > .nm-manager-toolbar,
   .tri-pane-shell .restriction-page > .nm-manager-toolbar {
-    margin-inline: 9px;
+    margin-inline: var(--admin-space-9);
   }
 }

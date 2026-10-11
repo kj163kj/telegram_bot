@@ -8,24 +8,24 @@
   position: relative;
   z-index: 30;
   display: grid;
-  gap: 12px;
+  gap: var(--admin-space-12);
   margin: 0 9px 9px;
-  padding: 14px;
+  padding: var(--admin-space-14);
   overflow: visible;
-  background: rgba(247, 245, 240, 0.92);
+  background: var(--admin-color-51);
 }
 
 .tri-pane-shell .log-filter-title {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--admin-space-7);
   color: var(--nm-setting-title, #3e3525);
 }
 
 .tri-pane-shell .log-filter-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--admin-space-10);
 }
 
 .tri-pane-shell .log-filter-grid label {
@@ -33,18 +33,18 @@
   min-height: 66px;
   display: grid;
   align-content: center;
-  gap: 7px;
+  gap: var(--admin-space-7);
   padding: 10px 12px;
   color: var(--nm-setting-value, #5a4f3d);
-  background: rgba(255, 255, 255, 0.58);
-  border-radius: 18px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.62);
+  background: var(--admin-color-26);
+  border-radius: var(--admin-radius-18);
+  box-shadow: var(--admin-shadow-24);
 }
 
 .tri-pane-shell .log-filter-grid label > span {
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
-  font-size: 12px;
+  font-size: var(--admin-font-12);
   font-weight: 430;
   line-height: 1;
   text-overflow: ellipsis;
@@ -58,34 +58,34 @@
   min-height: 26px;
   padding: 0;
   color: var(--nm-text, #1a1a1a);
-  background: transparent;
+  background: var(--admin-color-transparent);
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  font-size: 15px;
+  font-size: var(--admin-font-15);
   outline: 0;
 }
 
 .tri-pane-shell .log-filter-grid input::placeholder {
-  color: rgba(26, 26, 26, 0.38);
+  color: var(--admin-color-52);
 }
 
 .tri-pane-shell .log-filter-grid select {
   appearance: none;
-  padding-right: 20px;
+  padding-right: var(--admin-space-20);
   background:
     linear-gradient(45deg, transparent 50%, var(--nm-setting-value, #5a4f3d) 50%) calc(100% - 10px) 50% / 5px 5px no-repeat,
     linear-gradient(135deg, var(--nm-setting-value, #5a4f3d) 50%, transparent 50%) calc(100% - 5px) 50% / 5px 5px no-repeat;
 }
 
 .tri-pane-shell .log-filter-grid input[type="datetime-local"] {
-  color: rgba(26, 26, 26, 0.78);
+  color: var(--admin-color-53);
 }
 
 .tri-pane-shell .log-filter-grid input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   width: 16px;
   height: 16px;
-  padding: 4px;
+  padding: var(--admin-space-4);
   margin-right: -4px;
   border-radius: 50%;
   cursor: pointer;
@@ -113,11 +113,11 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: var(--admin-space-8);
   padding: 0;
   color: var(--nm-text, #1a1a1a);
   text-align: left;
-  background: transparent;
+  background: var(--admin-color-transparent);
   border: 0;
   border-radius: 0;
   font: inherit;
@@ -147,15 +147,15 @@
   max-height: min(312px, 44vh);
   display: grid;
   gap: 0;
-  padding: 6px;
+  padding: var(--admin-space-6);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   color: var(--nm-text, #1a1a1a);
   background: var(--admin-panel, #ffffff);
   border: 1px solid var(--admin-line, rgba(84, 72, 52, 0.12));
-  border-radius: 20px;
-  box-shadow: 0 12px 42px rgba(49, 39, 19, 0.18), 0 1px 0 rgba(255, 255, 255, 0.78) inset;
+  border-radius: var(--admin-radius-20);
+  box-shadow: var(--admin-shadow-25);
   scrollbar-color: rgba(90, 79, 61, 0.28) transparent;
   scrollbar-width: thin;
   animation: nm-select-pop 0.22s cubic-bezier(0, 0.76, 0.28, 0.99) both;
@@ -167,8 +167,8 @@
 }
 
 .tri-pane-shell .log-select-menu::-webkit-scrollbar-thumb {
-  background: rgba(90, 79, 61, 0.28);
-  border-radius: 5px;
+  background: var(--admin-color-54);
+  border-radius: var(--admin-radius-5);
 }
 
 .tri-pane-shell .log-select-option {
@@ -176,14 +176,14 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 24px;
   align-items: center;
-  gap: 8px;
+  gap: var(--admin-space-8);
   padding: 0 9px 0 11px;
   color: var(--nm-text, #1a1a1a);
   text-align: left;
-  background: transparent;
+  background: var(--admin-color-transparent);
   border: 0;
-  border-radius: 16px;
-  font-size: 14px;
+  border-radius: var(--admin-radius-16);
+  font-size: var(--admin-font-14);
   transition: background-color 0.16s, transform 0.14s;
 }
 
@@ -193,7 +193,7 @@
 }
 
 .tri-pane-shell .log-select-option.active {
-  background: rgba(232, 185, 35, 0.18);
+  background: var(--admin-color-55);
 }
 
 .tri-pane-shell .log-select-option:active {
@@ -221,9 +221,9 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 7px;
+  gap: var(--admin-space-7);
   padding: 0;
-  background: transparent;
+  background: var(--admin-color-transparent);
   border-radius: 0;
   color: var(--nm-setting-value, #5a4f3d);
 }
@@ -231,26 +231,26 @@
 .tri-pane-shell .log-search-input input {
   min-height: 0;
   padding: 0;
-  background: transparent;
+  background: var(--admin-color-transparent);
 }
 
 .tri-pane-shell .log-list {
   position: relative;
   z-index: 1;
   display: grid;
-  gap: 9px;
+  gap: var(--admin-space-9);
   margin: 0 9px;
 }
 
 .tri-pane-shell .log-card {
   display: grid;
-  gap: 11px;
-  padding: 14px;
+  gap: var(--admin-space-11);
+  padding: var(--admin-space-14);
   overflow: hidden;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-setting-bg, #f7f5f0);
   border: 0;
-  border-radius: 22px;
+  border-radius: var(--admin-radius-22);
   box-shadow: none;
 }
 
@@ -258,18 +258,18 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: 10px;
+  gap: var(--admin-space-10);
 }
 
 .tri-pane-shell .log-card header small {
   display: block;
-  margin-top: 4px;
+  margin-top: var(--admin-space-4);
   color: var(--nm-setting-value, #5a4f3d);
 }
 
 .tri-pane-shell .log-chip-row {
   display: flex;
-  gap: 5px;
+  gap: var(--admin-space-5);
   flex-wrap: wrap;
 }
 
@@ -278,7 +278,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--nm-setting-value, #5a4f3d);
-  font-size: 13.5px;
+  font-size: var(--admin-font-13-5);
   line-height: 1.55;
   white-space: pre-wrap;
 }
@@ -286,25 +286,25 @@
 .tri-pane-shell .log-details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  gap: var(--admin-space-7);
 }
 
 .tri-pane-shell .log-detail-pill {
   min-width: 0;
   overflow: hidden;
   display: grid;
-  gap: 4px;
+  gap: var(--admin-space-4);
   padding: 9px 10px;
   color: var(--nm-setting-value, #5a4f3d);
-  background: rgba(255, 255, 255, 0.56);
-  border-radius: 16px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.68);
+  background: var(--admin-color-56);
+  border-radius: var(--admin-radius-16);
+  box-shadow: var(--admin-shadow-26);
 }
 
 .tri-pane-shell .log-detail-pill strong {
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
-  font-size: 11px;
+  font-size: var(--admin-font-11);
   font-weight: 430;
   line-height: 1;
   text-overflow: ellipsis;
@@ -316,7 +316,7 @@
 .tri-pane-shell .log-detail-pill em {
   overflow: hidden;
   color: var(--nm-text, #1a1a1a);
-  font-size: 14px;
+  font-size: var(--admin-font-14);
   font-style: normal;
   line-height: 1.25;
   text-overflow: ellipsis;
@@ -327,10 +327,10 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 9px;
-  margin: 9px;
+  gap: var(--admin-space-9);
+  margin: var(--admin-space-9);
   color: var(--nm-setting-value, #5a4f3d);
-  font-size: 13px;
+  font-size: var(--admin-font-13);
   text-align: center;
 }
 

@@ -12,20 +12,20 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-inline-start: 10px;
+  gap: var(--admin-space-6);
+  margin-inline-start: var(--admin-space-10);
 }
 
 .tri-pane-shell .command-role-chip {
   min-height: 30px;
   padding: 6px 10px;
   color: var(--nm-setting-title, #3e3525);
-  font-size: 13px;
+  font-size: var(--admin-font-13);
   line-height: 1;
   white-space: nowrap;
-  background: rgba(255, 255, 255, 0.62);
+  background: var(--admin-color-23);
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--admin-radius-10);
   transition: background-color 0.2s, transform 0.16s, color 0.2s;
 }
 
@@ -39,7 +39,7 @@
 }
 
 .tri-pane-shell .command-role-chip.active {
-  color: #2f260f;
+  color: var(--admin-color-39);
   background: var(--nm-link, #e8b923);
 }
 
@@ -47,7 +47,7 @@
 
   .tri-pane-shell .command-role-row {
     flex-wrap: wrap;
-    row-gap: 8px;
+    row-gap: var(--admin-space-8);
   }
 
   .tri-pane-shell .command-role-row .setting-copy {
@@ -56,7 +56,7 @@
 
   .tri-pane-shell .command-role-actions {
     width: 100%;
-    margin-inline-start: 32px;
+    margin-inline-start: var(--admin-space-32);
   }
 
   .tri-pane-shell .command-role-chip {
@@ -77,8 +77,8 @@
     width: calc(100% - 36px);
     justify-content: flex-start;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-inline-start: 36px;
+    gap: var(--admin-space-6);
+    margin-inline-start: var(--admin-space-36);
   }
 
   .tri-pane-shell .command-role-chip,
@@ -88,6 +88,6 @@
     min-height: 34px;
     flex: 0 0 auto;
     padding: 0 9px;
-    font-size: 12px;
+    font-size: var(--admin-font-12);
   }
 }

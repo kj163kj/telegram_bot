@@ -2,19 +2,19 @@
 .login-panel {
   background: var(--admin-surface);
   border: 1px solid rgba(255, 255, 255, 0.74);
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(92, 76, 42, 0.08);
+  border-radius: var(--admin-radius-8);
+  box-shadow: var(--admin-shadow-1);
   display: grid;
-  gap: 16px;
-  padding: 28px;
+  gap: var(--admin-space-16);
+  padding: var(--admin-space-28);
   max-width: 420px;
 }
 
 .setup-header {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
-  padding-bottom: 24px;
+  gap: var(--admin-space-14);
+  padding-bottom: var(--admin-space-24);
   border-bottom: 1px solid #e6e4dc;
 }
 
@@ -26,14 +26,14 @@
   flex: 0 0 auto;
   color: var(--nm-text);
   background: var(--nm-link);
-  border-radius: 13px;
+  border-radius: var(--admin-radius-13);
 }
 
 .setup-kicker {
   display: block;
-  margin-bottom: 3px;
+  margin-bottom: var(--admin-space-3);
   color: var(--nm-setting-title);
-  font-size: 12px;
+  font-size: var(--admin-font-12);
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -41,19 +41,19 @@
 .setup-header h1 {
   margin: 0;
   color: var(--nm-text);
-  font-size: 24px;
+  font-size: var(--admin-font-24);
 }
 
 .setup-header p {
   margin: 6px 0 0;
   color: var(--nm-text);
   opacity: 0.66;
-  font-size: 13px;
+  font-size: var(--admin-font-13);
 }
 
 .setup-section {
   display: grid;
-  gap: 14px;
+  gap: var(--admin-space-14);
   padding: 22px 0;
   border-bottom: 1px solid var(--nm-setting-border);
 }
@@ -61,18 +61,18 @@
 .setup-section-title {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--admin-space-10);
   color: var(--nm-setting-title);
 }
 
 .setup-section-title > span {
   display: grid;
-  gap: 3px;
+  gap: var(--admin-space-3);
 }
 
 .setup-section-title strong {
   color: var(--nm-setting-title);
-  font-size: 14px;
+  font-size: var(--admin-font-14);
 }
 
 .setup-section-title small,
@@ -80,15 +80,15 @@
 .setup-note {
   color: var(--nm-text);
   opacity: 0.62;
-  font-size: 12px;
+  font-size: var(--admin-font-12);
   line-height: 1.5;
 }
 
 .setup-field {
   display: grid;
-  gap: 7px;
+  gap: var(--admin-space-7);
   color: var(--nm-setting-title);
-  font-size: 13px;
+  font-size: var(--admin-font-13);
   font-weight: 600;
 }
 
@@ -97,7 +97,7 @@
   min-height: 44px;
   padding: 0 13px;
   border: 1px solid rgba(84, 72, 52, 0.18);
-  border-radius: 10px;
+  border-radius: var(--admin-radius-10);
   outline: 0;
   background: var(--nm-body-background);
   color: var(--nm-text);
@@ -107,12 +107,12 @@
 .setup-field input:focus,
 .setup-field select:focus {
   border-color: var(--nm-link);
-  box-shadow: 0 0 0 3px rgba(232, 185, 35, 0.2);
+  box-shadow: var(--admin-shadow-2);
 }
 
 .setup-provider-options {
   display: grid;
-  gap: 8px;
+  gap: var(--admin-space-8);
 }
 
 .setup-provider-option {
@@ -120,12 +120,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: var(--admin-space-14);
   padding: 10px 13px;
   color: var(--nm-text);
   background: var(--nm-setting-bg);
   border: 1px solid transparent;
-  border-radius: 14px;
+  border-radius: var(--admin-radius-14);
   text-align: left;
   transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.16s ease;
 }
@@ -133,7 +133,7 @@
 .setup-provider-option:hover,
 .setup-provider-option:focus-visible {
   background: var(--nm-setting-hover);
-  border-color: rgba(232, 185, 35, 0.35);
+  border-color: var(--admin-color-1);
   outline: 0;
 }
 
@@ -149,18 +149,18 @@
 .setup-provider-copy {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--admin-space-3);
 }
 
 .setup-provider-copy strong {
   color: var(--nm-setting-title);
-  font-size: 14px;
+  font-size: var(--admin-font-14);
   font-weight: 600;
 }
 
 .setup-provider-copy small {
   color: var(--nm-text);
-  font-size: 12px;
+  font-size: var(--admin-font-12);
   font-weight: 400;
   opacity: 0.64;
 }
@@ -172,19 +172,19 @@
   place-items: center;
   flex: 0 0 auto;
   color: var(--nm-text);
-  background: rgba(255, 255, 255, 0.45);
+  background: var(--admin-color-2);
   border-radius: 50%;
 }
 
 .setup-inline-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--admin-space-14);
 }
 
 .setup-submit {
   width: 100%;
-  margin-top: 24px;
+  margin-top: var(--admin-space-24);
 }
 
 .setup-error {
@@ -195,7 +195,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--admin-space-6);
   margin: 14px 0 0;
   text-align: center;
 }

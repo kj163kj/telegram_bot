@@ -404,6 +404,15 @@
   box-shadow: none;
 }
 
+/* Keep multiple toolbar actions grouped on the right instead of spreading
+   them across the space-between track. */
+.tri-pane-shell .admin-stage .nm-manager-toolbar .nm-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-8);
+  flex: 0 0 auto;
+}
+
 .tri-pane-shell .admin-stage .nm-manager-toolbar h1 {
   margin: 0;
   overflow: hidden;

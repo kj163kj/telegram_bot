@@ -152,9 +152,11 @@ export default function QuestionManager({ chatId = 0, group }) {
           </span>
         </div>
         <input type="file" accept="application/json,.json" hidden ref={importRef} onChange={importBank} />
-        <button className="icon-button" disabled={busy} title="导出题库" onClick={exportBank}><Download size={18} /></button>
-        <button className="icon-button" disabled={busy} title="导入题库" onClick={() => importRef.current?.click()}><Upload size={18} /></button>
-        <button className="primary-button compact nm-manager-add" disabled={busy} onClick={() => openEditor()}><Plus size={16} />新增题目</button>
+        <div className="nm-toolbar-actions">
+          <button className="icon-button" disabled={busy} title="导出题库" onClick={exportBank}><Download size={18} /></button>
+          <button className="icon-button" disabled={busy} title="导入题库" onClick={() => importRef.current?.click()}><Upload size={18} /></button>
+          <button className="primary-button compact nm-manager-add" disabled={busy} onClick={() => openEditor()}><Plus size={16} />新增题目</button>
+        </div>
       </header>
       {error && <p className="error-text">{error}</p>}
       <div className="manager-layout single-column">

@@ -74,7 +74,7 @@ export default function InitialSetup({ user, values, onComplete }) {
   }
 
   return (
-    <main className="verify-shell setup-shell">
+    <main className="verify-shell setup-shell admin-auth-shell">
       <form className="panel setup-panel" onSubmit={submit}>
         <header className="setup-header">
           <div className="setup-brand-mark"><Server size={23} /></div>

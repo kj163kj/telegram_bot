@@ -234,3 +234,7 @@
   --admin-color-74: #fafaf7;
   --admin-shadow-28: 0 -4px 20px rgba(0, 0, 0, 0.08);
 }
+/* Admin interaction and feedback colors. */
+.admin-shell, .admin-auth-shell {
+  --admin-control-border: #c9c1b2;
+}

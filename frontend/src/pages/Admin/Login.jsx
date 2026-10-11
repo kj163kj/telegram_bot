@@ -101,7 +101,7 @@ export default function Login({ appearance, onLogin }) {
 
   if (setupMode) {
     return (
-      <main className="verify-shell">
+      <main className="verify-shell admin-auth-shell">
         <form className="panel login-panel" onSubmit={completeSetup}>
           <LoginBrand appearance={appearance} />
           <h1>设置管理员账号</h1>
@@ -125,7 +125,7 @@ export default function Login({ appearance, onLogin }) {
   }
 
   return (
-    <main className="verify-shell">
+    <main className="verify-shell admin-auth-shell">
       <form className="panel login-panel" onSubmit={submit}>
         <LoginBrand appearance={appearance} />
         <h1>管理员登录</h1>

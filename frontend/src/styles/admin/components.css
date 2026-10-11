@@ -2524,3 +2524,25 @@
 .admin-shell.tri-pane-shell .stat-card strong {
   font-size: var(--admin-font-32);
 }
+
+/* Consistent rhythm for rows, cards and their supporting copy. */
+.admin-shell.tri-pane-shell :is(.setting-row, .nm-form-item) {
+  min-height: 60px;
+  padding-block: var(--admin-space-12);
+  padding-inline: var(--admin-space-16);
+  line-height: 1.5;
+}
+.admin-shell.tri-pane-shell :is(.setting-copy, .nm-form-item > span) {
+  min-width: 0;
+  gap: var(--admin-space-4);
+}
+.admin-shell.tri-pane-shell :is(.setting-copy small, .nm-form-item small) {
+  line-height: 1.5;
+}
+.admin-shell.tri-pane-shell :is(.section-band, .log-card, .stat-card) {
+  padding: var(--admin-space-16);
+}
+.admin-shell.tri-pane-shell :is(.nm-question-item, .keyword-card, .user-card) {
+  padding: var(--admin-space-16);
+  row-gap: var(--admin-space-12);
+}

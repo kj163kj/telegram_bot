@@ -86,6 +86,28 @@
   line-height: 1.55;
 }
 
+/* Second-level settings open as dialogs. */
+.tri-pane-shell .message-control-sheet {
+  width: min(560px, 100%);
+}
+
+.tri-pane-shell .message-control-sheet-body {
+  display: grid;
+  gap: var(--admin-space-8);
+}
+
+.tri-pane-shell .message-control-sheet .settings-list {
+  margin: 0;
+  border-radius: var(--admin-radius-20);
+  overflow: hidden;
+}
+
+.tri-pane-shell .message-control-sheet .message-control-note,
+.tri-pane-shell .message-control-sheet .message-control-section-label {
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
 .tri-pane-shell .message-control-toggle-list .setting-row {
   min-height: 50px;
 }

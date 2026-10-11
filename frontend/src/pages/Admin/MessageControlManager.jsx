@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import {
-  ArrowLeft,
   BarChart3,
   Bot,
   Clock3,
@@ -19,7 +18,8 @@ import {
   Trash2,
   UserPlus,
   Users,
-  Video
+  Video,
+  X
 } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
@@ -87,6 +87,15 @@ const longTextActions = [
 
 const defaultLongTextReply = '已删除用户 {username} 的超长消息\nID: {user_id}\n原因：消息超过长度限制'
 const defaultRateLimitReply = '已限制用户 {username}\nID: {user_id}\n时长：{duration}\n原因：发言频率过高'
+
+// Second-level detail views are rendered as dialogs; this maps each view to
+// its dialog title.
+const detailDialogs = {
+  channel_identity: '频道身份发送限制',
+  long_message: '长消息发送限制',
+  auto_delete: '自动删除',
+  rate_limit: '发言频率限制'
+}
 
 export default function MessageControlManager({ chatId = 0, group }) {
   const [settings, setSettings] = useState(null)
@@ -164,6 +173,16 @@ export default function MessageControlManager({ chatId = 0, group }) {
     setEditor(nextEditor)
   }
 
+  function openDetail(nextView) {
+    setError('')
+    setView(nextView)
+  }
+
+  function closeDetail() {
+    setView('overview')
+    setError('')
+  }
+
   if (!settings) {
     return <div className="admin-page"><p className="muted">正在读取消息管控设置...</p>{error && <p className="error-text">{error}</p>}</div>
   }
@@ -187,44 +206,14 @@ export default function MessageControlManager({ chatId = 0, group }) {
           <span>{error}</span>
         </div>
       )}
-      {view === 'overview' && <Overview settings={settings} chatId={chatId} onView={setView} onCommand={() => openEditor(commandEditor(settings))} />}
-      {view === 'channel_identity' && (
-        <ChannelIdentityDetail
-          settings={settings}
-          saving={saving}
-          onBack={() => { setView('overview'); setError('') }}
-          onToggleType={toggleType}
-          onEdit={openEditor}
-        />
-      )}
-      {view === 'long_message' && (
-        <LongMessageDetail
-          settings={settings}
-          saving={saving}
-          onBack={() => { setView('overview'); setError('') }}
-          onToggleType={toggleType}
-          onEdit={openEditor}
-        />
-      )}
-      {view === 'auto_delete' && (
-        <AutoDeleteDetail
-          settings={settings}
-          saving={saving}
-          onBack={() => { setView('overview'); setError('') }}
-          onToggle={toggle}
-          onToggleType={toggleType}
-          onEdit={openEditor}
-        />
-      )}
-      {view === 'rate_limit' && (
-        <RateLimitDetail
-          settings={settings}
-          saving={saving}
-          onBack={() => { setView('overview'); setError('') }}
-          onToggle={toggle}
-          onEdit={openEditor}
-        />
-      )}
+      {view === 'overview' && <Overview settings={settings} chatId={chatId} onView={openDetail} onCommand={() => openEditor(commandEditor(settings))} />}
+
+      <MessageControlSheet open={view !== 'overview'} title={detailDialogs[view]} onClose={closeDetail}>
+        {view === 'channel_identity' && <ChannelIdentityDetail settings={settings} saving={saving} onToggleType={toggleType} onEdit={openEditor} />}
+        {view === 'long_message' && <LongMessageDetail settings={settings} saving={saving} onToggleType={toggleType} onEdit={openEditor} />}
+        {view === 'auto_delete' && <AutoDeleteDetail settings={settings} saving={saving} onToggle={toggle} onToggleType={toggleType} onEdit={openEditor} />}
+        {view === 'rate_limit' && <RateLimitDetail settings={settings} saving={saving} onToggle={toggle} onEdit={openEditor} />}
+      </MessageControlSheet>
 
       <SettingSheet
         open={!!editor}
@@ -291,10 +280,9 @@ function Overview({ settings, chatId, onView, onCommand }) {
   )
 }
 
-function LongMessageDetail({ settings, saving, onBack, onToggleType, onEdit }) {
+function LongMessageDetail({ settings, saving, onToggleType, onEdit }) {
   return (
-    <div className="message-control-detail">
-      <DetailHeader title="长消息发送限制" onBack={onBack} />
+    <>
       <section className="settings-list">
         <SettingRow
           icon={FileText}
@@ -336,14 +324,13 @@ function LongMessageDetail({ settings, saving, onBack, onToggleType, onEdit }) {
         />
       </section>
       <p className="message-control-note">支持 100 至 10000 字。该限制独立运行，不受“按消息类型自动删除”总开关影响。</p>
-    </div>
+    </>
   )
 }
 
-function ChannelIdentityDetail({ settings, saving, onBack, onToggleType, onEdit }) {
+function ChannelIdentityDetail({ settings, saving, onToggleType, onEdit }) {
   return (
-    <div className="message-control-detail">
-      <DetailHeader title="频道身份发送限制" onBack={onBack} />
+    <>
       <section className="settings-list">
         <SettingRow
           icon={Send}
@@ -363,14 +350,13 @@ function ChannelIdentityDetail({ settings, saving, onBack, onToggleType, onEdit 
         />
       </section>
       <p className="message-control-note">每行填写一个 Telegram 频道 ID。群匿名管理员以本群身份发送的消息不会被当作外部频道消息删除。</p>
-    </div>
+    </>
   )
 }
 
-function AutoDeleteDetail({ settings, saving, onBack, onToggle, onToggleType, onEdit }) {
+function AutoDeleteDetail({ settings, saving, onToggle, onToggleType, onEdit }) {
   return (
-    <div className="message-control-detail">
-      <DetailHeader title="自动删除" onBack={onBack} />
+    <>
       <section className="settings-list">
         <SettingRow
           icon={Trash2}
@@ -399,14 +385,13 @@ function AutoDeleteDetail({ settings, saving, onBack, onToggle, onToggleType, on
           />
         ))}
       </section>
-    </div>
+    </>
   )
 }
 
-function RateLimitDetail({ settings, saving, onBack, onToggle, onEdit }) {
+function RateLimitDetail({ settings, saving, onToggle, onEdit }) {
   return (
-    <div className="message-control-detail">
-      <DetailHeader title="发言频率限制" onBack={onBack} />
+    <>
       <section className="settings-list">
         <SettingRow
           icon={Clock3}
@@ -469,16 +454,30 @@ function RateLimitDetail({ settings, saving, onBack, onToggle, onEdit }) {
         ))}
       </section>
       <p className="message-control-note">例如媒体权重设为 2，则一条图片、视频或 GIF 相当于两条普通文本消息。</p>
-    </div>
+    </>
   )
 }
 
-function DetailHeader({ title, onBack }) {
+function MessageControlSheet({ open, title, onClose, children }) {
+  if (!open) return null
   return (
-    <header className="message-control-detail-header">
-      <button className="icon-button" type="button" title="返回" onClick={onBack}><ArrowLeft size={18} /></button>
-      <h2>{title}</h2>
-    </header>
+    <div className="sheet-backdrop message-control-backdrop" role="presentation" onMouseDown={onClose}>
+      <div
+        className="setting-sheet nm-setting-sheet message-control-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="nm-setting-sheet-header">
+          <div>
+            <h2>{title}</h2>
+          </div>
+          <button className="icon-button" type="button" title="关闭" onClick={onClose}><X size={18} /></button>
+        </header>
+        <div className="nm-setting-sheet-body message-control-sheet-body">{children}</div>
+      </div>
+    </div>
   )
 }
 

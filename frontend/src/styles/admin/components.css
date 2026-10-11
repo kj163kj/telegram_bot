@@ -684,20 +684,30 @@
   transform: scale(0.95);
 }
 
+/* Entry animations on the page/pane leave behind an identity transform, which
+   makes them a containing block for position:fixed. That would anchor the
+   sheet backdrop to the (taller) page content instead of the viewport and clip
+   the dialog. Drop the animation while a sheet is open so fixed works again. */
+.admin-shell.tri-pane-shell .admin-page:has(.sheet-backdrop),
+.admin-shell.tri-pane-shell .feature-pane:has(.sheet-backdrop) {
+  animation: none;
+}
+
 .tri-pane-shell .sheet-backdrop {
   background: var(--admin-color-20);
   backdrop-filter: blur(10px) saturate(180%);
 }
 
 .tri-pane-shell .setting-backdrop.sheet-backdrop {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 55;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: var(--admin-space-12);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: var(--admin-color-21);
   backdrop-filter: blur(8px) saturate(160%);
   pointer-events: auto;

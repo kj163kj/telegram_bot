@@ -134,7 +134,7 @@
 }
 
 .tri-pane-shell .keyword-backdrop.sheet-backdrop {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 60;
   display: flex;
@@ -144,7 +144,8 @@
   height: auto;
   min-width: 0;
   padding: var(--admin-space-12);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: var(--admin-color-21);
   border-radius: 0;
   backdrop-filter: blur(8px) saturate(160%);

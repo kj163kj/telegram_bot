@@ -7868,9 +7868,22 @@ select:focus {
 }
 
 /* Dashboard sections and drill-down moderation metrics. */
+.tri-pane-shell .nm-section-description {
+  margin: 8px 9px 12px;
+  padding: 9px 12px;
+  color: var(--nm-setting-value, #5a4f3d);
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-inline-start: 3px solid var(--nm-link, #e8b923);
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
 .tri-pane-shell .dashboard-section-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
   margin: 0 9px 12px;
   padding: 5px;
@@ -7881,18 +7894,30 @@ select:focus {
 
 .tri-pane-shell .dashboard-section-tabs > button {
   min-width: 0;
-  min-height: 54px;
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  min-height: 44px;
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
   align-items: center;
   gap: 8px;
   padding: 8px 11px;
   color: var(--nm-setting-value, #5a4f3d);
-  text-align: left;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.4;
   background: transparent;
   border: 0;
   border-radius: 15px;
   transition: background-color 0.18s, transform 0.16s;
+}
+
+.tri-pane-shell .dashboard-section-tabs > button > svg {
+  flex-shrink: 0;
+}
+
+.tri-pane-shell .dashboard-page .review-queue article p {
+  overflow-wrap: anywhere;
 }
 
 .tri-pane-shell .dashboard-section-tabs > button:hover,
@@ -8170,9 +8195,12 @@ select:focus {
   }
 
   .tri-pane-shell .dashboard-section-tabs > button {
-    grid-template-columns: 20px minmax(0, 1fr);
-    gap: 5px;
-    padding: 7px;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .tri-pane-shell .dashboard-section-tabs strong {
+    font-size: 12px;
   }
 
   .tri-pane-shell .moderation-stat-grid {

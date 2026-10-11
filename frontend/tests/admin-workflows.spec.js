@@ -18,6 +18,42 @@ async function adminFixture(page, handler) {
   await page.getByRole('button', { name: /Group One 已启用/ }).click()
 }
 
+test('dashboard statistics description and both tab groups fit and remain centered', async ({ page }) => {
+  const reviewStatuses = []
+  await adminFixture(page, async (route, url) => {
+    if (url.pathname.endsWith('/stats')) {
+      await route.fulfill({ json: { date_from: '2026-10-04T00:00:00Z', date_to: '2026-10-11T00:00:00Z', totals: {}, moderation: {}, ai_review: {} } }); return true
+    }
+    if (url.pathname.endsWith('/reviews')) reviewStatuses.push(url.searchParams.get('status'))
+    return false
+  })
+  await page.getByRole('button', { name: /数据 查看审核状态/ }).click()
+  const description = page.locator('.nm-section-description')
+  await expect(description).toContainText('统计范围：')
+  await expect(description).toHaveCSS('font-size', '13px')
+  await expect(description).toHaveCSS('border-inline-start-width', '3px')
+  const states = page.getByRole('navigation', { name: '工单状态' })
+  const categories = page.getByRole('navigation', { name: '数据分类' })
+  await expect(states.getByRole('button')).toHaveCount(4)
+  await expect(categories.getByRole('button')).toHaveCount(3)
+  for (const nav of [states, categories]) {
+    const measurements = await nav.locator('button').evaluateAll(buttons => buttons.map(button => {
+      const rect = button.getBoundingClientRect(), style = getComputedStyle(button)
+      return { top: rect.top, width: rect.width, fits: button.scrollWidth <= button.clientWidth, center: style.justifyContent, align: style.textAlign, whiteSpace: style.whiteSpace }
+    }))
+    expect(new Set(measurements.map(item => Math.round(item.top))).size).toBe(1)
+    for (const item of measurements) expect(item).toMatchObject({ fits: true, center: 'center', align: 'center', whiteSpace: 'nowrap' })
+  }
+  await states.getByRole('button', { name: '已驳回', exact: true }).click()
+  await expect.poll(() => reviewStatuses.includes('rejected')).toBe(true)
+  await categories.getByRole('button', { name: /群管数据/ }).click()
+  await expect(page.getByRole('heading', { name: '最近已封禁记录' })).toBeVisible()
+  await categories.getByRole('button', { name: /AI 审查/ }).click()
+  await expect(page.getByRole('heading', { name: '最近违规记录' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: test.info().outputPath('dashboard-layout.png'), fullPage: true })
+})
+
 test('question pagination reaches item 101 and conflicts preserve the edited draft', async ({ page }) => {
   let submitted, writes = 0
   await adminFixture(page, async (route, url) => {

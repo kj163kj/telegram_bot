@@ -301,3 +301,20 @@
 .admin-shell.tri-pane-shell .review-queue p {
   overflow-wrap: anywhere;
 }
+
+/* Review queue: empty state sits on a card, tickets form one rounded group. */
+.admin-shell.tri-pane-shell .review-queue > .muted {
+  background: var(--nm-setting-bg);
+  border-radius: var(--admin-radius-20);
+}
+
+.admin-shell.tri-pane-shell .review-queue > article.nm-question-item:first-of-type {
+  border-top-left-radius: var(--admin-radius-20);
+  border-top-right-radius: var(--admin-radius-20);
+}
+
+.admin-shell.tri-pane-shell .review-queue > article.nm-question-item:last-of-type {
+  border-bottom: 0;
+  border-bottom-right-radius: var(--admin-radius-20);
+  border-bottom-left-radius: var(--admin-radius-20);
+}

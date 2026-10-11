@@ -300,3 +300,24 @@ test('passkey binding asks for the current password in a dialog and sections are
   await expect.poll(() => calls).toEqual([['reauth', 'current-password'], ['options']])
   await expect(page.getByText('fixture stop')).toBeVisible()
 })
+
+test('review queue empty state and tickets render on rounded cards', async ({ page }) => {
+  let filled = false
+  await adminFixture(page, async (route, url) => {
+    if (url.pathname.endsWith('/stats')) { await route.fulfill({ json: { totals: {}, moderation: {}, ai_review: {} } }); return true }
+    if (url.pathname.endsWith('/reviews')) {
+      await route.fulfill({ json: { items: filled ? [{ id: 1, chat_id: -1, user_id: 2, source: 'report', status: 'pending', evidence: 'first' }, { id: 2, chat_id: -1, user_id: 3, source: 'ai', status: 'pending', evidence: 'second' }] : [] } }); return true
+    }
+    return false
+  })
+  await page.getByRole('button', { name: /数据 查看审核状态/ }).click()
+  const empty = page.locator('.review-queue > .muted', { hasText: '暂无工单' })
+  await expect(empty).toHaveCSS('border-top-left-radius', '20px')
+  expect(await empty.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
+  filled = true
+  await page.getByRole('button', { name: '刷新工单' }).click()
+  const cards = page.locator('.review-queue > article')
+  await expect(cards).toHaveCount(2)
+  await expect(cards.first()).toHaveCSS('border-top-left-radius', '20px')
+  await expect(cards.last()).toHaveCSS('border-bottom-left-radius', '20px')
+})

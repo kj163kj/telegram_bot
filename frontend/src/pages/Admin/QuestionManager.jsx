@@ -157,9 +157,9 @@ export default function QuestionManager({ chatId = 0, group }) {
         <button className="primary-button compact nm-manager-add" disabled={busy} onClick={() => openEditor()}><Plus size={16} />新增题目</button>
       </header>
       {error && <p className="error-text">{error}</p>}
-      <input aria-label="搜索题目" placeholder="搜索题目" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} />
       <div className="manager-layout single-column">
         <section className="settings-list">
+          {(total > 0 || !!query) && <input className="nm-search-input" aria-label="搜索题目" placeholder="搜索题目" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} />}
           <div className="feature-intro compact-intro">
             <div className="feature-icon"><ListChecks size={30} /></div>
             <h1>{group?.title || '默认题库'}</h1>

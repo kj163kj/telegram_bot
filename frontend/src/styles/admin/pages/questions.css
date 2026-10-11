@@ -45,25 +45,36 @@
   place-self: center;
 }
 
-.tri-pane-shell .admin-page > input[aria-label="搜索题目"] {
+.tri-pane-shell .settings-list > input.nm-search-input {
   display: block;
   width: 100%;
   box-sizing: border-box;
-  min-height: 40px;
-  padding: 8px var(--admin-space-12);
-  margin-bottom: var(--admin-space-12);
+  min-height: 46px;
+  margin: 0;
+  padding: 12px;
   color: var(--nm-text, #1a1a1a);
   background: var(--nm-setting-bg, #f7f5f0);
-  border: 1px solid var(--nm-setting-border, rgba(84,72,52,0.11));
-  border-radius: var(--admin-radius-20);
+  border: 0;
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+  border-radius: 0;
   outline: none;
   font-size: var(--admin-font-14);
-  transition: border-color 0.16s, box-shadow 0.16s;
+  line-height: 1.5;
+  transition: box-shadow 0.16s;
 }
 
-.tri-pane-shell .admin-page > input[aria-label="搜索题目"]:focus {
-  border-color: var(--nm-link, #e8b923);
-  box-shadow: var(--admin-shadow-2);
+.tri-pane-shell .settings-list > input.nm-search-input::placeholder {
+  color: var(--admin-secondary-text, #665b49);
+}
+
+.tri-pane-shell .settings-list > input.nm-search-input:focus {
+  box-shadow: inset 0 0 0 2px var(--nm-link, #e8b923);
+}
+
+/* The search row becomes the card's first row, so the first question card keeps square top corners. */
+.tri-pane-shell .settings-list:has(> input.nm-search-input) > .nm-question-item:first-of-type {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 .tri-pane-shell .question-card {

@@ -2572,7 +2572,7 @@
 }
 
 /* Editable controls share a quiet surface and a visible boundary. */
-.admin-shell.tri-pane-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), select, textarea),
+.admin-shell.tri-pane-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not(.nm-search-input), select, textarea),
 .admin-auth-shell.verify-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
   min-height: 44px;
   max-width: 100%;

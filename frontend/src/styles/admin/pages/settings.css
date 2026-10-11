@@ -103,6 +103,15 @@
   margin: 0 auto;
 }
 
+/* The wrapper already insets the column, so the toolbar must not add its own
+   8px page margin. `.admin-stage .nm-manager-toolbar` (components.css) ties on
+   specificity with the rule in shell.css and lands later, so win here with an
+   extra class. */
+.tri-pane-shell .admin-stage .ai-model-settings .nm-manager-toolbar,
+.tri-pane-shell .ai-model-settings .nm-manager-toolbar {
+  margin: 0 0 var(--admin-space-8);
+}
+
 .tri-pane-shell .ai-model-list {
   margin: 0;
   overflow: hidden;

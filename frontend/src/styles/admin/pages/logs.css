@@ -352,3 +352,35 @@
     grid-column: auto;
   }
 }
+
+.admin-shell.tri-pane-shell :is(.log-message-text, .log-detail-pill em) {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.admin-shell.tri-pane-shell .log-message-text {
+  max-height: none;
+  overflow: visible;
+}
+.admin-shell.tri-pane-shell :is(.log-card, .table-row, .stat-card, .log-pager, .dashboard-page) {
+  font-variant-numeric: tabular-nums;
+}
+.admin-shell.tri-pane-shell :is(.log-card, .table-row) > * {
+  min-width: 0;
+}
+.admin-shell.tri-pane-shell :is(.table-row, .log-card) :is(code, small, strong) {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell .log-card header {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--admin-space-8);
+  }
+  .admin-shell.tri-pane-shell .table-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--admin-space-12);
+  }
+  .admin-shell.tri-pane-shell .table-row .row-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}

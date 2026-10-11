@@ -156,19 +156,13 @@
   border: 1px solid var(--admin-line, rgba(84, 72, 52, 0.12));
   border-radius: var(--admin-radius-20);
   box-shadow: var(--admin-shadow-25);
-  scrollbar-color: rgba(90, 79, 61, 0.28) transparent;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   animation: nm-select-pop 0.22s cubic-bezier(0, 0.76, 0.28, 0.99) both;
 }
 
 .tri-pane-shell .log-select-menu::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-
-.tri-pane-shell .log-select-menu::-webkit-scrollbar-thumb {
-  background: var(--admin-color-54);
-  border-radius: var(--admin-radius-8);
+  width: 0;
+  height: 0;
 }
 
 .tri-pane-shell .log-select-option {

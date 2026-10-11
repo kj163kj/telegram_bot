@@ -71,6 +71,7 @@ test('join settings contain single-row policies with atomic dialog saves', async
   await page.getByRole('button', { name: /^新成员观察 已关闭/ }).click()
   const dialog = page.getByRole('dialog', { name: '新成员观察', exact: true })
   await dialog.getByLabel('启用', { exact: true }).check()
+  await expect(dialog.getByLabel('启用', { exact: true })).toHaveCSS('appearance', 'auto')
   await dialog.getByLabel('新成员观察期（分钟）', { exact: true }).fill('15')
   await dialog.getByLabel('命中策略', { exact: true }).selectOption('temp_mute')
   await dialog.getByLabel('禁言时长（分钟）', { exact: true }).fill('8')

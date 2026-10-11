@@ -20,12 +20,14 @@
   justify-content: flex-end;
 }
 
+/* Follow the shared page rhythm: a full-width grid inset by the standard 8px,
+   so the mode tabs line up with the toolbar and the list below them instead of
+   being centred at a narrower fixed width. */
 .tri-pane-shell .keyword-mode-tabs {
-  width: min(620px, calc(100% - 18px));
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--admin-space-8);
-  margin: var(--admin-space-12) auto 8px;
+  margin: var(--admin-space-12) 8px 8px;
 }
 
 

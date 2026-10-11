@@ -2546,3 +2546,37 @@
   padding: var(--admin-space-16);
   row-gap: var(--admin-space-12);
 }
+
+/* One visible keyboard focus treatment throughout the admin interface. */
+:is(.admin-shell, .admin-auth-shell) {
+  --admin-focus: #806000;
+}
+.admin-shell.tri-pane-shell :is(button, a, input, select, textarea):focus-visible,
+.admin-auth-shell.verify-shell :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 3px;
+}
+.admin-shell.tri-pane-shell .setting-row:focus-visible {
+  outline-offset: -3px;
+}
+.admin-shell.tri-pane-shell :is(button, input, select, textarea):disabled,
+.admin-auth-shell.verify-shell :is(button, input, select, textarea):disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .admin-shell.tri-pane-shell :is(.setting-row, .group-link):not(.active):not(:disabled):hover {
+    background-color: var(--nm-setting-hover);
+  }
+}
+.admin-shell.tri-pane-shell :is(.primary-button, .secondary-button, .icon-button):not(:disabled):active,
+.admin-auth-shell.verify-shell :is(.primary-button, .secondary-button):not(:disabled):active {
+  transform: translateY(1px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell.tri-pane-shell :is(button, a, input, select, textarea),
+  .admin-auth-shell.verify-shell :is(button, a, input, select, textarea) {
+    transition: none;
+  }
+}

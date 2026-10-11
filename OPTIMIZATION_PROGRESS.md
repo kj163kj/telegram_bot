@@ -4,7 +4,12 @@ Original baseline: `0df7963886b7080f6e21d04864ab452eb0cada57`.
 Implementation branch: `feat/group-moderation-reliability`.
 Delivery: verified phase commits, direct merge/push to `main`, no PR.
 
-Updated: 2026-10-11. Application commit `8bc5596` is deployed to production.
+Updated: 2026-10-11. API/Bot commit `8bc5596` and frontend commit `955f3b0`
+are deployed to production. Dashboard date-range styling and tab alignment were
+verified on desktop/mobile. Eight historical NULL-protection failures (six in
+the reported group) were backed up and retried under their original update IDs;
+all completed and generated verification records. Group notifications succeeded;
+Telegram rejected private delivery with 403, preserved in the action ledger.
 The owner explicitly authorized immediate deployment while deferring real
 Telegram group testing and the 24-hour observation. Database backup restoration,
 all 34 migrations, service readiness and public security checks passed. These

@@ -1,6 +1,53 @@
 # Production Release: 2026-10-11
 
-## Latest Release: Policy Dialogs
+## Latest Release: Dashboard Layout and Historical Queue Recovery
+
+Frontend commit: `955f3b0dda1d3b135e7a866692f76a198f127b25`.
+API/Bot remain at `8bc559669c94f7126ae0359eabb1e472f287290e`; their existing
+removal of legacy group protection already fixes the nullable SQL query.
+Frontend was replaced on 2026-10-11 around 08:29 Asia/Shanghai, with no API/Bot
+restart or schema change. `.frontend-release-commit` records the frontend version.
+
+Statistics date-range text now uses the existing setting colors and an accent
+border. Both the four review-status tabs and three statistics tabs use equal
+columns and horizontal centered content on desktop/mobile. Error paragraphs wrap.
+
+Backup directory:
+`/opt/1panel/docker/compose/telegram_bot/backups/dashboard-20261011T002920Z-955f3b0`.
+It contains a consistent online database dump, source/configuration, uploads,
+old frontend image, checksum manifest and frontend rollback compose/command.
+Checksums passed before queue recovery. No database restore was performed for
+this release; use the prior release's restored backup evidence as historical
+validation, not as a restore check of this new dump.
+
+The reported `until_at>UTC_TIMESTAMP()` NULL scan errors were historical failed
+join requests preceding the policy release. Eight records across two groups
+(six in the reported group) had no action ledger entries or later verification
+records; Telegram membership checks reported all eight users as left. Recovery
+preserved original queue/update IDs and payloads. A guarded transaction requeued
+only those unchanged failed records and added one `maintenance/task_retry` audit
+entry per record. Recovery did not directly approve any join request.
+
+All eight updates completed on their first retry and each created one verification
+token. All eight group notifications succeeded. All eight private messages failed
+with Telegram 403 `bot can't initiate conversation with a user`; these action
+failures remain recorded. The group notices provide the verification fallback.
+At verification there were zero remaining NULL-query failures or unfinished
+Telegram updates. Queue results and action outcomes are recorded in the backup's
+`recovery-result.tsv` and `recovery-verification.tsv`.
+
+Validation: frontend build, four targeted desktop/mobile browser regressions,
+MySQL NULL-protection regression twice with race enabled, and Go vet passed.
+Published frontend smoke checks passed at 1440x1000 and 390x844 with no horizontal
+overflow or JavaScript exceptions; screenshots inspected. Browser API fixtures
+made zero production writes. All three services healthy; API/Bot database and
+worker readiness passed. Real Telegram test-group acceptance remains deferred.
+
+Frontend rollback uses the recorded command and retains recovered verification
+and audit data. Do not reverse external notifications or restore a live database
+merely to roll back the layout.
+
+## Previous Release: Policy Dialogs
 
 Application commit: `8bc559669c94f7126ae0359eabb1e472f287290e`.
 Implementation commit: `45f24fa`; mobile checkbox correction: `8bc5596`.

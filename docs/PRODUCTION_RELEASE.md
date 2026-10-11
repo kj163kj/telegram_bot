@@ -1,5 +1,47 @@
 # Production Release: 2026-10-11
 
+## Latest Release: Policy Dialogs
+
+Application commit: `8bc559669c94f7126ae0359eabb1e472f287290e`.
+Implementation commit: `45f24fa`; mobile checkbox correction: `8bc5596`.
+Deployed on 2026-10-11 at 08:12:44 Asia/Shanghai. API/Bot stopped for about
+14 seconds, including the final backup restore verification.
+
+The owner requested moving duplicate-link detection into message control and
+raid/new-member observation into join settings, each using one row and a
+configuration dialog. The group safety page, Bot permissions panel and manual
+quiz protection are removed. Their API routes return 404 and historical
+protection rows no longer influence verification mode. Existing schema/data
+remain available for code rollback.
+
+Migration 34 copies the prior shared mute duration into
+`duplicate_ad_mute_minutes`, preserving global values and each group's override
+flag. Duplicate-link and new-member mutes can now be configured independently.
+Existing detection switches and strategies were preserved.
+
+Backup directory:
+`/opt/1panel/docker/compose/telegram_bot/backups/release-20261011T001017Z-45f24fa`.
+It includes source/configuration, uploads, old images, preflight and stopped-write
+database dumps, checksum manifest and rollback compose/command. The final dump
+was restored into isolated MySQL with identical row counts for all existing
+tables. Production data migration was rehearsed before service replacement;
+duration/override comparisons had zero mismatches. Rehearsal containers removed.
+
+Validation: full Go/MySQL race suite and vet, additional migration/changed Bot
+race tests, frontend build and 28 browser regressions passed after correcting
+the policy select's accessible label. Final four policy workflows were rerun
+on desktop/mobile after the checkbox correction, and screenshots inspected.
+Production API/Bot/frontend are healthy; all 34 migrations applied, 14 worker
+heartbeats ready, no ERROR-level API/Bot entries at verification. Default login
+and unsigned Webhook remained HTTP 401.
+
+Published frontend desktop/mobile smoke checks confirmed policy locations,
+dialogs and native checkbox appearance with no horizontal overflow or JavaScript
+exceptions. These checks used intercepted API fixtures and made zero production
+configuration writes. Real Telegram group acceptance remains deferred.
+
+## Initial Optimization Release
+
 Application commit: `d03cdc9ce0c66b8799cd8a0419885c4e55155f2f`.
 Site: https://tgbot.091014.xyz . API, Bot and frontend use the existing three
 services and MySQL 8.4.6. One Bot instance is running.

@@ -3,7 +3,7 @@
 Keep one Bot process until multi-instance leases have been verified.
 The standard release workflow includes a test group and 24 hours of single-group
 observation. The owner explicitly authorized direct production deployment on
-2026-10-11 while deferring those checks. Commit `d03cdc9` is deployed; backup
+2026-10-11 while deferring those checks. Commit `8bc5596` is deployed; backup
 restoration, migrations and production smoke checks passed. See
 `PRODUCTION_RELEASE.md` for evidence, rollback paths and legacy-state warnings.
 

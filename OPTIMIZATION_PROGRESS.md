@@ -4,10 +4,10 @@ Original baseline: `0df7963886b7080f6e21d04864ab452eb0cada57`.
 Implementation branch: `feat/group-moderation-reliability`.
 Delivery: verified phase commits, direct merge/push to `main`, no PR.
 
-Updated: 2026-10-11. Application commit `d03cdc9` is deployed to production.
+Updated: 2026-10-11. Application commit `8bc5596` is deployed to production.
 The owner explicitly authorized immediate deployment while deferring real
 Telegram group testing and the 24-hour observation. Database backup restoration,
-all 33 migrations, service readiness and public security checks passed. These
+all 34 migrations, service readiness and public security checks passed. These
 checks do not replace real-group acceptance. See `docs/PRODUCTION_RELEASE.md`.
 
 | Item | Implementation | Local Evidence / Boundary |
@@ -49,7 +49,7 @@ checks do not replace real-group acceptance. See `docs/PRODUCTION_RELEASE.md`.
 | 35 | Batched retention, durable cooldowns, bounded caches and retained unfinished dependencies | Retention test and isolated 100000-row EXPLAIN ANALYZE; production load deferred |
 | 36 | DB/worker/Webhook readiness, queue/429/AI/review metrics, CI and recovery runbook | Health/panic/metrics tests; CI passed; production backup restore and readiness passed |
 | 37 | Opt-in raid alerts (20 requests/60 seconds) in join settings | Threshold/default/version tests; manual protection removed at owner's request |
-| 38 | Opt-in 10-minute observation and duplicate-link observation | Defaults/threshold/rate/message-ID dedupe tests; policies off by default |
+| 38 | Opt-in new-member observation in join settings and duplicate-link observation in message control | Single-row policy dialogs, independent mute durations, migration preserves overrides; defaults remain off |
 | 39 | Persistent reports/evidence/claims/decisions, penalty history and appeals | Concurrent claims, 429/restart, stale evidence, revoked actor and targeted reversal tests |
 | 40 | Topic/ViaBot/migration fields, topic isolation and scoped menus | Idempotent migration preserves grants/warnings/cooldowns/origin; conflicts need manual recovery; capabilities panel removed at owner's request |
 

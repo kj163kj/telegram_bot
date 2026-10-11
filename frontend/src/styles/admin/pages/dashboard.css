@@ -303,7 +303,8 @@
 }
 
 /* Review queue: empty state sits on a card, tickets form one rounded group. */
-.admin-shell.tri-pane-shell .review-queue > .muted {
+.admin-shell.tri-pane-shell .dashboard-page .review-queue > .muted {
+  margin: 0 8px 12px;
   background: var(--nm-setting-bg);
   border-radius: var(--admin-radius-20);
 }

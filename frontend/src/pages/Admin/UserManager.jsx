@@ -222,7 +222,8 @@ export default function UserManager({ embedded = false }) {
         ))}
       </section>
 
-      {typeof document === 'undefined' ? editor : createPortal(editor, document.body)}
+      {/* Render inside the admin shell so the dialog inherits admin form and switch styles. */}
+      {typeof document === 'undefined' ? editor : createPortal(editor, document.getElementById('admin-feature-modal-root') || document.body)}
     </div>
   )
 }

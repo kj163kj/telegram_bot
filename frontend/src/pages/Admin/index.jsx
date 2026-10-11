@@ -507,7 +507,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
         </section>
 
         <div className="feature-stage-wrap">
-          <fieldset className="admin-stage" disabled={pendingRequests > 0} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }} aria-busy={pendingRequests > 0}>
+          <fieldset className="admin-stage" disabled={pendingRequests > 0} style={{ border: 0, margin: 0, minWidth: 0 }} aria-busy={pendingRequests > 0}>
             {rootSection === 'settings' && feature === 'bulk' && <BulkSettings groups={groups} />}
             {rootSection === 'settings' && feature !== 'bulk' && <Settings key={`settings-${feature}`} section={feature} onAppearanceChange={onAppearanceChange} />}
             {rootSection === 'groups' && feature === 'dashboard' && <Dashboard key={chatId} chatId={chatId || 0} group={selectedGroup} currentUser={currentUser} />}

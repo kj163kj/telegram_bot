@@ -254,14 +254,14 @@ function Overview({ settings, chatId, onView, onCommand }) {
           icon={Send}
           title="频道身份发送限制"
           description={settings.channel_whitelist.length ? `${settings.channel_whitelist.length} 个频道在白名单中` : '限制外部频道身份发送消息'}
-          value={settings.auto_delete_types.sender_chat ? '开启' : '关闭'}
+          value={settings.auto_delete_types?.sender_chat ? '开启' : '关闭'}
           onClick={() => onView('channel_identity')}
         />
         <SettingRow
           icon={FileText}
           title="长消息发送限制"
           description={`达到 ${settings.auto_delete_long_text_length} 字时删除`}
-          value={settings.auto_delete_types.long_text ? '开启' : '关闭'}
+          value={settings.auto_delete_types?.long_text ? '开启' : '关闭'}
           onClick={() => onView('long_message')}
         />
         <SettingRow
@@ -300,9 +300,9 @@ function LongMessageDetail({ settings, saving, onBack, onToggleType, onEdit }) {
           icon={FileText}
           title="限制长消息发送"
           description="删除达到设定字数的文本和媒体说明"
-          value={settings.auto_delete_types.long_text ? '已开启' : '已关闭'}
+          value={settings.auto_delete_types?.long_text ? '已开启' : '已关闭'}
           toggle
-          active={!!settings.auto_delete_types.long_text}
+          active={!!settings.auto_delete_types?.long_text}
           onClick={() => !saving && onToggleType('long_text')}
         />
         <SettingRow
@@ -349,9 +349,9 @@ function ChannelIdentityDetail({ settings, saving, onBack, onToggleType, onEdit 
           icon={Send}
           title="限制频道身份发送"
           description="删除外部频道身份发送到群内的消息"
-          value={settings.auto_delete_types.sender_chat ? '已开启' : '已关闭'}
+          value={settings.auto_delete_types?.sender_chat ? '已开启' : '已关闭'}
           toggle
-          active={!!settings.auto_delete_types.sender_chat}
+          active={!!settings.auto_delete_types?.sender_chat}
           onClick={() => !saving && onToggleType('sender_chat')}
         />
         <SettingRow
@@ -392,9 +392,9 @@ function AutoDeleteDetail({ settings, saving, onBack, onToggle, onToggleType, on
             key={item.key}
             icon={item.icon}
             title={item.label}
-            value={settings.auto_delete_types[item.key] ? '开启' : '关闭'}
+            value={settings.auto_delete_types?.[item.key] ? '开启' : '关闭'}
             toggle
-            active={!!settings.auto_delete_types[item.key]}
+            active={!!settings.auto_delete_types?.[item.key]}
             onClick={() => !saving && onToggleType(item.key)}
           />
         ))}
@@ -551,11 +551,11 @@ function commandModeLabel(value) {
 }
 
 function enabledTypeCount(values = {}) {
-  return autoDeleteTypes.filter((item) => !!values[item.key]).length
+  return autoDeleteTypes.filter((item) => !!values?.[item.key]).length
 }
 
 function controlEnabled(settings) {
-  return !!settings.auto_delete_types.sender_chat || !!settings.auto_delete_types.long_text || !!settings.auto_delete_enabled || settings.command_delete_mode !== 'off' || !!settings.rate_limit_enabled
+  return !!settings.auto_delete_types?.sender_chat || !!settings.auto_delete_types?.long_text || !!settings.auto_delete_enabled || settings.command_delete_mode !== 'off' || !!settings.rate_limit_enabled
 }
 
 function durationText(seconds) {

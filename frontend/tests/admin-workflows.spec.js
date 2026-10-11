@@ -18,6 +18,33 @@ async function adminFixture(page, handler) {
   await page.getByRole('button', { name: /Group One 已启用/ }).click()
 }
 
+test('message control tolerates missing deletion types without inventing a configuration patch', async ({ page }) => {
+  const writes = [], errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  let current = { version: 1, channel_whitelist: [], rate_weights: {}, command_delete_mode: 'off', auto_delete_enabled: 0 }
+  await adminFixture(page, async (route, url) => {
+    if (!url.pathname.endsWith('/message-control')) return false
+    if (route.request().method() === 'PUT') {
+      const payload = route.request().postDataJSON()
+      writes.push(payload)
+      current = { ...current, ...payload.values, version: current.version + 1 }
+    }
+    await route.fulfill({ json: current })
+    return true
+  })
+  await page.getByRole('button', { name: /消息管控 自动删除/ }).click()
+  await expect(page.getByRole('button', { name: /^按消息类型自动删除/ })).toContainText('0 个消息类型已选中')
+  await page.getByRole('button', { name: /^按消息类型自动删除/ }).click()
+  await page.getByRole('button', { name: /^自动删除 已关闭/ }).click()
+  await expect.poll(() => writes.length).toBe(1)
+  expect(writes[0]).toEqual({ values: { auto_delete_enabled: 1 }, expected_version: 1 })
+  await page.getByRole('button', { name: /^含链接消息/ }).click()
+  await expect.poll(() => writes.length).toBe(2)
+  expect(writes[1]).toEqual({ values: { auto_delete_types: { links: true } }, expected_version: 2 })
+  await expect(page.getByRole('button', { name: /^含链接消息/ })).toHaveAttribute('aria-pressed', 'true')
+  expect(errors).toEqual([])
+})
+
 test('dashboard statistics description and both tab groups fit and remain centered', async ({ page }) => {
   const reviewStatuses = []
   await adminFixture(page, async (route, url) => {

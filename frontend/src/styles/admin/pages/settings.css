@@ -116,28 +116,85 @@
   }
 }
 
+/* Align with the page rhythm: the toolbar and cards inset 8px, so the
+   fieldset keeps the same width instead of spanning the full page. */
 .tri-pane-shell .bulk-settings-page > fieldset {
   display: grid;
   gap: var(--admin-space-12);
   min-width: 0;
+  margin: 0 8px;
+}
+
+.tri-pane-shell .bulk-settings-page .nm-form-list {
   margin: 0;
 }
 
 .tri-pane-shell .bulk-settings-page .nm-form-item {
-  grid-template-columns: 20px minmax(0, 1fr);
-  min-height: 54px;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: center;
+  min-height: 60px;
+  cursor: pointer;
+}
+
+/* Native checkboxes ignore the accent token for the mark and picker radius, so
+   paint an on-brand tick box and let the real input sit invisibly on top. */
+.tri-pane-shell .bulk-settings-page .nm-form-item > input[type="checkbox"] {
+  position: relative;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 auto;
+  background: var(--nm-body-background);
+  border: 1px solid var(--admin-control-border);
+  border-radius: 8px;
+  outline: none;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 0.18s, border-color 0.18s, box-shadow 0.18s;
+}
+
+.tri-pane-shell .bulk-settings-page .nm-form-item > input[type="checkbox"]:focus-visible {
+  box-shadow: var(--admin-shadow-10);
+}
+
+.tri-pane-shell .bulk-settings-page .nm-form-item > input[type="checkbox"]:checked {
+  background: var(--nm-link, #e8b923);
+  border-color: var(--nm-link, #e8b923);
+}
+
+.tri-pane-shell .bulk-settings-page .nm-form-item > input[type="checkbox"]:checked::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  background: var(--nm-body-background);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%20%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Row copy keeps the admin rhythm instead of the compact settings default. */
+.tri-pane-shell .bulk-settings-page .nm-form-item > span {
+  min-width: 0;
+  display: grid;
+  gap: var(--admin-space-2);
+  color: var(--nm-setting-title, #3e3525);
+  font-size: var(--admin-font-15);
+}
+
+.tri-pane-shell .bulk-settings-page .nm-form-item small {
+  color: var(--nm-text, #1a1a1a);
+  font-size: var(--admin-font-12-3);
+  line-height: 1.35;
+  opacity: 0.64;
   overflow-wrap: anywhere;
 }
 
-.tri-pane-shell .bulk-settings-page .nm-form-item input[type="checkbox"] {
-  -webkit-appearance: checkbox;
-  appearance: auto;
-  width: 18px;
-  height: 18px;
-  min-height: 18px;
-  padding: 0;
-  border-radius: var(--admin-radius-8);
-  accent-color: var(--nm-accent, #eabb17);
+/* Keep the preview action a normal button instead of a full-width strip. */
+.tri-pane-shell .bulk-settings-page > fieldset > .secondary-button {
+  justify-self: start;
 }
 
 .tri-pane-shell .appearance-settings-list {

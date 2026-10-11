@@ -209,3 +209,7 @@
 .admin-shell, .admin-auth-shell {
   --admin-secondary-text: #665b49;
 }
+/* Admin interaction and feedback colors. */
+.admin-shell, .admin-auth-shell {
+  --admin-visible-line: #e5dfd3;
+}

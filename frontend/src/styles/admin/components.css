@@ -2704,3 +2704,61 @@
   line-height: 1.5;
   text-align: center;
 }
+
+/* Keep long dialogs reachable without changing their component structure. */
+.admin-shell.tri-pane-shell div.sheet-backdrop {
+  padding: var(--admin-space-16);
+  place-items: center;
+  overscroll-behavior: contain;
+}
+.admin-shell.tri-pane-shell :is(form, section, div):is(.setting-sheet, .nm-setting-sheet) {
+  max-width: 100%;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  min-height: 0;
+  overscroll-behavior: contain;
+  border-radius: var(--admin-radius-20);
+}
+.admin-shell.tri-pane-shell :is(form, section, div):is(.setting-sheet, .nm-setting-sheet) > :is(header, .nm-setting-sheet-header) {
+  gap: var(--admin-space-12);
+  padding: var(--admin-space-16);
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: start;
+  border-bottom: 1px solid var(--admin-visible-line);
+}
+.admin-shell.tri-pane-shell :is(.setting-sheet, .nm-setting-sheet) :is(header h2, .nm-setting-sheet-header h2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.admin-shell.tri-pane-shell :is(.nm-setting-sheet-body, .user-sheet-body) {
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--admin-control-border) transparent;
+}
+.admin-shell.tri-pane-shell :is(form, section, div):is(.setting-sheet, .nm-setting-sheet) > :is(.nm-setting-sheet-actions, .keyword-sheet-actions) {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+  padding: var(--admin-space-12) var(--admin-space-16);
+  gap: var(--admin-space-12);
+  background: var(--nm-body-background);
+  border-top: 1px solid var(--admin-visible-line);
+}
+.admin-shell.tri-pane-shell form.question-sheet > .primary-button {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex-shrink: 0;
+}
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell div.sheet-backdrop {
+    padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
+  }
+  .admin-shell.tri-pane-shell :is(form, section, div):is(.setting-sheet, .nm-setting-sheet) {
+    margin: auto;
+    width: min(680px, 100%);
+    place-self: center;
+  }
+}

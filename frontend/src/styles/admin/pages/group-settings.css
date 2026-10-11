@@ -1,3 +1,16 @@
+
+.tri-pane-shell .leave-settings-page > .nm-manager-toolbar + *,
+.tri-pane-shell .leave-settings-page > .nm-manager-toolbar ~ .settings-list:first-of-type,
+.tri-pane-shell .leave-settings-page > .nm-manager-toolbar ~ .manager-layout:first-of-type {
+  margin-top: var(--admin-space-12);
+}
+/* Top gap between nm-manager-toolbar and first content block. */
+.tri-pane-shell .admin-page > .nm-manager-toolbar + *,
+.tri-pane-shell .admin-page > .nm-manager-toolbar ~ .settings-list:first-of-type,
+.tri-pane-shell .admin-page > .nm-manager-toolbar ~ .manager-layout:first-of-type {
+  margin-top: var(--admin-space-12);
+}
+
 /* admin/pages/group-settings: rules retain their relative source order. */
 .policy-setting-entry {
   border: 0;

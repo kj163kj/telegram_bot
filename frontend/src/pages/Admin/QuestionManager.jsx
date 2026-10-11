@@ -197,11 +197,13 @@ export default function QuestionManager({ chatId = 0, group }) {
           )}
         </section>
       </div>
-      <div className="question-actions">
-        <button className="icon-button" title="上一页" disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}><ChevronLeft size={18} /></button>
-        <span>{page} / {pages}</span>
-        <button className="icon-button" title="下一页" disabled={page >= pages || busy} onClick={() => setPage(page + 1)}><ChevronRight size={18} /></button>
-      </div>
+      {pages > 1 && (
+        <div className="question-actions" role="navigation" aria-label="题目翻页">
+          <button className="icon-button" title="上一页" disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}><ChevronLeft size={18} /></button>
+          <span>{page} / {pages}</span>
+          <button className="icon-button" title="下一页" disabled={page >= pages || busy} onClick={() => setPage(page + 1)}><ChevronRight size={18} /></button>
+        </div>
+      )}
       {showEditor && (
         <div className="sheet-backdrop" role="presentation" onMouseDown={closeEditor}>
           <form className="setting-sheet question-sheet" onSubmit={save} onMouseDown={(event) => event.stopPropagation()}>

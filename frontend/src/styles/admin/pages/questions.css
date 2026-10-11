@@ -45,6 +45,27 @@
   place-self: center;
 }
 
+.tri-pane-shell .admin-page > input[aria-label="搜索题目"] {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px var(--admin-space-12);
+  margin-bottom: var(--admin-space-12);
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-setting-bg, #f7f5f0);
+  border: 1px solid var(--nm-setting-border, rgba(84,72,52,0.11));
+  border-radius: var(--admin-radius-20);
+  outline: none;
+  font-size: var(--admin-font-14);
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+
+.tri-pane-shell .admin-page > input[aria-label="搜索题目"]:focus {
+  border-color: var(--nm-link, #e8b923);
+  box-shadow: var(--admin-shadow-2);
+}
+
 .tri-pane-shell .question-card {
   background: var(--nm-setting-bg);
   border: 0;
@@ -128,6 +149,20 @@
 .tri-pane-shell .settings-list > .nm-question-item:last-of-type {
   border-bottom-right-radius: 20px;
   border-bottom-left-radius: 20px;
+}
+
+.tri-pane-shell .question-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--admin-space-8);
+  padding: var(--admin-space-8) 0 0;
+  font-size: var(--admin-font-13);
+  color: var(--nm-muted, #5a4f3d);
+}
+
+.tri-pane-shell .question-actions[hidden] {
+  display: none;
 }
 
 .tri-pane-shell .nm-question-item header {

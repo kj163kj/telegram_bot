@@ -1,3 +1,16 @@
+
+.tri-pane-shell .restriction-page > .nm-manager-toolbar + *,
+.tri-pane-shell .restriction-page > .nm-manager-toolbar ~ .settings-list:first-of-type,
+.tri-pane-shell .restriction-page > .nm-manager-toolbar ~ .manager-layout:first-of-type {
+  margin-top: var(--admin-space-12);
+}
+/* Top gap between nm-manager-toolbar and first content block. */
+.tri-pane-shell .admin-page > .nm-manager-toolbar + *,
+.tri-pane-shell .admin-page > .nm-manager-toolbar ~ .settings-list:first-of-type,
+.tri-pane-shell .admin-page > .nm-manager-toolbar ~ .manager-layout:first-of-type {
+  margin-top: var(--admin-space-12);
+}
+
 /* admin/pages/scheduled: rules retain their relative source order. */
 .tri-pane-shell .restriction-summary p {
   margin: 0;

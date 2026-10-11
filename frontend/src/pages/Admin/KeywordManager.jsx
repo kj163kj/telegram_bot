@@ -312,12 +312,14 @@ function KeywordEditor({
           </label>
         </section>
         <section className="nm-form-list keyword-choice-list">
-          <label className="nm-form-item nm-form-item-input"><strong>试匹配文本</strong><input value={preview} onChange={(event) => setPreview(event.target.value)} /></label>
-          <button className="secondary-button compact" type="button" onClick={async () => {
-            try { const result = await adminApi.keywordPreview({ chat_id: chatId, text: preview, pattern: form.pattern, match_type: form.match_type, match_mode: form.match_mode }); setPreviewResult(result.matched ? '直接匹配命中' : '直接匹配未命中') }
-            catch (err) { setPreviewResult(err.message) }
-          }}>试匹配</button>
-          {previewResult && <p role="status">{previewResult}</p>}
+          <div className="keyword-try-match-row">
+            <input className="keyword-try-match-input" placeholder="试匹配文本" value={preview} onChange={(event) => setPreview(event.target.value)} />
+            <button className="secondary-button compact" type="button" onClick={async () => {
+              try { const result = await adminApi.keywordPreview({ chat_id: chatId, text: preview, pattern: form.pattern, match_type: form.match_type, match_mode: form.match_mode }); setPreviewResult(result.matched ? '直接匹配命中' : '直接匹配未命中') }
+              catch (err) { setPreviewResult(err.message) }
+            }}>试匹配</button>
+          </div>
+          {previewResult && <p className="keyword-try-match-result" role="status">{previewResult}</p>}
           <strong className="nm-form-list-title">匹配</strong>
           <ChoiceRow title="匹配类型" description="关键词或正则表达式" options={matchTypes} value={form.match_type} onChange={onUpdateMatchType} />
           {form.match_type !== 'regex' && (

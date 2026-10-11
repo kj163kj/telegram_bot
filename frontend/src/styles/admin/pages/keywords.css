@@ -25,8 +25,9 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--admin-space-8);
-  margin: 0 auto 8px;
+  margin: var(--admin-space-12) auto 8px;
 }
+
 
 .tri-pane-shell .keyword-mode-button {
   min-height: 58px;
@@ -91,6 +92,41 @@
   line-height: 1.55;
   opacity: 0.78;
   white-space: pre-line;
+}
+
+.tri-pane-shell .keyword-try-match-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--admin-space-8);
+  padding: 8px var(--admin-space-12);
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .keyword-try-match-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px var(--admin-space-12);
+  color: var(--nm-text, #1a1a1a);
+  background: var(--nm-body-background, #fff);
+  border: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+  border-radius: var(--admin-radius-12);
+  outline: none;
+  font-size: var(--admin-font-14);
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+
+.tri-pane-shell .keyword-try-match-input:focus {
+  border-color: var(--nm-link, #e8b923);
+  box-shadow: var(--admin-shadow-2);
+}
+
+.tri-pane-shell .keyword-try-match-result {
+  margin: 0;
+  padding: 6px var(--admin-space-12);
+  font-size: var(--admin-font-13);
+  color: var(--nm-setting-value, #5a4f3d);
+  border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
 }
 
 .tri-pane-shell .keyword-choice-list {

@@ -55,8 +55,8 @@
 .tri-pane-shell .captcha-provider-button strong {
   overflow: hidden;
   color: var(--nm-setting-title);
-  font-size: var(--admin-font-16);
-  font-weight: 400;
+  font-size: var(--admin-font-15-5);
+  font-weight: 330;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -200,7 +200,7 @@
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-24);
-  font-weight: 600;
+  font-weight: 430;
   line-height: 1.05;
   text-overflow: ellipsis;
   white-space: nowrap;

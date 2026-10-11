@@ -60,13 +60,13 @@
 
 .tri-pane-shell .profile-summary strong {
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-16);
-  font-weight: 600;
+  font-size: var(--admin-font-17);
+  font-weight: 520;
 }
 
 .tri-pane-shell .profile-summary small {
   margin-top: var(--admin-space-4);
-  font-size: var(--admin-font-13);
+  font-size: var(--admin-font-12-4);
   opacity: 0.64;
 }
 
@@ -101,12 +101,12 @@
 
 .tri-pane-shell .profile-feedback strong {
   font-size: var(--admin-font-14);
-  font-weight: 600;
+  font-weight: 520;
 }
 
 .tri-pane-shell .profile-feedback small {
   margin-top: var(--admin-space-2);
-  font-size: var(--admin-font-13);
+  font-size: var(--admin-font-12-2);
   opacity: 0.66;
 }
 
@@ -141,13 +141,13 @@
 }
 
 .tri-pane-shell .profile-security-section header strong {
-  font-size: var(--admin-font-16);
-  font-weight: 600;
+  font-size: var(--admin-font-15-5);
+  font-weight: 480;
 }
 
 .tri-pane-shell .profile-security-section header small {
   margin-top: var(--admin-space-2);
-  font-size: var(--admin-font-13);
+  font-size: var(--admin-font-12-2);
   opacity: 0.62;
 }
 
@@ -177,7 +177,7 @@
   min-height: 40px;
   padding: 8px 12px;
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-14);
+  font-size: var(--admin-font-14-5);
   background: var(--admin-color-66);
   border: 0;
   border-radius: var(--admin-radius-12);
@@ -247,13 +247,13 @@
 }
 
 .tri-pane-shell .passkey-item strong {
-  font-size: var(--admin-font-14);
-  font-weight: 600;
+  font-size: var(--admin-font-14-5);
+  font-weight: 480;
 }
 
 .tri-pane-shell .passkey-item small {
   margin-top: var(--admin-space-4);
-  font-size: var(--admin-font-12);
+  font-size: var(--admin-font-11-8);
   opacity: 0.62;
 }
 

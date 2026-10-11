@@ -461,8 +461,8 @@
 }
 
 .tri-pane-shell .nav-button strong {
-  font-size: var(--admin-font-16);
-  font-weight: 600;
+  font-size: var(--admin-font-17);
+  font-weight: 430;
 }
 
 .tri-pane-shell .nav-button small {
@@ -584,7 +584,7 @@
   background: var(--nm-picture-bg);
   border-radius: 50%;
   font-size: var(--admin-font-18);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .tri-pane-shell .group-link.active .group-avatar {
@@ -603,13 +603,13 @@
 .tri-pane-shell .group-link strong {
   width: 100%;
   font-size: var(--admin-font-18);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .tri-pane-shell .group-link small {
   width: 100%;
   color: var(--nm-text);
-  font-size: var(--admin-font-14);
+  font-size: var(--admin-font-13-5);
   opacity: 0.6;
 }
 
@@ -750,12 +750,12 @@
 }
 
 .nav-button strong {
-  font-size: var(--admin-font-16);
+  font-size: var(--admin-font-17);
   font-weight: var(--font-weight-medium);
 }
 
 .nav-button small {
-  font-size: var(--admin-font-13);
+  font-size: var(--admin-font-12-5);
   opacity: 0.68;
 }
 
@@ -799,7 +799,7 @@
   color: var(--admin-text);
   background: var(--admin-panel-2);
   border-radius: 50%;
-  font-size: var(--admin-font-16);
+  font-size: var(--admin-font-17);
   font-weight: var(--font-weight-bold);
 }
 
@@ -813,7 +813,7 @@
 }
 
 .group-link small {
-  font-size: var(--admin-font-14);
+  font-size: var(--admin-font-13-5);
   opacity: 0.65;
 }
 
@@ -883,7 +883,7 @@
 .tri-pane-shell .object-pane-users .nm-manager-toolbar h1 {
   margin: 0;
   font-size: var(--admin-font-16);
-  font-weight: 600;
+  font-weight: 430;
 }
 
 .tri-pane-shell .object-pane-users .nm-manager-toolbar small {
@@ -934,7 +934,7 @@
 .tri-pane-shell .object-pane-users .user-card .answer-chip {
   min-height: 27px;
   padding: 0 8px;
-  font-size: var(--admin-font-13);
+  font-size: var(--admin-font-12-5);
 }
 
 .tri-pane-shell .root-pane {
@@ -1011,8 +1011,8 @@
   display: block;
   overflow: hidden;
   color: inherit;
-  font-size: var(--admin-font-20);
-  font-weight: 400;
+  font-size: var(--admin-font-19);
+  font-weight: 330;
   line-height: 1.05;
   text-overflow: ellipsis;
   white-space: nowrap;

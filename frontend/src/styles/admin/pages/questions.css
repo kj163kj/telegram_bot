@@ -83,7 +83,7 @@
 }
 
 .question-card header strong {
-  font-size: var(--admin-font-16);
+  font-size: var(--admin-font-16-5);
   font-weight: var(--font-weight-medium);
 }
 
@@ -151,8 +151,8 @@
   min-width: 0;
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-16);
-  font-weight: 400;
+  font-size: var(--admin-font-16-5);
+  font-weight: 330;
   letter-spacing: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -199,12 +199,12 @@
 .tri-pane-shell .question-sheet h2 {
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-18);
-  font-weight: 600;
+  font-weight: 430;
 }
 
 .tri-pane-shell .question-sheet header p {
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-13);
+  font-size: var(--admin-font-12-8);
   opacity: 0.66;
 }
 

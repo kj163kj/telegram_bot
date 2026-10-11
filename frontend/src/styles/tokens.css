@@ -12,11 +12,9 @@
   --admin-accent-soft: #e8b92312;
   --admin-card-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.08);
   --admin-pop-shadow: rgba(0, 0, 0, 0.1) 0 2px 12px;
-}
-.admin-shell, .admin-auth-shell {
-  --font-weight-default: 400;
-  --font-weight-medium: 600;
-  --font-weight-bold: 600;
+  --font-weight-default: 330;
+  --font-weight-medium: 430;
+  --font-weight-bold: 500;
 }
 .admin-shell.tri-pane-shell {
   --nm-html-background: #f7f5ee;
@@ -61,6 +59,29 @@
 }
 /* Approved admin size scale; verification tokens above stay independent. */
 .admin-shell, .login-panel, .setup-shell {
+  --admin-font-19: 19px;
+  --admin-font-22: 22px;
+  --admin-font-17: 17px;
+  --admin-font-14-4: 14.4px;
+  --admin-font-16-5: 16.5px;
+  --admin-font-12-6: 12.6px;
+  --admin-font-14-5: 14.5px;
+  --admin-font-12-5: 12.5px;
+  --admin-font-12-3: 12.3px;
+  --admin-font-15: 15px;
+  --admin-font-11-5: 11.5px;
+  --admin-font-25: 25px;
+  --admin-font-11: 11px;
+  --admin-font-10: 10px;
+  --admin-font-13-5: 13.5px;
+  --admin-font-30: 30px;
+  --admin-font-10-5: 10.5px;
+  --admin-font-12-2: 12.2px;
+  --admin-font-12-8: 12.8px;
+  --admin-font-12-4: 12.4px;
+  --admin-font-15-5: 15.5px;
+  --admin-font-11-8: 11.8px;
+  --admin-font-21: 21px;
   --admin-shadow-1: 0 2px 12px rgba(92, 76, 42, 0.08);
   --admin-space-28: 28px;
   --admin-space-16: 16px;

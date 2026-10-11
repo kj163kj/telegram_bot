@@ -45,7 +45,7 @@
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-12);
-  font-weight: 600;
+  font-weight: 430;
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -62,7 +62,7 @@
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  font-size: var(--admin-font-16);
+  font-size: var(--admin-font-15);
   outline: 0;
 }
 
@@ -278,7 +278,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--nm-setting-value, #5a4f3d);
-  font-size: var(--admin-font-14);
+  font-size: var(--admin-font-13-5);
   line-height: 1.55;
   white-space: pre-wrap;
 }
@@ -304,8 +304,8 @@
 .tri-pane-shell .log-detail-pill strong {
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-12);
-  font-weight: 600;
+  font-size: var(--admin-font-11);
+  font-weight: 430;
   line-height: 1;
   text-overflow: ellipsis;
   text-transform: uppercase;

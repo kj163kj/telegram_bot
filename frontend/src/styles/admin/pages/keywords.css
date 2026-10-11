@@ -66,8 +66,8 @@
 .tri-pane-shell .keyword-mode-button strong {
   overflow: hidden;
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-16);
-  font-weight: 600;
+  font-size: var(--admin-font-16-5);
+  font-weight: 430;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -75,7 +75,7 @@
 .tri-pane-shell .keyword-mode-button small {
   overflow: hidden;
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-13);
+  font-size: var(--admin-font-12-2);
   opacity: 0.66;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -87,7 +87,7 @@
   padding-left: var(--admin-space-36);
   overflow: hidden;
   color: var(--nm-setting-value, #5a4f3d);
-  font-size: var(--admin-font-14);
+  font-size: var(--admin-font-13-5);
   line-height: 1.55;
   opacity: 0.78;
   white-space: pre-line;
@@ -197,8 +197,8 @@
 
 .tri-pane-shell .keyword-button-title strong {
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-14);
-  font-weight: 600;
+  font-size: var(--admin-font-14-5);
+  font-weight: 430;
   text-transform: uppercase;
 }
 
@@ -235,14 +235,14 @@
 
 .tri-pane-shell .nm-choice-copy strong {
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-16);
-  font-weight: 400;
+  font-size: var(--admin-font-16-5);
+  font-weight: 330;
 }
 
 .tri-pane-shell .nm-choice-copy small {
   margin-top: var(--admin-space-2);
   color: var(--nm-text, #1a1a1a);
-  font-size: var(--admin-font-13);
+  font-size: var(--admin-font-12-6);
   line-height: 1.35;
   opacity: 0.7;
 }

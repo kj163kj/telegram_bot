@@ -23,7 +23,7 @@
 }
 
 .stat-card strong {
-  font-size: var(--admin-font-32);
+  font-size: var(--admin-font-30);
   line-height: 1;
 }
 
@@ -135,12 +135,12 @@
 .tri-pane-shell .dashboard-section-tabs strong {
   color: inherit;
   font-size: var(--admin-font-14);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .tri-pane-shell .dashboard-section-tabs small {
   color: inherit;
-  font-size: var(--admin-font-12);
+  font-size: var(--admin-font-11-5);
   opacity: 0.68;
 }
 
@@ -225,12 +225,12 @@
 
 .tri-pane-shell .moderation-stat-copy small {
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-14);
+  font-size: var(--admin-font-13-5);
 }
 
 .tri-pane-shell .moderation-stat-copy strong {
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-32);
+  font-size: var(--admin-font-30);
   font-weight: 600;
   line-height: 1;
 }
@@ -238,7 +238,7 @@
 .tri-pane-shell .moderation-stat-copy em {
   grid-column: 1 / -1;
   color: var(--nm-setting-value, #5a4f3d);
-  font-size: var(--admin-font-12);
+  font-size: var(--admin-font-11-5);
   font-style: normal;
   opacity: 0.68;
 }

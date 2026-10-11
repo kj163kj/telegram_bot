@@ -41,8 +41,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--admin-font-16);
-    font-weight: 600;
+    font-size: var(--admin-font-17);
+    font-weight: 500;
     color: var(--nm-text, #1a1a1a);
   }
 
@@ -58,7 +58,7 @@
     border: 0;
     border-radius: var(--admin-radius-16);
     font-size: var(--admin-font-13);
-    font-weight: 600;
+    font-weight: 430;
     cursor: pointer;
     transition: background 0.2s;
   }
@@ -151,8 +151,8 @@
   .tri-pane-shell .root-section-list .nav-button strong {
     display: block;
     overflow: hidden;
-    font-size: var(--admin-font-12);
-    font-weight: 600;
+    font-size: var(--admin-font-11);
+    font-weight: 430;
     line-height: 1.15;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -283,7 +283,7 @@
 }
 @media (max-width: 370px) {
   .tri-pane-shell .root-section-list .nav-button strong {
-    font-size: var(--admin-font-12);
+    font-size: var(--admin-font-10);
   }
 
   .tri-pane-shell .root-section-list .nav-button {
@@ -347,12 +347,12 @@
     flex: 0 0 auto;
     min-height: 36px;
     padding: 0 16px;
-    font-size: var(--admin-font-16);
+    font-size: var(--admin-font-15);
     white-space: nowrap;
   }
 
   .tri-pane-shell .root-section-list .nav-button strong {
-    font-size: var(--admin-font-16);
+    font-size: var(--admin-font-15);
   }
   .tri-pane-shell .object-pane {
     border-radius: 0;
@@ -440,8 +440,8 @@
   }
 
   .admin-shell.tri-pane-shell .root-section-list .mobile-tab.nav-button strong {
-    font-size: var(--admin-font-12);
-    font-weight: 600;
+    font-size: var(--admin-font-11) !important;
+    font-weight: 430 !important;
     line-height: 1.15;
     white-space: nowrap;
     text-overflow: ellipsis;

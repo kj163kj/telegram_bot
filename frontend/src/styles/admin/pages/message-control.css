@@ -66,7 +66,7 @@
   margin: 0;
   color: var(--nm-setting-title, #3e3525);
   font-size: var(--admin-font-18);
-  font-weight: 600;
+  font-weight: 450;
 }
 
 .tri-pane-shell .message-control-section-label {
@@ -74,15 +74,15 @@
   margin: 4px 0 -2px;
   padding: 0 12px;
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-14);
-  font-weight: 600;
+  font-size: var(--admin-font-13-5);
+  font-weight: 480;
 }
 
 .tri-pane-shell .message-control-note {
   margin: 0;
   padding: 0 12px 4px;
   color: var(--nm-setting-value, #5a4f3d);
-  font-size: var(--admin-font-13);
+  font-size: var(--admin-font-12-8);
   line-height: 1.55;
 }
 
@@ -91,7 +91,7 @@
 }
 
 .tri-pane-shell .message-control-toggle-list .setting-copy strong {
-  font-size: var(--admin-font-16);
+  font-size: var(--admin-font-15);
 }
 
 .tri-pane-shell .message-control-toggle-list .setting-toggle-value {

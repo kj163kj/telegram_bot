@@ -194,3 +194,14 @@
 .admin-shell, .admin-auth-shell {
   --admin-focus: #806000;
 }
+/* Admin interaction and feedback colors. */
+.admin-shell, .admin-auth-shell {
+  --admin-primary-text: #30260f;
+  --admin-secondary-border: #d8d0c2;
+  --admin-danger-text: #922d28;
+  --admin-danger-surface: #fff0ed;
+  --admin-danger-border: #edc6be;
+  --admin-accent-hover: #d9aa17;
+  --admin-surface-hover: #eee8db;
+  --admin-danger-hover: #f9ddd7;
+}

@@ -2623,3 +2623,48 @@
     transition: none;
   }
 }
+
+/* Primary, secondary, destructive and icon/ghost actions. */
+.admin-shell.tri-pane-shell :is(.primary-button, .secondary-button),
+.admin-auth-shell.verify-shell :is(.primary-button, .secondary-button) {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--admin-space-8);
+  padding: var(--admin-space-8) var(--admin-space-16);
+  border: 1px solid transparent;
+  border-radius: var(--admin-radius-12);
+  line-height: 1.4;
+  text-align: center;
+}
+.admin-shell.tri-pane-shell .primary-button,
+.admin-auth-shell.verify-shell .primary-button {
+  color: var(--admin-primary-text);
+  background: var(--nm-link);
+  box-shadow: none;
+}
+.admin-shell.tri-pane-shell .secondary-button,
+.admin-auth-shell.verify-shell .secondary-button {
+  color: var(--nm-setting-title);
+  background: var(--nm-setting-bg);
+  border-color: var(--admin-secondary-border);
+  box-shadow: none;
+}
+.admin-shell.tri-pane-shell :is(.primary-button, .secondary-button, .icon-button).danger {
+  color: var(--admin-danger-text);
+  background: var(--admin-danger-surface);
+  border-color: var(--admin-danger-border);
+}
+.admin-shell.tri-pane-shell .icon-button:not(.danger) {
+  color: var(--nm-setting-value);
+  background: transparent;
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .admin-shell.tri-pane-shell .primary-button:not(:disabled):hover,
+  .admin-auth-shell.verify-shell .primary-button:not(:disabled):hover { background: var(--admin-accent-hover); }
+  .admin-shell.tri-pane-shell :is(.secondary-button, .icon-button):not(.danger):not(:disabled):hover,
+  .admin-auth-shell.verify-shell .secondary-button:not(:disabled):hover { background: var(--admin-surface-hover); }
+  .admin-shell.tri-pane-shell .danger:not(:disabled):hover { background: var(--admin-danger-hover); }
+}

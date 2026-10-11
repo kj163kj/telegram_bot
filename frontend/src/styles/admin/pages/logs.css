@@ -1,6 +1,11 @@
 /* admin/pages/logs: rules retain their relative source order. */
+.tri-pane-shell .log-category-tabs-wrap {
+  margin: 0 8px 8px;
+}
+
 .tri-pane-shell .log-category-tabs {
-  width: min(720px, calc(100% - 18px));
+  width: 100%;
+  margin: 0;
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 

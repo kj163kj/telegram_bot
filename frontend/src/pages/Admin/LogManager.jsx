@@ -117,25 +117,27 @@ export default function LogManager({ chatId = 0, group }) {
         </button>
       </header>
 
-      <section className="keyword-mode-tabs log-category-tabs">
-        {categories.map((item) => (
-          <button
-            className={category === item.key ? 'keyword-mode-button active' : 'keyword-mode-button'}
-            key={item.key}
-            type="button"
-            onClick={() => {
-              setOpenSelect('')
-              setCategory(item.key)
-            }}
-          >
-            {item.key === 'ai_review' ? <BrainCircuit size={16} /> : <ClipboardList size={16} />}
-            <span>
-              <strong>{item.label}</strong>
-              <small>{categoryHint(item.key)}</small>
-            </span>
-          </button>
-        ))}
-      </section>
+      <div className="log-category-tabs-wrap">
+        <section className="keyword-mode-tabs log-category-tabs">
+          {categories.map((item) => (
+            <button
+              className={category === item.key ? 'keyword-mode-button active' : 'keyword-mode-button'}
+              key={item.key}
+              type="button"
+              onClick={() => {
+                setOpenSelect('')
+                setCategory(item.key)
+              }}
+            >
+              {item.key === 'ai_review' ? <BrainCircuit size={16} /> : <ClipboardList size={16} />}
+              <span>
+                <strong>{item.label}</strong>
+                <small>{categoryHint(item.key)}</small>
+              </span>
+            </button>
+          ))}
+        </section>
+      </div>
 
       <section className="section-band log-filter-band">
         <header className="log-filter-title">

@@ -19,7 +19,14 @@
   min-width: 0;
 }
 
+.tri-pane-shell .policy-settings-fields {
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-radius: var(--admin-radius-16);
+  overflow: hidden;
+}
+
 .tri-pane-shell .policy-settings-fields > fieldset {
+  display: grid;
   border: 0;
   padding: 0;
   margin: 0;
@@ -27,42 +34,98 @@
 }
 
 .tri-pane-shell .policy-settings-fields .nm-form-item {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 140px);
-  min-height: 60px;
-  font-size: var(--admin-font-14);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 148px);
+  min-height: 64px;
+  font-size: var(--admin-font-15);
 }
 
+.tri-pane-shell .policy-settings-fields .nm-form-item:last-child {
+  border-bottom: 0;
+}
+
+/* Numeric and select controls reuse the shared admin field surface. */
 .tri-pane-shell .policy-settings-fields input[type="number"],
 .tri-pane-shell .policy-settings-fields select {
   width: 100%;
   min-width: 0;
-  height: 40px;
+  min-height: 44px;
   padding: 8px 12px;
-  border: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
-  border-radius: var(--admin-radius-8);
-  color: var(--nm-text, #1a1a1a);
-  background: var(--nm-input-bg, #fff);
-  font: inherit;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: var(--admin-font-15);
+  font-family: inherit;
+  line-height: 1.5;
+  text-align: left;
+  background-color: var(--nm-body-background);
+  border: 1px solid var(--admin-control-border);
+  border-radius: var(--admin-radius-12);
+  outline: none;
+  box-shadow: none;
 }
 
-.tri-pane-shell .policy-settings-fields .policy-toggle {
-  grid-template-columns: minmax(0, 1fr) 24px;
+.tri-pane-shell .policy-settings-fields input[type="number"]:focus,
+.tri-pane-shell .policy-settings-fields select:focus {
+  box-shadow: var(--admin-shadow-10);
 }
 
-.tri-pane-shell .policy-settings-fields input[type="checkbox"] {
-  -webkit-appearance: checkbox;
-  appearance: auto;
-  width: 20px;
-  height: 20px;
-  min-height: 20px;
-  padding: 0;
+.tri-pane-shell .policy-settings-fields input[type="number"]::-webkit-outer-spin-button,
+.tri-pane-shell .policy-settings-fields input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
   margin: 0;
-  border-radius: var(--admin-radius-8);
-  accent-color: var(--nm-accent, #efb919);
+}
+
+.tri-pane-shell .policy-settings-fields input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* The enable switch mirrors the admin nm-switch used across settings sheets. */
+.tri-pane-shell .policy-settings-fields .policy-toggle {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto;
+  cursor: pointer;
+}
+
+.tri-pane-shell .policy-settings-fields .policy-toggle .nm-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+
+.tri-pane-shell .policy-settings-fields .policy-toggle:has(.policy-toggle-input:focus-visible) .nm-switch {
+  box-shadow: var(--admin-shadow-8);
+}
+
+.tri-pane-shell .policy-settings-fields .policy-toggle-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.tri-pane-shell .policy-settings-fields .policy-toggle-input:focus-visible {
+  outline: none;
+}
+
+.tri-pane-shell .policy-settings-fields .policy-toggle:has(.policy-toggle-input:disabled) {
+  cursor: not-allowed;
 }
 
 .tri-pane-shell .policy-settings-fields fieldset:disabled {
   opacity: 0.6;
+}
+
+/* The fieldset already dims its children, so skip the per-control fade. */
+.tri-pane-shell .policy-settings-fields fieldset:disabled :is(input, select):disabled {
+  opacity: 1;
 }
 
 .tri-pane-shell .leave-template-preview p {

@@ -75,9 +75,14 @@ export default function PolicySetting({ kind, chatId, values: sharedValues, onSa
       renderFields={(draft, setDraft) => {
         const change = (key, value) => setDraft((current) => ({ ...current, [key]: String(value) }))
         const enabled = draft[policy.enabled] === '1'
-        const toggle = (key, label, focus = false) => <label className="nm-form-item policy-toggle" key={key}>
-          <span>{label}</span><input type="checkbox" autoFocus={focus} checked={draft[key] === '1'} onChange={(event) => change(key, event.target.checked ? '1' : '0')} />
-        </label>
+        const toggle = (key, label, focus = false) => {
+          const checked = draft[key] === '1'
+          return <label className="nm-form-item policy-toggle" key={key}>
+            <span>{label}</span>
+            <span className={checked ? 'nm-switch active' : 'nm-switch'} aria-hidden="true"><i /></span>
+            <input className="policy-toggle-input" type="checkbox" autoFocus={focus} checked={checked} onChange={(event) => change(key, event.target.checked ? '1' : '0')} />
+          </label>
+        }
         const number = ([key, label, min, max]) => <label className="nm-form-item" key={key}>
           <span>{label}</span><input type="number" min={min} max={max} step="1" required value={draft[key]} onChange={(event) => change(key, event.target.value)} />
         </label>

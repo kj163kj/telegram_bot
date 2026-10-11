@@ -1,4 +1,15 @@
 /* admin/pages/settings: rules retain their relative source order. */
+/* This page wraps its sections in a <fieldset> so the whole form can be
+   disabled while loading, which puts the list one level deeper than the shared
+   `.admin-page > .settings-list` rule expects. Re-apply the page inset and the
+   rounded clipping so the rows line up with the blocks above them. The
+   appearance list manages its own spacing and is left alone. */
+.tri-pane-shell .admin-page > fieldset > .settings-list:not(.appearance-settings-list) {
+  margin: 0 8px 12px;
+  border-radius: var(--admin-radius-20);
+  overflow: hidden;
+}
+
 .tri-pane-shell .captcha-provider-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

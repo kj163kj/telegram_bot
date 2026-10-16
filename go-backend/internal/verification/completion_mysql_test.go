@@ -99,6 +99,20 @@ func TestMySQLCompletionResumesFrozenSteps(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM bot_message_delete_queue WHERE (chat_id=? AND message_id=31 OR chat_id=? AND message_id=32) AND delete_at<=UTC_TIMESTAMP()", chatID, userID).Scan(&cleanup); err != nil || cleanup != 2 {
 		t.Fatalf("failed result notification blocked verification message cleanup: %d %v", cleanup, err)
 	}
+	// Simulate upgrading a legacy record whose cleanup drained while its result
+	// notification remained failed. Backfill must not recreate deleted messages.
+	if _, err := db.ExecContext(ctx, "DELETE FROM bot_message_delete_queue WHERE chat_id=? AND message_id=31 OR chat_id=? AND message_id=32", chatID, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE quiz_tokens SET messages_cleanup_queued=0 WHERE token=?", token); err != nil {
+		t.Fatal(err)
+	}
+	if err := QueueMessageCleanup(ctx, db, token); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM bot_message_delete_queue WHERE chat_id=? AND message_id=31 OR chat_id=? AND message_id=32", chatID, userID).Scan(&cleanup); err != nil || cleanup != 0 {
+		t.Fatalf("legacy cleanup recreated deleted messages: %d %v", cleanup, err)
+	}
 	if err := db.QueryRowContext(ctx, "SELECT until_at FROM verification_cooldowns WHERE chat_id=? AND user_id=?", chatID, userID).Scan(&before); err != nil {
 		t.Fatal(err)
 	}

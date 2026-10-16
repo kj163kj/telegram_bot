@@ -66,7 +66,19 @@ func QueueMessageCleanup(ctx context.Context, db *database.DB, token string) err
 		if !ended || queued {
 			return nil
 		}
-		for _, target := range [][2]int64{{chatID, groupMessage}, {privateID, privateMessage}} {
+		// Before lifecycle tracking existed, completion already persisted cleanup
+		// before sending result notices. A recorded notice attempt proves that
+		// cleanup was queued, even if a later private notice failed permanently.
+		// Keep any existing delete task, but do not recreate a task already drained.
+		var previouslyQueued bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM verification_completions c WHERE c.token=? AND (c.status='done' OR EXISTS (SELECT 1 FROM action_ledger a WHERE a.event_key=CONCAT('verify:',c.token,':completion') AND a.method='sendMessage')))`, token).Scan(&previouslyQueued); err != nil {
+			return err
+		}
+		targets := [][2]int64{{chatID, groupMessage}, {privateID, privateMessage}}
+		if previouslyQueued {
+			targets = nil
+		}
+		for _, target := range targets {
 			if target[1] > 0 {
 				if err := queueMessageDelete(ctx, tx, target[0], target[1], time.Time{}); err != nil {
 					return err

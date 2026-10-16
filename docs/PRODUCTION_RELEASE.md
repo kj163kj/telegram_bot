@@ -1,6 +1,66 @@
-# Production Release: 2026-10-11
+# Production Release: 2026-10-16
 
-## Latest Release: Admin Dialog and Layout Updates
+## Latest Release: Verification Message Lifecycle
+
+API/Bot application commit: `1e7162366d4811390b6ceb0a6a4b369f3c224fda`.
+Released on 2026-10-16 at 14:49:07 Asia/Shanghai. API database and all Bot
+task readiness checks passed; all three application services are healthy.
+Frontend retains `23f59272baf56de160a80e8cb313f64a3c5999ae` and its container.
+The owner previously authorized direct production releases without a PR or
+Telegram test group. This release fixes duplicate verification notices and
+cleanup after approval, expiry, supersession and externally approved membership.
+
+Repeated pending join requests reuse the current token, challenge and deadline.
+Recorded message IDs and a token-scoped action ledger prevent successful welcome
+sends from being repeated. A queued repeat after approval checks membership
+before creating another attempt. Private verification replacements retain the
+correct old chat target for deletion.
+
+Migration 35 adds a durable cleanup marker. Verification messages are scheduled
+for deletion at expiry when their IDs are recorded; terminal decisions accelerate
+that schedule. Cleanup runs independently of cooldown actions and result notices.
+Recovery preserves completed cleanup proven by the completion/action records,
+including cases where a later private result notice failed. Existing deletion
+tasks and their errors remain intact.
+
+Backup directory:
+`/opt/1panel/docker/compose/telegram_bot/backups/verification-messages-20261016-2cb2e09`.
+It contains consistent database dumps, source/configuration, uploads, previous
+backend images, image/container metadata, and rollback commands. The initial
+dump restored successfully to isolated MySQL 8.4.6 using tmpfs with no network;
+table names and migration versions matched. That disposable container and its
+data were removed immediately. No production database restore was performed.
+
+CI for the initial application (`2a156f9`) and final recovery correction passed:
+https://github.com/kj163kj/telegram_bot/actions/runs/38861982421 .
+Final correction CI:
+https://github.com/kj163kj/telegram_bot/actions/runs/38862852373 .
+Checks cover Go/MySQL integration, race, vet, frontend build and 38 browser tests.
+Regression cases include concurrent repeat requests, unchanged quiz/deadline,
+late repeats after approval, private target replacement, expiry during Telegram
+decision failure, external approval, old superseded tokens, result-notice failure
+and preservation of previously completed cleanup. No live test messages were sent.
+
+Historical recovery registered the outstanding known verification message IDs.
+The stopped-write database snapshot proved the delete queue had been empty.
+Completion/action evidence proved many old records had already registered
+cleanup before a private result notice failed. A guarded transaction removed
+1,020 upgrade-created duplicate tasks only, preserving leased tasks and recording
+the operation in `admin_logs`. Removed rows and follow-up observations are saved
+privately in `cleanup-reconcile.tsv` and related evidence files.
+
+At verification, no group-message deletion tasks or unqueued terminal-token
+cleanup remained. Two private-message deletions failed: Telegram rejected one
+message deletion and reported the other user deactivated. Those errors remain
+visible. Four failed Telegram updates and one unknown decline action predate
+this release and were not retried or cleared by this maintenance operation.
+
+Use the backup's rollback compose/command to return to the prior backend image.
+Migration 35 is additive and can remain when reverting code. Restore source
+and the recorded release marker alongside an image rollback; do not restore a
+live database merely to reverse this code change.
+
+## Previous Release: Admin Dialog and Layout Updates
 
 Frontend commit: `23f59272baf56de160a80e8cb313f64a3c5999ae`.
 Released on 2026-10-11 at 20:08:43 Asia/Shanghai at the owner's request.

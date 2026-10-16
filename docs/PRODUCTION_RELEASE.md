@@ -1,6 +1,35 @@
 # Production Release: 2026-10-16
 
-## Latest Release: Processing Recovery and Review Workflows
+## Latest Release: Frontend Usability and Dialog Interactions
+
+Frontend commit: `223ee2cb5adb961dfc9e4f5b554441d511eca437`.
+Released at `2026-10-16T10:34:16Z` (18:34:16 Asia/Shanghai).
+Pushed directly to `main` without PR. API and Bot services remain at `56ab990`
+and retain their running containers and images.
+
+This release improves frontend usability while preserving the project's original
+styling and colors (no design skill applied):
+- Global Escape keyboard handler to close dialogs, drawer sheets, and modal editors
+  (`SettingSheet`, `QuestionManager`, `KeywordManager`, `UserManager`,
+  `ScheduledRestrictionManager`, `Settings` AI editor, `SpamFilterManager`,
+  `GroupBotAdminsManager`, and `ReviewQueue`).
+- Secondary confirmation dialog before removing administrator accounts.
+- Quick reset button in `LogManager` when active filters are applied.
+- Fixed refresh button callback in `FailedTasks`.
+- Submitting state feedback ("保存中…") and duplicate click prevention in `SettingSheet`
+  and `QuestionManager`.
+- Synchronized AI moderation guidance copy in `SpamFilterManager` with review queue behavior.
+- Code chunking optimization via `manualChunks` in `vite.config.js` to isolate icon
+  assets and third-party vendor libraries.
+
+Deployment:
+- Remote host: `root@31.57.10.10:22` at `/opt/1panel/docker/compose/telegram_bot`.
+- Backup archive: `backups/frontend-optimize-20261016-223ee2c/` with rollback image
+  `nmverify-frontend-rollback:frontend-optimize-20261016-223ee2c`.
+- Frontend container rebuilt and restarted; health check returned `healthy`.
+- Public HTTPS origin `https://tgbot.091014.xyz` and hashed assets verified HTTP 200.
+
+## Previous Release: Processing Recovery and Review Workflows
 
 Application commit: `56ab990134fe026642b53c942a099a190fcad27a`.
 Released at `2026-10-16T08:50:52Z` (16:50:52 Asia/Shanghai).

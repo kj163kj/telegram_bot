@@ -288,6 +288,16 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 		if lookupErr != sql.ErrNoRows {
 			return lookupErr
 		}
+		// A fresh Telegram update is not a fresh verification attempt. Keep the
+		// current challenge and deadline, including any in-flight decision.
+		lookupErr = tx.QueryRowContext(ctx, `SELECT q.token FROM quiz_tokens q JOIN verification_current c ON c.token=q.token WHERE c.chat_id=? AND c.user_id=? AND q.used=0 AND (q.expires_at>UTC_TIMESTAMP() OR COALESCE(q.decision,'')<>'') FOR UPDATE`, event.Chat.ID, event.From.ID).Scan(&existing)
+		if lookupErr == nil {
+			token = existing
+			return nil
+		}
+		if lookupErr != sql.ErrNoRows {
+			return lookupErr
+		}
 		if _, err := tx.ExecContext(ctx, "UPDATE quiz_tokens SET used=1,status='superseded' WHERE chat_id=? AND user_id=? AND used=0", event.Chat.ID, event.From.ID); err != nil {
 			return err
 		}
@@ -302,37 +312,55 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 	}
 	var currentToken string
 	var tokenUsed bool
-	if err := r.db.QueryRowContext(ctx, "SELECT q.used,c.token FROM quiz_tokens q JOIN verification_current c ON c.chat_id=q.chat_id AND c.user_id=q.user_id WHERE q.token=?", token).Scan(&tokenUsed, &currentToken); err != nil {
+	var privateMessageID, groupMessageID int64
+	var decision string
+	if err := r.db.QueryRowContext(ctx, "SELECT q.used,c.token,COALESCE(q.private_message_id,0),COALESCE(q.group_message_id,0),COALESCE(q.decision,'') FROM quiz_tokens q JOIN verification_current c ON c.chat_id=q.chat_id AND c.user_id=q.user_id WHERE q.token=?", token).Scan(&tokenUsed, &currentToken, &privateMessageID, &groupMessageID, &decision); err != nil {
 		return err
 	}
-	if tokenUsed || currentToken != token {
+	if tokenUsed || currentToken != token || decision != "" {
 		return nil
 	}
+	// Sending is keyed to the verification, not to each incoming join update.
+	// A successful send whose database write failed can be recovered from the
+	// action ledger without sending a second copy.
+	ctx = actions.WithEvent(ctx, r.db, "verify:"+token+":welcome")
 	site, _ := r.store.Setting(ctx, "site_url", "")
 	verifyURL := strings.TrimRight(site, "/") + "/quiz?token=" + token
 	privateText := render(firstNonEmpty(settings["welcome_message"], "你好 {username}，请点击下方按钮进入 Mini App 进行验证！"), templateValues(event.From, event.Chat.Title, nil))
 	privateMarkup := verificationMarkup(verifyURL)
 	privateChatID := firstNonZero(event.UserChatID, event.From.ID)
-	privateSent, privateErr := r.send(ctx, privateChatID, privateText, map[string]any{"parse_mode": "HTML", "reply_markup": privateMarkup})
-	if privateErr == nil {
-		if id := telegram.Int64(privateSent["message_id"]); id > 0 {
-			_, _ = r.db.ExecContext(ctx, "UPDATE quiz_tokens SET private_message_id=? WHERE token=?", id, token)
+	if privateMessageID == 0 {
+		privateSent, privateErr := r.tg.SendMessage(ctx, privateChatID, privateText, map[string]any{"parse_mode": "HTML", "reply_markup": privateMarkup})
+		if privateErr == nil {
+			if err := verification.RecordMessage(ctx, r.db, token, "private", privateChatID, telegram.Int64(privateSent["message_id"])); err != nil {
+				return err
+			}
 		}
+	}
+	if groupMessageID > 0 {
+		return nil
 	}
 	groupText := render(firstNonEmpty(settings["group_welcome_message"], "你好 {username} 欢迎进入 {group_name}，请在 {token_expires} 内点击下方按钮在私聊中完成身份验证，否则您将被封禁 {cooldown}。"), templateValues(event.From, event.Chat.Title, map[string]any{"token_expires": fmt.Sprintf("%d 分钟", expires), "cooldown": fmt.Sprintf("%d 分钟", cooldownMinutes)}))
 	me, _ := r.tg.GetMe(ctx)
 	username := stringValue(me["username"])
 	markup := groupVerificationMarkup(username, token, event.From.ID, event.Chat.ID)
-	sent, sendErr := r.send(ctx, event.Chat.ID, groupText, map[string]any{"parse_mode": "HTML", "reply_markup": markup})
+	sent, sendErr := r.tg.SendMessage(ctx, event.Chat.ID, groupText, map[string]any{"parse_mode": "HTML", "reply_markup": markup})
 	if sendErr == nil {
-		if id := telegram.Int64(sent["message_id"]); id > 0 {
-			_, _ = r.db.ExecContext(ctx, "UPDATE quiz_tokens SET group_message_id=? WHERE token=?", id, token)
-		}
+		return verification.RecordMessage(ctx, r.db, token, "group", event.Chat.ID, telegram.Int64(sent["message_id"]))
 	}
-	return nil
+	return sendErr
 }
 
 func (r *Runtime) sendVerificationStart(ctx context.Context, message *Message, token string) error {
+	release, err := verification.LockToken(ctx, r.db, token)
+	if err == sql.ErrNoRows {
+		_, _ = r.send(ctx, message.Chat.ID, "<b>验证链接已失效</b>，请重新申请入群。", map[string]any{"parse_mode": "HTML"})
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer release()
 	var record map[string]any
 	items, err := r.queryMaps(ctx, "SELECT * FROM quiz_tokens WHERE token=? AND used=0 AND expires_at>UTC_TIMESTAMP()", token)
 	if err != nil {
@@ -354,24 +382,11 @@ func (r *Runtime) sendVerificationStart(ctx context.Context, message *Message, t
 	site, _ := r.store.Setting(ctx, "site_url", "")
 	verifyURL := strings.TrimRight(site, "/") + "/quiz?token=" + token
 	text := render(firstNonEmpty(settings["welcome_message"], "你好 {username}，请点击下方按钮进入 Mini App 进行验证！"), templateValues(*message.From, settings["group_name"], nil))
-	oldMessageID := telegram.Int64(record["private_message_id"])
-	sent, err := r.send(ctx, message.Chat.ID, text, map[string]any{"parse_mode": "HTML", "reply_markup": verificationMarkup(verifyURL)})
+	sent, err := r.tg.SendMessage(ctx, message.Chat.ID, text, map[string]any{"parse_mode": "HTML", "reply_markup": verificationMarkup(verifyURL)})
 	if err != nil {
 		return err
 	}
-	if newMessageID := telegram.Int64(sent["message_id"]); newMessageID > 0 {
-		result, updateErr := r.db.ExecContext(ctx, "UPDATE quiz_tokens SET private_message_id=?,tg_user_chat_id=? WHERE token=? AND used=0", newMessageID, message.Chat.ID, token)
-		if updateErr != nil {
-			return updateErr
-		}
-		changed, _ := result.RowsAffected()
-		if changed == 0 {
-			r.deleteVerificationMessages(ctx, 0, message.Chat.ID, 0, newMessageID)
-		} else if oldMessageID > 0 && oldMessageID != newMessageID {
-			r.deleteVerificationMessages(ctx, 0, message.Chat.ID, 0, oldMessageID)
-		}
-	}
-	return nil
+	return verification.RecordMessage(ctx, r.db, token, "private", message.Chat.ID, telegram.Int64(sent["message_id"]))
 }
 
 func (r *Runtime) handleChatMember(ctx context.Context, event *ChatMemberEvent) error {

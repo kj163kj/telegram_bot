@@ -780,19 +780,11 @@ func (s *Server) sendChannelJoinReminder(ctx context.Context, token *quizToken) 
 			lastErr = errors.New("Telegram reminder response has no message_id")
 			continue
 		}
-		oldMessageID := token.PrivateMessageID
-		if _, err := s.store.DB().Exec(ctx, "UPDATE quiz_tokens SET private_message_id=?,tg_user_chat_id=? WHERE token=? AND used=0", messageID, target, token.Token); err != nil {
+		if err := verification.RecordMessage(ctx, s.store.DB(), token.Token, "private", target, messageID); err != nil {
 			return err
 		}
 		token.PrivateMessageID = messageID
 		token.TGUserChatID = target
-		if oldMessageID > 0 && oldMessageID != messageID {
-			s.deleteVerificationMessageTarget(ctx, target, oldMessageID, "private")
-		}
-		selfDelete, _ := s.store.Setting(ctx, "self_delete_enabled", "0")
-		if truthy(selfDelete) {
-			_ = s.enqueueDelete(ctx, target, messageID, 0)
-		}
 		return nil
 	}
 	if lastErr != nil {

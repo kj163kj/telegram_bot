@@ -132,6 +132,11 @@ func Complete(ctx context.Context, db *database.DB, tg *telegram.Client, token s
 	if err = db.QueryRowContext(ctx, "SELECT c.payload_json,c.status,q.used FROM verification_completions c JOIN quiz_tokens q ON q.token=c.token WHERE c.token=?", token).Scan(&raw, &state, &used); err != nil {
 		return err
 	}
+	if used {
+		if err = QueueMessageCleanup(ctx, db, token); err != nil {
+			return err
+		}
+	}
 	if !used || state == "done" || state == "superseded" {
 		return nil
 	}
@@ -192,14 +197,6 @@ func Complete(ctx context.Context, db *database.DB, tg *telegram.Client, token s
 					return err
 				}
 			}
-		}
-	}
-	for _, target := range [][2]int64{{plan.ChatID, plan.GroupMessage}, {plan.PrivateID, plan.PrivateMessage}} {
-		if target[1] <= 0 {
-			continue
-		}
-		if _, err = db.ExecContext(ctx, `INSERT IGNORE INTO bot_message_delete_queue (chat_id,message_id,delete_at) VALUES (?,?,UTC_TIMESTAMP())`, target[0], target[1]); err != nil {
-			return err
 		}
 	}
 	for _, notice := range plan.Notifications {

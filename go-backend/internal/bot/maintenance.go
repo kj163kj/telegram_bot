@@ -36,7 +36,7 @@ func (r *Runtime) retentionMaintenance(ctx context.Context) error {
 		"DELETE FROM bot_message_delete_queue WHERE status='failed' AND updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY LIMIT 1000",
 		"UPDATE moderation_reviews SET evidence='',result_json=JSON_OBJECT('redacted',true) WHERE status IN ('resolved','rejected') AND updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY AND evidence<>'' LIMIT 1000",
 		"UPDATE review_reporters SET reason='' WHERE review_id IN (SELECT id FROM (SELECT DISTINCT r.id FROM moderation_reviews r JOIN review_reporters p ON p.review_id=r.id WHERE r.status IN ('resolved','rejected') AND r.updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY AND p.reason<>'' ORDER BY r.id LIMIT 1000) expired) AND reason<>''",
-		"DELETE FROM quiz_tokens WHERE used=1 AND status IN ('passed','failed','approved','declined','superseded','legacy_completed','expired') AND expires_at<UTC_TIMESTAMP()-INTERVAL 1 DAY AND NOT EXISTS (SELECT 1 FROM verification_completions c WHERE c.token=quiz_tokens.token AND c.status<>'done') LIMIT 1000",
+		"DELETE FROM quiz_tokens WHERE used=1 AND messages_cleanup_queued=1 AND status IN ('passed','failed','approved','declined','superseded','legacy_completed','expired','already_member') AND expires_at<UTC_TIMESTAMP()-INTERVAL 1 DAY AND NOT EXISTS (SELECT 1 FROM verification_completions c WHERE c.token=quiz_tokens.token AND c.status NOT IN ('done','superseded')) LIMIT 1000",
 	}
 	for _, query := range queries {
 		if _, err := r.db.ExecContext(ctx, query); err != nil {

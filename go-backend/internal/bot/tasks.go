@@ -134,6 +134,17 @@ func (r *Runtime) processMessageDeletes(ctx context.Context) error {
 }
 
 func (r *Runtime) processExpiredTokens(ctx context.Context) error {
+	// Includes historical superseded requests, manual approvals and expired
+	// requests whose Telegram decision or result notification is still failing.
+	cleanup, err := r.queryMaps(ctx, `SELECT token FROM quiz_tokens WHERE messages_cleanup_queued=0 AND (used=1 OR expires_at<=UTC_TIMESTAMP()) ORDER BY expires_at LIMIT 100`)
+	if err != nil {
+		return err
+	}
+	for _, item := range cleanup {
+		if err := verification.QueueMessageCleanup(ctx, r.db, stringValue(item["token"])); err != nil {
+			return err
+		}
+	}
 	if err := r.processVerificationCompletions(ctx); err != nil {
 		return err
 	}
@@ -171,7 +182,10 @@ func (r *Runtime) expireToken(ctx context.Context, token string) error {
 	}
 	if activeMemberStatus(stringValue(member["status"]), boolValue(member["is_member"])) && stringValue(item["decision"]) != "approve" {
 		_, err = r.db.ExecContext(ctx, "UPDATE quiz_tokens SET used=1,status='already_member' WHERE token=?", token)
-		return err
+		if err != nil {
+			return err
+		}
+		return verification.QueueMessageCleanup(ctx, r.db, token)
 	}
 	decision := firstNonEmpty(stringValue(item["decision"]), "decline")
 	settings, err := r.groupSettings(ctx, chatID)

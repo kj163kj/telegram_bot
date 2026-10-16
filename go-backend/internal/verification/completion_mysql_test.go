@@ -95,6 +95,10 @@ func TestMySQLCompletionResumesFrozenSteps(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT status FROM verification_completions WHERE token=?", token).Scan(&status); err != nil || status != "pending" {
 		t.Fatalf("completion=%s err=%v", status, err)
 	}
+	var cleanup int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM bot_message_delete_queue WHERE (chat_id=? AND message_id=31 OR chat_id=? AND message_id=32) AND delete_at<=UTC_TIMESTAMP()", chatID, userID).Scan(&cleanup); err != nil || cleanup != 2 {
+		t.Fatalf("failed result notification blocked verification message cleanup: %d %v", cleanup, err)
+	}
 	if err := db.QueryRowContext(ctx, "SELECT until_at FROM verification_cooldowns WHERE chat_id=? AND user_id=?", chatID, userID).Scan(&before); err != nil {
 		t.Fatal(err)
 	}

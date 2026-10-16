@@ -88,6 +88,9 @@ func Decide(ctx context.Context, db *database.DB, tg *telegram.Client, token, de
 		if _, err := db.ExecContext(ctx, "UPDATE quiz_tokens SET used=1,status='already_member' WHERE token=?", token); err != nil {
 			return err
 		}
+		if err := QueueMessageCleanup(ctx, db, token); err != nil {
+			return err
+		}
 		_, err := db.ExecContext(ctx, "UPDATE verification_completions SET status='superseded' WHERE token=?", token)
 		if err != nil {
 			return err

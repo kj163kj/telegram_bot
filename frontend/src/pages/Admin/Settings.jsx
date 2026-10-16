@@ -408,6 +408,18 @@ function AiModelSettings() {
     load().catch((err) => setError(err.message))
   }, [])
 
+  useEffect(() => {
+    if (!showEditor) return
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        setShowEditor(false)
+        setEditing(null)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [showEditor])
+
   function openEditor(item = null) {
     setError('')
     setEditing(item)

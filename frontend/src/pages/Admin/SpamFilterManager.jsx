@@ -45,6 +45,18 @@ export default function SpamFilterManager({ chatId = 0, group }) {
     load().catch((err) => setError(err.message))
   }, [chatId])
 
+  useEffect(() => {
+    if (!editor && !settingEditor) return
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        if (editor) setEditor(null)
+        if (settingEditor) setSettingEditor(null)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [editor, settingEditor])
+
   async function saveSettingsValue(value) {
     const next = { ...settings, [settingEditor.key]: value }
     if (!stringSettingKeys.has(settingEditor.key)) next[settingEditor.key] = Number(value)
@@ -132,7 +144,7 @@ export default function SpamFilterManager({ chatId = 0, group }) {
       </section>
       <section className="section-band spam-note">
         <h2>无法确认时</h2>
-        <p>Bot 会先删除疑似消息，永久禁言该用户，并把消息私发给本群配置的 bot 管理员。</p>
+        <p>无法确认或置信度不足时，Bot 将保留消息、不执行处罚，自动创建复核工单并通知管理员。</p>
       </section>
       <section className="settings-list">
         {rules.map((rule) => (

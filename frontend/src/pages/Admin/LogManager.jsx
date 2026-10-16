@@ -143,6 +143,16 @@ export default function LogManager({ chatId = 0, group }) {
         <header className="log-filter-title">
           <Filter size={16} />
           <strong>筛选</strong>
+          {(Boolean(filters.date_from || filters.date_to || filters.user_id || filters.result || filters.event_type || filters.keyword_rule_id || filters.action || filters.command || filters.ai_result || filters.ai_risk_type || filters.ai_action)) && (
+            <button
+              className="secondary-button compact"
+              type="button"
+              onClick={() => { setFilters(defaultFilters()); setOpenSelect('') }}
+              style={{ marginLeft: 'auto' }}
+            >
+              重置
+            </button>
+          )}
         </header>
         <div className="log-filter-grid">
           <label>

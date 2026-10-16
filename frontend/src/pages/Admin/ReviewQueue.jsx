@@ -35,6 +35,15 @@ export default function ReviewQueue({ chatId, currentUser }) {
   }
   useEffect(() => { setItems([]); setEditor(null); load().catch((err) => { if (err.name !== 'AbortError') setError(err.message) }); return () => request.current?.abort() }, [chatId, status, page])
 
+  useEffect(() => {
+    if (!editor) return
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') close()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [editor])
+
   async function run(operation) {
     if (guard.current) return
     guard.current = true; setBusy(true); setError('')

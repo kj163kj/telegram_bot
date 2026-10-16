@@ -35,6 +35,15 @@ export default function UserManager({ embedded = false }) {
     load().catch((err) => setError(err.message))
   }, [])
 
+  useEffect(() => {
+    if (!showEditor) return
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') setShowEditor(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [showEditor])
+
   function openEditor(item = null) {
     setError('')
     setEditing(item)
@@ -86,6 +95,7 @@ export default function UserManager({ embedded = false }) {
   }
 
   async function remove(item) {
+    if (!window.confirm('确认删除管理员「' + (item.username || item.display_name || item.id) + '」？此操作不可撤销。')) return
     setError('')
     try {
       await adminApi.deleteAdminUser(item.id)

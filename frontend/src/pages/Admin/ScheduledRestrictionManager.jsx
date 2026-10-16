@@ -101,6 +101,15 @@ export default function ScheduledRestrictionManager({ chatId = 0, group }) {
     load().catch((err) => setError(err.message))
   }, [chatId])
 
+  useEffect(() => {
+    if (!editor) return
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') setEditor(null)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [editor])
+
   async function toggleTask(task) {
     setError('')
     try {

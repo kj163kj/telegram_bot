@@ -40,6 +40,15 @@ export default function QuestionManager({ chatId = 0, group }) {
     return () => requestRef.current?.abort()
   }, [chatId, page, query])
 
+  useEffect(() => {
+    if (!showEditor) return
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') closeEditor()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [showEditor])
+
   function update(key, value) {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
@@ -256,7 +265,7 @@ export default function QuestionManager({ chatId = 0, group }) {
               <span className="nm-switch" aria-hidden="true"><i /></span>
             </button>
             <button className="secondary-button nm-sheet-wide-button" type="button" onClick={addOption}><Plus size={18} />添加选项</button>
-            <button className="primary-button" disabled={busy} type="submit">{editing ? <Check size={18} /> : <Plus size={18} />}{editing ? '保存题目' : '创建题目'}</button>
+            <button className="primary-button" disabled={busy} type="submit">{editing ? <Check size={18} /> : <Plus size={18} />}{busy ? '保存中…' : editing ? '保存题目' : '创建题目'}</button>
           </form>
         </div>
       )}

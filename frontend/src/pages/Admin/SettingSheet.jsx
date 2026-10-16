@@ -95,6 +95,18 @@ export function SettingSheet({
     return () => cancelAnimationFrame(frame)
   }, [open, type])
 
+  useEffect(() => {
+    if (!open) return
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onClose?.()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open, onClose])
+
   if (!open) return null
 
   async function submit(event) {
@@ -169,7 +181,7 @@ export function SettingSheet({
           {submitError && <p className="error-text nm-setting-sheet-error">{submitError}</p>}
         </div>
         <footer className="nm-setting-sheet-actions">
-          <button className="secondary-button" type="button" onClick={onClose}>取消</button>
+          <button className="secondary-button" type="button" disabled={saving} onClick={onClose}>取消</button>
           <button className="primary-button" type="submit" disabled={saving}>{saving ? '保存中…' : confirmText}</button>
         </footer>
       </form>

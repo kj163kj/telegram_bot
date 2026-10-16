@@ -47,7 +47,7 @@ export default function FailedTasks({ chatId }) {
     run(() => adminApi.confirmAction(item, messageId))
   }
   return <section className="review-queue">
-    <header className="nm-manager-toolbar"><strong>失败与待核对任务 <span className="badge warn">{total}</span></strong><button className="icon-button" title="刷新失败任务" disabled={busy || loading} onClick={() => run(async () => {})}><RefreshCw size={16} /></button></header>
+    <header className="nm-manager-toolbar"><strong>失败与待核对任务 <span className="badge warn">{total}</span></strong><button className="icon-button" title="刷新失败任务" disabled={busy || loading} onClick={() => run(load)}><RefreshCw size={16} /></button></header>
     {error && <p className="error-text" role="alert">{error}</p>}
     {loading && <p className="muted" role="status">正在加载…</p>}
     {!loading && !items.length && <p className="muted">暂无失败任务</p>}

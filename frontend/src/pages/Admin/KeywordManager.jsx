@@ -89,6 +89,15 @@ export default function KeywordManager({ chatId = 0, group }) {
     load().catch((err) => setError(err.message))
   }, [chatId])
 
+  useEffect(() => {
+    if (!showCreator) return
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') setShowCreator(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [showCreator])
+
   function openCreator(item = null, targetSection = section) {
     setError('')
     setSection(targetSection)

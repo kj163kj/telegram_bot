@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"math"
@@ -93,6 +94,9 @@ func (r *Runtime) handleMessage(ctx context.Context, message *Message) (err erro
 func (r *Runtime) handleMessageVersion(ctx context.Context, message *Message) error {
 	if message == nil {
 		return nil
+	}
+	if message.EditDate > 0 {
+		r.forgetContext(message.Chat.ID, message.MessageID)
 	}
 	if message.Chat.Type == "private" {
 		return r.handlePrivateMessage(ctx, message)
@@ -253,6 +257,9 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 	var cooldownSeconds int
 	var cooldownUntil time.Time
 	err = r.db.QueryRowContext(ctx, "SELECT until_at FROM verification_cooldowns WHERE user_id=? AND chat_id=?", event.From.ID, event.Chat.ID).Scan(&cooldownUntil)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	if err == nil {
 		cooldownSeconds = int(time.Until(cooldownUntil.UTC()).Seconds())
 		if cooldownSeconds < 1 {
@@ -260,7 +267,9 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 		}
 	}
 	if cooldownSeconds > 0 {
-		_ = r.resolveJoin(ctx, event.Chat.ID, event.From.ID, "decline")
+		if err := r.resolveJoin(ctx, event.Chat.ID, event.From.ID, "decline"); err != nil {
+			return err
+		}
 		text := render(settings["group_cooldown_message"], templateValues(event.From, event.Chat.Title, map[string]any{"remaining": int(math.Ceil(float64(cooldownSeconds) / 60))}))
 		_, _ = r.send(ctx, firstNonZero(event.UserChatID, event.From.ID), text, map[string]any{"parse_mode": "HTML"})
 		return nil
@@ -410,6 +419,9 @@ func (r *Runtime) handleChatMember(ctx context.Context, event *ChatMemberEvent) 
 		return nil
 	}
 	if event.NewChatMember.Status == "left" || event.NewChatMember.Status == "kicked" {
+		if _, err := r.db.ExecContext(ctx, `UPDATE quiz_tokens q JOIN group_settings target ON target.chat_id=q.chat_id AND target.key='required_channel_chat_id' SET q.channel_join_verified=0 WHERE q.user_id=? AND q.used=0 AND (target.value=? OR (?<>'' AND target.value=?))`, event.NewChatMember.User.ID, strconv.FormatInt(event.Chat.ID, 10), event.Chat.Username, "@"+strings.TrimPrefix(event.Chat.Username, "@")); err != nil {
+			return err
+		}
 		if !activeMemberStatus(event.OldChatMember.Status, event.OldChatMember.IsMember) || event.NewChatMember.Status != "left" || event.OldChatMember.User.IsBot || event.From.ID != event.OldChatMember.User.ID {
 			return nil
 		}
@@ -439,7 +451,9 @@ func (r *Runtime) markChannelMembership(ctx context.Context, userID, joinedChatI
 	}
 	for _, row := range rows {
 		token := stringValue(row["token"])
-		_, _ = r.db.ExecContext(ctx, "UPDATE quiz_tokens SET channel_join_verified=1 WHERE token=? AND used=0", token)
+		if _, err := r.db.ExecContext(ctx, "UPDATE quiz_tokens SET channel_join_verified=1 WHERE token=? AND used=0", token); err != nil {
+			return err
+		}
 		if err := r.finalizeChannelToken(ctx, token); err != nil {
 			return err
 		}

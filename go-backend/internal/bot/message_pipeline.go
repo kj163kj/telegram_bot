@@ -3,6 +3,7 @@ package bot
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"telegram-verify/go-backend/internal/actions"
 	"telegram-verify/go-backend/internal/matching"
 	"telegram-verify/go-backend/internal/telegram"
 )
@@ -20,11 +22,11 @@ var ignoredCommands = map[string]bool{"mute": true, "warn": true, "ban": true, "
 
 type contentContext struct {
 	mu      sync.Mutex
-	values  map[int64][]map[string]any
-	updated map[int64]time.Time
+	values  map[[2]int64][]map[string]any
+	updated map[[2]int64]time.Time
 }
 
-var contexts = contentContext{values: map[int64][]map[string]any{}, updated: map[int64]time.Time{}}
+var contexts = contentContext{values: map[[2]int64][]map[string]any{}, updated: map[[2]int64]time.Time{}}
 
 type rateEvent struct {
 	at     time.Time
@@ -204,7 +206,10 @@ func (r *Runtime) keywordRule(ctx context.Context, message *Message, text string
 		}
 		deleted := false
 		if boolValue(row["delete_message"]) {
-			deleted = r.deleteMessage(ctx, message.Chat.ID, message.MessageID)
+			deleted, err = r.deleteModeratedMessage(ctx, message.Chat.ID, message.MessageID)
+			if err != nil {
+				return true, err
+			}
 		}
 		details := map[string]any{"match_source": source, "message_id": message.MessageID, "message_deleted": deleted}
 		action := stringValue(row["action"])
@@ -379,6 +384,25 @@ func matchingControlledType(message *Message, settings map[string]any, enabled m
 }
 
 func (r *Runtime) applyRateLimit(ctx context.Context, message *Message, settings map[string]any) (bool, error) {
+	keyText := messageEventKey(message)
+	var triggered bool
+	var frozen []byte
+	err := r.db.QueryRowContext(ctx, "SELECT triggered,settings_json FROM rate_limit_decisions WHERE event_key=?", keyText).Scan(&triggered, &frozen)
+	if err == nil {
+		if err := json.Unmarshal(frozen, &settings); err != nil {
+			return true, err
+		}
+		return r.executeRateDecision(ctx, message, settings, triggered)
+	}
+	if err != sql.ErrNoRows {
+		return false, err
+	}
+	// Persist the decision before changing counters or calling Telegram. Retried
+	// updates use the frozen decision and never count the same message twice.
+	save := func(hit bool) error {
+		_, err := r.db.ExecContext(ctx, "INSERT INTO rate_limit_decisions (event_key,chat_id,user_id,triggered,settings_json) VALUES (?,?,?,?,?)", keyText, message.Chat.ID, message.From.ID, hit, mustJSON(settings))
+		return err
+	}
 	window := time.Duration(intValue(settings["rate_limit_window_seconds"], 60)) * time.Second
 	now := time.Now()
 	key := [2]int64{message.Chat.ID, message.From.ID}
@@ -413,10 +437,10 @@ func (r *Runtime) applyRateLimit(ctx context.Context, message *Message, settings
 	if boolValue(settings["rate_limit_media_group_as_one"]) && message.MediaGroupID != "" {
 		mediaKey := fmt.Sprintf("%d:%d:%s", message.Chat.ID, message.From.ID, message.MediaGroupID)
 		if seen, ok := rateState.mediaGroups[mediaKey]; ok && now.Sub(seen) < window {
+			err := save(false)
 			rateState.Unlock()
-			return false, nil
+			return false, err
 		}
-		rateState.mediaGroups[mediaKey] = now
 	}
 	weights := map[string]int{"text": 1, "media": 1, "sticker": 1, "voice": 1, "file": 1}
 	_ = json.Unmarshal([]byte(stringValue(settings["rate_weights_json"])), &weights)
@@ -429,15 +453,51 @@ func (r *Runtime) applyRateLimit(ctx context.Context, message *Message, settings
 		total += event.weight
 	}
 	if total <= intValue(settings["rate_limit_max_weight"], 10) {
+		if err := save(false); err != nil {
+			rateState.Unlock()
+			return false, err
+		}
+		if boolValue(settings["rate_limit_media_group_as_one"]) && message.MediaGroupID != "" {
+			rateState.mediaGroups[fmt.Sprintf("%d:%d:%s", message.Chat.ID, message.From.ID, message.MediaGroupID)] = now
+		}
 		rateState.events[key] = append(events, rateEvent{at: now, weight: weight})
 		rateState.Unlock()
 		return false, nil
 	}
+	if err := save(true); err != nil {
+		rateState.Unlock()
+		return true, err
+	}
 	delete(rateState.events, key)
 	rateState.Unlock()
-	_ = r.tg.DeleteMessage(ctx, message.Chat.ID, message.MessageID)
+	return r.executeRateDecision(ctx, message, settings, true)
+}
+
+func (r *Runtime) executeRateDecision(ctx context.Context, message *Message, settings map[string]any, triggered bool) (bool, error) {
+	if !triggered {
+		return false, nil
+	}
+	ctx = actions.WithEvent(ctx, r.db, messageEventKey(message))
+	if _, err := r.deleteModeratedMessage(ctx, message.Chat.ID, message.MessageID); err != nil {
+		return true, err
+	}
 	seconds := intValue(settings["rate_limit_restrict_seconds"], 60)
 	until := time.Now().UTC().Add(time.Duration(seconds) * time.Second)
+	var priorStatus string
+	var priorPayload []byte
+	err := r.db.QueryRowContext(ctx, "SELECT status,payload_json FROM action_ledger WHERE event_key=? AND method='restrictChatMember' LIMIT 1", messageEventKey(message)).Scan(&priorStatus, &priorPayload)
+	if err != nil && err != sql.ErrNoRows {
+		return true, err
+	}
+	if priorStatus == "failed" {
+		var payload map[string]any
+		if err := json.Unmarshal(priorPayload, &payload); err != nil {
+			return true, err
+		}
+		if deadline := telegram.Int64(payload["until_date"]); deadline > 0 && deadline <= time.Now().Unix()+30 {
+			return true, r.createSafetyReview(ctx, "rate-expired:"+messageEventKey(message), message.Chat.ID, message.From.ID, message.MessageID, "system", "防刷临时处罚重试时已超过安全执行窗口，请人工复核", messageEventKey(message))
+		}
+	}
 	if err := r.restrict(ctx, message.Chat.ID, message.From.ID, &until); err != nil {
 		return true, err
 	}
@@ -508,11 +568,17 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 	if len(bundle) == 0 {
 		return false, nil
 	}
+	contextKey := [2]int64{message.Chat.ID, message.MessageThreadID}
 	contexts.mu.Lock()
-	if time.Since(contexts.updated[message.Chat.ID]) > 5*time.Minute {
-		delete(contexts.values, message.Chat.ID)
+	if time.Since(contexts.updated[contextKey]) > 5*time.Minute {
+		delete(contexts.values, contextKey)
 	}
-	contextMessages := append([]map[string]any(nil), contexts.values[message.Chat.ID]...)
+	contextMessages := make([]map[string]any, 0)
+	for _, item := range contexts.values[contextKey] {
+		if telegram.Int64(item["message_id"]) != message.MessageID {
+			contextMessages = append(contextMessages, item)
+		}
+	}
 	contexts.mu.Unlock()
 	limit := intSetting(settings, "context_length", 5)
 	if limit < len(contextMessages) {
@@ -565,7 +631,10 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 		if !r.mayPunish(ctx, message.Chat.ID, message.From.ID) {
 			return true, r.createAIReview(ctx, message, text, result)
 		}
-		deleted := r.deleteMessage(ctx, message.Chat.ID, message.MessageID)
+		deleted, deleteErr := r.deleteModeratedMessage(ctx, message.Chat.ID, message.MessageID)
+		if deleteErr != nil {
+			return true, deleteErr
+		}
 		_, actionErr := r.applyContentAction(ctx, message.Chat.ID, message.From.ID, stringValue(rule["action"]), intValue(rule["duration_minutes"], 30), "AI识别")
 		if actionErr != nil {
 			result["action_error"] = actionErr.Error()
@@ -807,7 +876,7 @@ func (r *Runtime) rememberContext(message *Message) {
 		}
 	}
 	if len(contexts.values) >= 10000 {
-		var oldestID int64
+		var oldestID [2]int64
 		oldest := now
 		for id, at := range contexts.updated {
 			if at.Before(oldest) {
@@ -817,13 +886,37 @@ func (r *Runtime) rememberContext(message *Message) {
 		delete(contexts.values, oldestID)
 		delete(contexts.updated, oldestID)
 	}
-	items := append(contexts.values[message.Chat.ID], map[string]any{"user_id": message.From.ID, "name": message.From.Name(), "text": message.Content()})
+	key := [2]int64{message.Chat.ID, message.MessageThreadID}
+	items := make([]map[string]any, 0, 30)
+	for _, item := range contexts.values[key] {
+		if telegram.Int64(item["message_id"]) != message.MessageID {
+			items = append(items, item)
+		}
+	}
+	items = append(items, map[string]any{"message_id": message.MessageID, "user_id": message.From.ID, "name": message.From.Name(), "text": message.Content()})
 	if len(items) > 30 {
 		items = items[len(items)-30:]
 	}
-	contexts.values[message.Chat.ID] = items
-	contexts.updated[message.Chat.ID] = now
+	contexts.values[key] = items
+	contexts.updated[key] = now
 }
+func (r *Runtime) forgetContext(chatID, messageID int64) {
+	contexts.mu.Lock()
+	defer contexts.mu.Unlock()
+	for key, items := range contexts.values {
+		if key[0] != chatID {
+			continue
+		}
+		kept := items[:0]
+		for _, item := range items {
+			if telegram.Int64(item["message_id"]) != messageID {
+				kept = append(kept, item)
+			}
+		}
+		contexts.values[key] = kept
+	}
+}
+
 func matchRule(text string, row map[string]any) bool {
 	pattern := stringValue(row["pattern"])
 	if pattern == "" {

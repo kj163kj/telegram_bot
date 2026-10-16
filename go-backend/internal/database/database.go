@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	mysql "github.com/go-sql-driver/mysql"
@@ -19,7 +21,11 @@ var ErrLockUnavailable = errors.New("database lock unavailable")
 
 type DB struct {
 	*sql.DB
-	SlowQuery time.Duration
+	SlowQuery   time.Duration
+	lockMu      sync.Mutex
+	lockConn    *sql.Conn
+	locks       map[string]bool
+	lockFailure error
 }
 
 func Open(ctx context.Context, cfg config.Config) (*DB, error) {
@@ -71,26 +77,115 @@ func (db *DB) InTx(ctx context.Context, fn func(*sql.Tx) error) error {
 }
 
 func (db *DB) AcquireLock(ctx context.Context, name string, wait time.Duration) (func(), error) {
-	conn, err := db.Conn(ctx)
-	if err != nil {
-		return nil, err
-	}
-	waitSeconds := int64(wait / time.Second)
-	var acquired int
-	if err := conn.QueryRowContext(ctx, "SELECT GET_LOCK(?, ?)", name, waitSeconds).Scan(&acquired); err != nil || acquired != 1 {
-		_ = conn.Close()
-		if err != nil {
+	deadline := time.Now().Add(wait)
+	for {
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		return nil, ErrLockUnavailable
+		db.lockMu.Lock()
+		if db.lockFailure != nil {
+			err := db.lockFailure
+			db.lockMu.Unlock()
+			return nil, err
+		}
+		if !db.locks[name] {
+			// MySQL 8 supports multiple named locks on one session. Serialize
+			// nonblocking lock calls; local contenders never reserve SQL conns.
+			if db.lockConn == nil {
+				conn, err := db.Conn(ctx)
+				if err != nil {
+					db.lockMu.Unlock()
+					return nil, err
+				}
+				db.lockConn = conn
+			}
+			var acquired sql.NullInt64
+			// Cancelling an HTTP request must not close the shared lock session
+			// (and implicitly release every other operation's named lock).
+			lockCtx, cancelLock := context.WithTimeout(context.Background(), 3*time.Second)
+			err := db.lockConn.QueryRowContext(lockCtx, "SELECT GET_LOCK(?,0)", name).Scan(&acquired)
+			cancelLock()
+			if err != nil || !acquired.Valid {
+				if err == nil {
+					err = errors.New("GET_LOCK returned NULL")
+				}
+				db.lockFailure = fmt.Errorf("lock session unavailable; restart service: %w", err)
+				failure := db.lockFailure
+				db.lockMu.Unlock()
+				return nil, failure
+			}
+			if acquired.Int64 == 1 {
+				if db.locks == nil {
+					db.locks = map[string]bool{}
+				}
+				db.locks[name] = true
+				db.lockMu.Unlock()
+				if err := ctx.Err(); err != nil {
+					db.releaseLock(name)
+					return nil, err
+				}
+				var once sync.Once
+				return func() { once.Do(func() { db.releaseLock(name) }) }, nil
+			}
+			if len(db.locks) == 0 {
+				_ = db.lockConn.Close()
+				db.lockConn = nil
+			}
+		}
+		db.lockMu.Unlock()
+		if wait <= 0 || !time.Now().Before(deadline) {
+			return nil, ErrLockUnavailable
+		}
+		delay := min(25*time.Millisecond, time.Until(deadline))
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
 	}
-	release := func() {
-		releaseCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		_, _ = conn.ExecContext(releaseCtx, "SELECT RELEASE_LOCK(?)", name)
-		_ = conn.Close()
+}
+
+func (db *DB) LockHealth() error {
+	db.lockMu.Lock()
+	defer db.lockMu.Unlock()
+	return db.lockFailure
+}
+
+func (db *DB) releaseLock(name string) {
+	db.lockMu.Lock()
+	defer db.lockMu.Unlock()
+	if db.lockConn == nil {
+		delete(db.locks, name)
+		return
 	}
-	return release, nil
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var released sql.NullInt64
+	err := db.lockConn.QueryRowContext(ctx, "SELECT RELEASE_LOCK(?)", name).Scan(&released)
+	if err != nil || !released.Valid || released.Int64 != 1 {
+		db.lockFailure = fmt.Errorf("lock session lost; restart service: %v", err)
+		// Discard this SQL session instead of returning possibly held locks to
+		// the query pool. Future lock acquisitions fail closed until restart.
+		_ = db.lockConn.Raw(func(any) error { return driver.ErrBadConn })
+	}
+	delete(db.locks, name)
+	if len(db.locks) == 0 {
+		_ = db.lockConn.Close()
+		db.lockConn = nil
+	}
+}
+
+func (db *DB) Close() error {
+	db.lockMu.Lock()
+	if db.lockConn != nil {
+		_ = db.lockConn.Raw(func(any) error { return driver.ErrBadConn })
+		_ = db.lockConn.Close()
+		db.lockConn = nil
+	}
+	db.lockMu.Unlock()
+	return db.DB.Close()
 }
 
 func ScopedLockName(namespace, key string) string {

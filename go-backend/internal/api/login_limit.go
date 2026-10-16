@@ -1,9 +1,9 @@
 package api
 
 import (
-	"net"
 	"net/http"
 	"strings"
+	webutil "telegram-verify/go-backend/internal/web"
 	"time"
 )
 
@@ -13,10 +13,7 @@ type loginWindow struct {
 }
 
 func (s *Server) allowPasswordLogin(r *http.Request, username string) bool {
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
+	ip := webutil.ClientIP(r, s.cfg.TrustedProxyCIDRs)
 	keys := []string{"ip:" + ip, "user:" + strings.ToLower(strings.TrimSpace(username))}
 	now := time.Now()
 	s.loginMu.Lock()

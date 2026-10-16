@@ -28,6 +28,7 @@ type Config struct {
 	AIAllowedHosts       string
 	UploadDir            string
 	FrontendOrigin       string
+	TrustedProxyCIDRs    string
 	InitialAdminUsername string
 	InitialAdminPassword string
 	CacheTTL             time.Duration
@@ -72,6 +73,7 @@ func Load() Config {
 		AIAllowedHosts:       String("AI_ALLOWED_HOSTS", "api.openai.com,api.anthropic.com"),
 		UploadDir:            String("UPLOAD_DIR", "/app/data/uploads"),
 		FrontendOrigin:       strings.TrimRight(String("FRONTEND_ORIGIN", String("SITE_URL", "http://localhost:5173")), "/"),
+		TrustedProxyCIDRs:    String("TRUSTED_PROXY_CIDRS", "127.0.0.0/8,::1/128"),
 		InitialAdminUsername: String("INITIAL_ADMIN_USERNAME", "admin"),
 		InitialAdminPassword: String("INITIAL_ADMIN_PASSWORD", ""),
 		CacheTTL:             Duration("CONFIG_CACHE_TTL", 3*time.Second),

@@ -175,7 +175,7 @@ func (r *Runtime) executeReviewDecision(ctx context.Context, id int64) error {
 	if err := json.Unmarshal([]byte(stringValue(row["decision_json"])), &decision); err != nil {
 		return err
 	}
-	ctx = actions.WithEvent(ctx, r.db, fmt.Sprintf("review:%d", id))
+	ctx = actions.WithEvent(ctx, r.db, reviewcase.EventKey(id, intValue(row["decision_generation"], 0)))
 	chatID, userID := telegram.Int64(row["chat_id"]), telegram.Int64(row["user_id"])
 	ctx, memberRelease, err := r.lockMemberOperation(ctx, chatID, userID)
 	if err != nil {

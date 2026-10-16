@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"telegram-verify/go-backend/internal/actions"
 	"telegram-verify/go-backend/internal/matching"
@@ -73,7 +75,7 @@ func (r *Runtime) observeContent(ctx context.Context, message *Message) (bool, e
 	if !r.mayPunish(ctx, message.Chat.ID, message.From.ID) {
 		return false, nil
 	}
-	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(matching.Normalize(message.Content()))))
+	fingerprint := contentFingerprint(message)
 	if _, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO safety_message_events (event_key,chat_id,user_id,message_id,fingerprint) VALUES (?,?,?,?,?)", actions.Event(ctx), message.Chat.ID, message.From.ID, message.MessageID, fingerprint); err != nil {
 		return false, err
 	}
@@ -106,9 +108,11 @@ func (r *Runtime) observeContent(ctx context.Context, message *Message) (bool, e
 			return false, err
 		}
 		if count >= intSetting(settings, "duplicate_ad_threshold", 3) {
-			reason = "十分钟内重复链接内容达到门槛"
-			action = firstNonEmpty(settings["duplicate_ad_action"], "observe")
-			muteMinutes = intSetting(settings, "duplicate_ad_mute_minutes", muteMinutes)
+			if reason != "" {
+				reason += "；"
+			}
+			reason += "十分钟内重复链接内容达到门槛"
+			action, muteMinutes = mergeSafetyAction(action, muteMinutes, firstNonEmpty(settings["duplicate_ad_action"], "observe"), intSetting(settings, "duplicate_ad_mute_minutes", 10))
 		}
 	}
 	if reason == "" {
@@ -130,4 +134,27 @@ func (r *Runtime) observeContent(ctx context.Context, message *Message) (bool, e
 	}
 	_, err = r.applyContentAction(ctx, message.Chat.ID, message.From.ID, action, muteMinutes, reason)
 	return true, err
+}
+
+func contentFingerprint(message *Message) string {
+	urls := []string{}
+	for _, entity := range append(append([]Entity{}, message.Entities...), message.CaptionEntities...) {
+		if entity.Type == "text_link" && entity.URL != "" {
+			urls = append(urls, strings.TrimSpace(entity.URL))
+		}
+	}
+	sort.Strings(urls)
+	raw, _ := json.Marshal([]any{matching.Normalize(message.Content()), urls})
+	return fmt.Sprintf("%x", sha256.Sum256(raw))
+}
+
+func mergeSafetyAction(current string, minutes int, next string, nextMinutes int) (string, int) {
+	rank := map[string]int{"observe": 0, "warn": 1, "temp_mute": 2, "perm_mute": 3, "kick": 4, "ban": 5}
+	if rank[next] > rank[current] {
+		return next, nextMinutes
+	}
+	if next == current && nextMinutes > minutes {
+		return current, nextMinutes
+	}
+	return current, minutes
 }

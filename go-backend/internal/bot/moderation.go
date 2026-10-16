@@ -991,9 +991,11 @@ func (r *Runtime) notifyReport(ctx context.Context, state reportState, mode stri
 			mentions = append(mentions, "未配置群组管理员")
 		}
 		markup := map[string]any{"inline_keyboard": reportButtons(state, true, 0)}
-		_, _ = r.send(ctx, state.ChatID, strings.Join(mentions, " ")+"\n"+text, map[string]any{
-			"parse_mode": "HTML", "reply_to_message_id": state.MessageID, "reply_markup": markup,
-		})
+		payload := map[string]any{"chat_id": state.ChatID, "text": strings.Join(mentions, " ") + "\n" + text,
+			"parse_mode": "HTML", "reply_parameters": map[string]any{"message_id": state.MessageID, "allow_sending_without_reply": true}, "reply_markup": markup}
+		if _, err := r.db.ExecContext(ctx, "INSERT IGNORE INTO notification_outbox (event_key,chat_id,payload_json) VALUES (?,?,?)", fmt.Sprintf("report-notice:%d:group", state.CaseID), state.ChatID, mustJSON(payload)); err != nil {
+			return 0, err
+		}
 	}
 	return len(admins), nil
 }

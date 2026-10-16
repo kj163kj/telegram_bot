@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"time"
 
 	"telegram-verify/go-backend/internal/actions"
@@ -12,13 +13,21 @@ import (
 )
 
 func (r *Runtime) processNotifications(ctx context.Context) error {
+	ctx, cancelBatch := context.WithTimeout(ctx, 30*time.Second)
+	defer cancelBatch()
 	items, err := r.queryMaps(ctx, "SELECT event_key FROM notification_outbox WHERE status='pending' AND (retry_at IS NULL OR retry_at<=UTC_TIMESTAMP()) ORDER BY created_at LIMIT 25")
 	if err != nil {
 		return err
 	}
 	for _, item := range items {
-		if err := r.deliverNotification(ctx, stringValue(item["event_key"])); err != nil {
-			return err
+		if ctx.Err() != nil {
+			break
+		}
+		itemCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+		err := r.deliverNotification(itemCtx, stringValue(item["event_key"]))
+		cancel()
+		if err != nil {
+			slog.Warn("notification delivery failed", "event_key", item["event_key"], "error", err)
 		}
 	}
 	return nil
@@ -43,7 +52,8 @@ func (r *Runtime) deliverNotification(ctx context.Context, key string) error {
 	}
 	var payload map[string]any
 	if err := json.Unmarshal(raw, &payload); err != nil {
-		return err
+		_, saveErr := r.db.ExecContext(ctx, "UPDATE notification_outbox SET status='failed',last_error=?,attempts=attempts+1 WHERE event_key=?", "invalid notification payload: "+err.Error(), key)
+		return saveErr
 	}
 	var message map[string]any
 	err = r.tg.Call(actions.WithEvent(ctx, r.db, "notice:"+key), "sendMessage", payload, &message)

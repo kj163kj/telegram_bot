@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -130,20 +129,18 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, item := range items {
-			details := map[string]any{}
-			_ = json.Unmarshal([]byte(stringValue(item["details_json"])), &details)
-			item["details"] = details
+			item["details"] = decodeLogDetails(stringValue(item["details_json"]))
 			delete(item, "details_json")
 		}
 		aiRecent[key] = items
 	}
-	confidence := `CAST(JSON_UNQUOTE(JSON_EXTRACT(details_json,'$.confidence')) AS DECIMAL(10,4))`
+	confidence := "CAST(JSON_UNQUOTE(" + aiConfidenceSQL + ") AS DECIMAL(10,4))"
 	var average float64
 	if err := s.store.DB().QueryRowContext(r.Context(), "SELECT COALESCE(AVG("+confidence+"),0) FROM admin_logs"+aiWhere+" AND "+confidence+" BETWEEN 0 AND 1", arguments...).Scan(&average); err != nil {
 		internalError(w, err)
 		return
 	}
-	types, err := s.store.QueryMaps(r.Context(), `SELECT JSON_UNQUOTE(JSON_EXTRACT(details_json,'$.type_key')) AS type_key,COUNT(*) AS total FROM admin_logs`+aiWhere+` AND JSON_EXTRACT(details_json,'$.type_key') IS NOT NULL GROUP BY type_key ORDER BY total DESC`, arguments...)
+	types, err := s.store.QueryMaps(r.Context(), `SELECT JSON_UNQUOTE(`+aiTypeSQL+`) AS type_key,COUNT(*) AS total FROM admin_logs`+aiWhere+` AND `+aiTypeSQL+` IS NOT NULL GROUP BY type_key ORDER BY total DESC`, arguments...)
 	if err != nil {
 		internalError(w, err)
 		return

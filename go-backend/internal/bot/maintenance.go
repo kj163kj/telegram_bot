@@ -13,6 +13,11 @@ import (
 
 func (r *Runtime) retentionMaintenance(ctx context.Context) error {
 	queries := []string{
+		"DELETE FROM rate_limit_decisions WHERE created_at<UTC_TIMESTAMP()-INTERVAL 90 DAY AND NOT EXISTS (SELECT 1 FROM telegram_update_queue q WHERE q.group_id=rate_limit_decisions.chat_id AND q.status IN ('pending','processing','failed','needs_review')) LIMIT 1000",
+		"DELETE FROM admin_sessions WHERE expires_at<UTC_TIMESTAMP()-INTERVAL 1 DAY OR revoked_at<UTC_TIMESTAMP()-INTERVAL 1 DAY LIMIT 1000",
+		"DELETE FROM captcha_consumed WHERE expires_at<UTC_TIMESTAMP()-INTERVAL 1 DAY LIMIT 1000",
+		"DELETE FROM notification_outbox WHERE status='done' AND updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY LIMIT 1000",
+		"DELETE FROM notification_outbox WHERE status='failed' AND updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY LIMIT 1000",
 		"DELETE FROM safety_join_events WHERE created_at<UTC_TIMESTAMP()-INTERVAL 1 DAY LIMIT 1000",
 		"DELETE FROM safety_message_events WHERE created_at<UTC_TIMESTAMP()-INTERVAL 48 HOUR LIMIT 1000",
 		"DELETE FROM member_observation WHERE joined_at<UTC_TIMESTAMP()-INTERVAL 1 DAY LIMIT 1000",
@@ -26,7 +31,7 @@ func (r *Runtime) retentionMaintenance(ctx context.Context) error {
 		"DELETE FROM ai_call_results WHERE created_at<UTC_TIMESTAMP()-INTERVAL 90 DAY AND NOT EXISTS (SELECT 1 FROM content_jobs j WHERE j.event_key=ai_call_results.event_key AND j.status IN ('pending','processing')) LIMIT 1000",
 		"DELETE FROM warning_events WHERE status='done' AND (revoked_at IS NOT NULL OR consumed_at IS NOT NULL) AND created_at<UTC_TIMESTAMP()-INTERVAL 90 DAY LIMIT 1000",
 		"DELETE FROM warning_revocations WHERE created_at<UTC_TIMESTAMP()-INTERVAL 90 DAY LIMIT 1000",
-		"DELETE FROM action_ledger WHERE status='succeeded' AND updated_at<UTC_TIMESTAMP()-INTERVAL 90 DAY AND NOT EXISTS (SELECT 1 FROM content_jobs j WHERE j.event_key=action_ledger.event_key AND j.status IN ('pending','processing')) AND NOT EXISTS (SELECT 1 FROM moderation_reviews r WHERE CONCAT('review:',r.id)=action_ledger.event_key AND r.status IN ('pending','in_progress')) AND NOT EXISTS (SELECT 1 FROM warning_events e WHERE e.event_key=action_ledger.event_key AND e.status='pending') AND NOT EXISTS (SELECT 1 FROM quiz_tokens q WHERE CONCAT('verify:',q.token)=action_ledger.event_key AND q.used=0) AND NOT EXISTS (SELECT 1 FROM verification_completions c WHERE CONCAT('verify:',c.token)=action_ledger.event_key AND c.status NOT IN ('done','superseded')) AND NOT EXISTS (SELECT 1 FROM telegram_update_queue q WHERE CONCAT('update:',q.update_id)=action_ledger.event_key AND q.status IN ('pending','processing')) LIMIT 1000",
+		"DELETE FROM action_ledger WHERE status='succeeded' AND updated_at<UTC_TIMESTAMP()-INTERVAL 90 DAY AND NOT EXISTS (SELECT 1 FROM content_jobs j WHERE j.event_key=action_ledger.event_key AND j.status IN ('pending','processing')) AND NOT EXISTS (SELECT 1 FROM moderation_reviews r WHERE (CONCAT('review:',r.id)=action_ledger.event_key OR action_ledger.event_key LIKE CONCAT('review:',r.id,':%')) AND r.status IN ('pending','in_progress')) AND NOT EXISTS (SELECT 1 FROM warning_events e WHERE e.event_key=action_ledger.event_key AND e.status='pending') AND NOT EXISTS (SELECT 1 FROM quiz_tokens q WHERE CONCAT('verify:',q.token)=action_ledger.event_key AND q.used=0) AND NOT EXISTS (SELECT 1 FROM verification_completions c WHERE action_ledger.event_key IN (CONCAT('verify:',c.token),CONCAT('verify:',c.token,':completion')) AND c.status NOT IN ('done','superseded')) AND NOT EXISTS (SELECT 1 FROM notification_outbox n WHERE CONCAT('notice:',n.event_key)=action_ledger.event_key AND n.status IN ('pending','needs_review')) AND NOT EXISTS (SELECT 1 FROM telegram_update_queue q WHERE CONCAT('update:',q.update_id)=action_ledger.event_key AND q.status IN ('pending','processing')) LIMIT 1000",
 		"DELETE FROM admin_logs WHERE created_at<UTC_TIMESTAMP()-INTERVAL 90 DAY LIMIT 1000",
 		"DELETE FROM keyword_cooldowns WHERE available_at<UTC_TIMESTAMP()-INTERVAL 1 DAY LIMIT 1000",
 		"DELETE FROM verification_cooldowns WHERE until_at<UTC_TIMESTAMP()-INTERVAL 1 DAY LIMIT 1000",
@@ -37,6 +42,8 @@ func (r *Runtime) retentionMaintenance(ctx context.Context) error {
 		"UPDATE moderation_reviews SET evidence='',result_json=JSON_OBJECT('redacted',true) WHERE status IN ('resolved','rejected') AND updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY AND evidence<>'' LIMIT 1000",
 		"UPDATE review_reporters SET reason='' WHERE review_id IN (SELECT id FROM (SELECT DISTINCT r.id FROM moderation_reviews r JOIN review_reporters p ON p.review_id=r.id WHERE r.status IN ('resolved','rejected') AND r.updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY AND p.reason<>'' ORDER BY r.id LIMIT 1000) expired) AND reason<>''",
 		"DELETE FROM quiz_tokens WHERE used=1 AND messages_cleanup_queued=1 AND status IN ('passed','failed','approved','declined','superseded','legacy_completed','expired','already_member') AND expires_at<UTC_TIMESTAMP()-INTERVAL 1 DAY AND NOT EXISTS (SELECT 1 FROM verification_completions c WHERE c.token=quiz_tokens.token AND c.status NOT IN ('done','superseded')) LIMIT 1000",
+		"DELETE FROM verification_completions WHERE status IN ('done','superseded') AND updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY AND NOT EXISTS (SELECT 1 FROM quiz_tokens q WHERE q.token=verification_completions.token) LIMIT 1000",
+		"DELETE FROM verification_current WHERE NOT EXISTS (SELECT 1 FROM quiz_tokens q WHERE q.token=verification_current.token) LIMIT 1000",
 	}
 	for _, query := range queries {
 		if _, err := r.db.ExecContext(ctx, query); err != nil {
@@ -82,6 +89,11 @@ func (r *Runtime) businessHealth(w http.ResponseWriter, req *http.Request) {
 	defer cancel()
 	state := map[string]any{"ok": true, "service": "go-bot"}
 	status := http.StatusOK
+	if r.db.LockHealth() != nil {
+		state["ok"] = false
+		state["locks"] = "unavailable"
+		status = 503
+	}
 	if r.db.PingContext(ctx) != nil {
 		state["ok"] = false
 		status = 503

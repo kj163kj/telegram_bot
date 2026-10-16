@@ -11,6 +11,13 @@ import (
 
 var ErrConflict = errors.New("工单已被认领或已有处理决定")
 
+func EventKey(id int64, generation int) string {
+	if generation == 0 {
+		return fmt.Sprintf("review:%d", id)
+	}
+	return fmt.Sprintf("review:%d:%d", id, generation)
+}
+
 type Actor struct {
 	Kind string
 	ID   int64

@@ -313,6 +313,7 @@ func (r *Runtime) runTasks(ctx context.Context) {
 		}()
 	}
 	start(r.messageDeleteLoop)
+	start(func(ctx context.Context) { r.runInterval(ctx, 5*time.Second, "notifications", r.processNotifications) })
 	start(r.verificationExpiryLoop)
 	start(r.scheduledRestrictionsLoop)
 	start(r.adminSyncLoop)
@@ -345,12 +346,7 @@ func (r *Runtime) runTasks(ctx context.Context) {
 }
 
 func (r *Runtime) messageDeleteLoop(ctx context.Context) {
-	r.runInterval(ctx, 5*time.Second, "message_delete", func(ctx context.Context) error {
-		if err := r.processNotifications(ctx); err != nil {
-			return err
-		}
-		return r.processMessageDeletes(ctx)
-	})
+	r.runInterval(ctx, 5*time.Second, "message_delete", r.processMessageDeletes)
 }
 
 func (r *Runtime) verificationExpiryLoop(ctx context.Context) {

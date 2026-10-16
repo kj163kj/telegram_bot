@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
@@ -59,7 +58,7 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 		add("created_at <= ?", value)
 	}
 	if value := strings.TrimSpace(query.Get("ai_type_key")); value != "" {
-		add("JSON_UNQUOTE(JSON_EXTRACT(details_json, '$.type_key')) = ?", value)
+		add("JSON_UNQUOTE("+aiTypeSQL+") = ?", value)
 	}
 	if value := strings.TrimSpace(query.Get("q")); value != "" {
 		pattern := "%" + value + "%"
@@ -76,7 +75,7 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 		if number > 1 {
 			number = 1
 		}
-		add("CAST(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(details_json, '$.confidence')), '0') AS DECIMAL(10, 4)) >= ?", number)
+		add("CAST(COALESCE(JSON_UNQUOTE("+aiConfidenceSQL+"), '0') AS DECIMAL(10, 4)) >= ?", number)
 	}
 	whereSQL := ""
 	if len(where) > 0 {
@@ -96,9 +95,7 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, item := range items {
-		details := map[string]any{}
-		_ = json.Unmarshal([]byte(stringValue(item["details_json"])), &details)
-		item["details"] = details
+		item["details"] = decodeLogDetails(stringValue(item["details_json"]))
 		delete(item, "details_json")
 	}
 	pages := 1

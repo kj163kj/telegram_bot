@@ -251,10 +251,7 @@ func (s *Server) captchaVerify(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, "Captcha verification failed")
 		return
 	}
-	remoteIP := r.Header.Get("X-Real-IP")
-	if remoteIP == "" {
-		remoteIP = strings.Split(r.RemoteAddr, ":")[0]
-	}
+	remoteIP := webutil.ClientIP(r, s.cfg.TrustedProxyCIDRs)
 	captchaOK, err := s.verifyCaptcha(r.Context(), provider, responseToken, remoteIP, p.Action)
 	if err != nil || !captchaOK {
 		_ = s.logEvent(r.Context(), "verification", "captcha_verify", token, map[string]any{"result": "failed", "reason": fmt.Sprint(err)})
@@ -597,22 +594,31 @@ func (s *Server) passWithoutQuestions(ctx context.Context, token *quizToken) (ma
 type completion struct{ Approved, ChannelRequired, ChannelVerified, MessageDeleted bool }
 
 func (s *Server) finalize(ctx context.Context, token *quizToken) (completion, error) {
-	requiredText, _ := s.store.GroupSetting(ctx, token.ChatID, "require_channel_join", "0")
+	requiredText, err := s.store.GroupSetting(ctx, token.ChatID, "require_channel_join", "0")
+	if err != nil {
+		return completion{}, err
+	}
 	required := truthy(requiredText)
-	verified := token.ChannelJoinVerified
-	if required && !verified {
-		target, _ := s.store.GroupSetting(ctx, token.ChatID, "required_channel_chat_id", "")
+	verified := false
+	if required {
+		target, err := s.store.GroupSetting(ctx, token.ChatID, "required_channel_chat_id", "")
+		if err != nil {
+			return completion{}, err
+		}
 		if target != "" {
 			var chat any = target
 			if parsed, err := strconv.ParseInt(target, 10, 64); err == nil {
 				chat = parsed
 			}
 			member, err := s.telegram.GetChatMember(ctx, chat, token.UserID)
-			if err == nil && activeMember(member) {
-				verified = true
-				_, _ = s.store.DB().Exec(ctx, "UPDATE quiz_tokens SET channel_join_verified=1 WHERE token=? AND used=0", token.Token)
+			if err != nil {
+				return completion{}, err
 			}
+			verified = activeMember(member)
 		}
+	}
+	if _, err := s.store.DB().Exec(ctx, "UPDATE quiz_tokens SET channel_join_verified=? WHERE token=? AND used=0", verified, token.Token); err != nil {
+		return completion{}, err
 	}
 	if !verificationReady(token.HumanVerificationCompleted, required, verified) {
 		if token.HumanVerificationCompleted && required && !verified {
@@ -693,10 +699,17 @@ func (s *Server) channelMembership(w http.ResponseWriter, r *http.Request) {
 	}
 	joined := activeMember(member)
 	if !joined {
+		if _, err := s.store.DB().Exec(r.Context(), "UPDATE quiz_tokens SET channel_join_verified=0 WHERE token=? AND used=0", record.Token); err != nil {
+			internalError(w, err)
+			return
+		}
 		webutil.JSON(w, http.StatusOK, map[string]any{"joined": false, "approved": false, "human_verification_completed": record.HumanVerificationCompleted, "channel_join_required": true, "channel_join_verified": false, "group_message_deleted": false})
 		return
 	}
-	_, _ = s.store.DB().Exec(r.Context(), "UPDATE quiz_tokens SET channel_join_verified=1 WHERE token=? AND used=0", record.Token)
+	if _, err := s.store.DB().Exec(r.Context(), "UPDATE quiz_tokens SET channel_join_verified=1 WHERE token=? AND used=0", record.Token); err != nil {
+		internalError(w, err)
+		return
+	}
 	record.ChannelJoinVerified = true
 	completion, err := s.finalize(r.Context(), record)
 	if err != nil {
@@ -709,6 +722,19 @@ func (s *Server) channelMembership(w http.ResponseWriter, r *http.Request) {
 func (s *Server) lockQuizToken(w http.ResponseWriter, r *http.Request, token string) (func(), bool) {
 	if strings.TrimSpace(token) == "" {
 		webutil.Detail(w, http.StatusUnauthorized, "Invalid token")
+		return nil, false
+	}
+	record, err := s.token(r.Context(), token, true)
+	if err != nil {
+		writeAPIError(w, err)
+		return nil, false
+	}
+	if !s.requireQuizIdentity(w, r, record) {
+		return nil, false
+	}
+	if !s.allowVerificationUser(r, record) {
+		w.Header().Set("Retry-After", "60")
+		webutil.Detail(w, http.StatusTooManyRequests, "verification_rate_limited")
 		return nil, false
 	}
 	release, err := verification.LockToken(r.Context(), s.store.DB(), token)

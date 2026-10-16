@@ -95,8 +95,9 @@ func (r *Runtime) processMessageDeletes(ctx context.Context) error {
 	for i := 0; i < 25; i++ {
 		var id, chatID, messageID int64
 		var attempts int
+		var evidence sql.NullString
 		err := r.db.InTx(ctx, func(tx *sql.Tx) error {
-			if err := tx.QueryRowContext(ctx, `SELECT id,chat_id,message_id,attempts FROM bot_message_delete_queue WHERE status='pending' AND delete_at<=UTC_TIMESTAMP() AND (lease_until IS NULL OR lease_until<UTC_TIMESTAMP()) ORDER BY delete_at LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id, &chatID, &messageID, &attempts); err != nil {
+			if err := tx.QueryRowContext(ctx, `SELECT id,chat_id,message_id,attempts,evidence_event_key FROM bot_message_delete_queue WHERE status='pending' AND delete_at<=UTC_TIMESTAMP() AND (lease_until IS NULL OR lease_until<UTC_TIMESTAMP()) ORDER BY delete_at LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id, &chatID, &messageID, &attempts, &evidence); err != nil {
 				return err
 			}
 			_, err := tx.ExecContext(ctx, "UPDATE bot_message_delete_queue SET lease_owner=?,lease_until=UTC_TIMESTAMP()+INTERVAL 90 SECOND WHERE id=?", r.queue.owner, id)
@@ -108,10 +109,14 @@ func (r *Runtime) processMessageDeletes(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		err = r.tg.DeleteMessage(ctx, chatID, messageID)
+		if evidence.Valid {
+			err = r.deleteMessageErr(context.WithValue(ctx, messageGuardKey{}, messageGuard{chatID, messageID, evidence.String}), chatID, messageID)
+		} else {
+			err = r.tg.DeleteMessage(ctx, chatID, messageID)
+		}
 		var apiErr *telegram.APIError
 		known := errors.As(err, &apiErr)
-		if err == nil || known && apiErr.ErrorCode == 400 && strings.Contains(strings.ToLower(apiErr.Description), "message to delete not found") {
+		if err == nil || errors.Is(err, errStaleMessage) || known && apiErr.ErrorCode == 400 && strings.Contains(strings.ToLower(apiErr.Description), "message to delete not found") {
 			if _, err := r.db.ExecContext(ctx, "DELETE FROM bot_message_delete_queue WHERE id=? AND lease_owner=?", id, r.queue.owner); err != nil {
 				return err
 			}
@@ -391,6 +396,31 @@ func (r *Runtime) finalizeChannelToken(ctx context.Context, token string) error 
 	}
 	chatID := telegram.Int64(item["chat_id"])
 	userID := telegram.Int64(item["user_id"])
+	settings, _, _, err := r.store.VersionedSettings(ctx, &chatID)
+	if err != nil {
+		return err
+	}
+	if truthy(settings["require_channel_join"]) {
+		target := strings.TrimSpace(settings["required_channel_chat_id"])
+		if target == "" {
+			return fmt.Errorf("required channel is not configured")
+		}
+		var chat any = target
+		if id, parseErr := strconv.ParseInt(target, 10, 64); parseErr == nil {
+			chat = id
+		}
+		member, lookupErr := r.tg.GetChatMember(ctx, chat, userID)
+		if lookupErr != nil {
+			return lookupErr
+		}
+		verified := activeMemberStatus(stringValue(member["status"]), boolValue(member["is_member"]))
+		if _, err := r.db.ExecContext(ctx, "UPDATE quiz_tokens SET channel_join_verified=? WHERE token=? AND used=0", verified, token); err != nil {
+			return err
+		}
+		if !verified {
+			return nil
+		}
+	}
 	if err := verification.Decide(ctx, r.db, r.tg, token, "approve"); err != nil {
 		return err
 	}
@@ -502,6 +532,26 @@ func (r *Runtime) chatTitle(ctx context.Context, chatID int64) string {
 }
 func (r *Runtime) deleteMessage(ctx context.Context, chatID, messageID int64) bool {
 	return r.deleteMessageErr(ctx, chatID, messageID) == nil
+}
+
+// Persist before sending so completed punishment cannot lose its cleanup.
+func (r *Runtime) deleteModeratedMessage(ctx context.Context, chatID, messageID int64) (bool, error) {
+	if err := r.checkMessageCurrent(ctx); err != nil {
+		return false, err
+	}
+	r.forgetContext(chatID, messageID)
+	var evidence any
+	if guard, ok := ctx.Value(messageGuardKey{}).(messageGuard); ok {
+		evidence = guard.EventKey
+	}
+	if _, err := r.db.ExecContext(ctx, `INSERT INTO bot_message_delete_queue (chat_id,message_id,delete_at,evidence_event_key) VALUES (?,?,UTC_TIMESTAMP(),?) ON DUPLICATE KEY UPDATE evidence_event_key=VALUES(evidence_event_key),delete_at=LEAST(delete_at,VALUES(delete_at))`, chatID, messageID, evidence); err != nil {
+		return false, err
+	}
+	if err := r.deleteMessageErr(ctx, chatID, messageID); err != nil {
+		return false, nil // The deletion worker owns retries and permanent failures.
+	}
+	_, err := r.db.ExecContext(ctx, "DELETE FROM bot_message_delete_queue WHERE chat_id=? AND message_id=? AND evidence_event_key<=>?", chatID, messageID, evidence)
+	return true, err
 }
 func (r *Runtime) deleteMessageErr(ctx context.Context, chatID, messageID int64) error {
 	ctx, release, err := r.lockGroupOperation(ctx, chatID)

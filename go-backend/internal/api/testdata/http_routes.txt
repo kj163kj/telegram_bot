@@ -102,3 +102,6 @@ POST /api/admin/group-guard/requests/{requestID}/approve
 POST /api/admin/group-guard/requests/{requestID}/deny
 POST /api/admin/uploads/appearance
 POST /api/admin/internal/cache/invalidate
+
+POST /api/admin/actions/confirm
+POST /api/admin/reviews/{reviewID}/reset-decision

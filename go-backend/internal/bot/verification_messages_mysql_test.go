@@ -85,7 +85,7 @@ func TestMySQLVerificationMessagesDeduplicateAndRecoverCleanup(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "INSERT INTO `groups` (chat_id,title,enabled) VALUES (?,'Verification messages',1) ON DUPLICATE KEY UPDATE enabled=1", chatID); err != nil {
 		t.Fatal(err)
 	}
-	if err := data.UpdateGroupSettings(ctx, chatID, map[string]string{"verification_mode": "full_quiz", "require_channel_join": "0", "raid_alert_enabled": "0", "quiz_expires_minutes": "15", "cooldown_minutes": "0", "verification_success_group_enabled": "0", "verification_success_private_enabled": "0", "verification_timeout_group_enabled": "0", "verification_timeout_private_enabled": "0"}); err != nil {
+	if err := data.UpdateGroupSettings(ctx, chatID, map[string]string{"verification_mode": "full_quiz", "require_channel_join": "0", "raid_alert_enabled": "0", "quiz_expires_minutes": "15", "cooldown_minutes": "10", "verification_success_group_enabled": "0", "verification_success_private_enabled": "0", "verification_timeout_group_enabled": "0", "verification_timeout_private_enabled": "0"}); err != nil {
 		t.Fatal(err)
 	}
 	r := NewRuntime(cfg, db, data)

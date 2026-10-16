@@ -273,6 +273,22 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 	if mode == "auto_approve" {
 		mode = "turnstile_only"
 	}
+	// A queued repeat may arrive after this user's approval completed. Only a
+	// genuine new request from a user who has left should start another attempt.
+	var previousToken string
+	err = r.db.QueryRowContext(ctx, `SELECT q.token FROM quiz_tokens q JOIN verification_current c ON c.token=q.token WHERE c.chat_id=? AND c.user_id=? AND q.used=1`, event.Chat.ID, event.From.ID).Scan(&previousToken)
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
+	if previousToken != "" {
+		member, err := r.tg.GetChatMember(ctx, event.Chat.ID, event.From.ID)
+		if err != nil {
+			return err
+		}
+		if activeMemberStatus(stringValue(member["status"]), boolValue(member["is_member"])) {
+			return verification.QueueMessageCleanup(ctx, r.db, previousToken)
+		}
+	}
 	expires := intSetting(settings, "quiz_expires_minutes", 15)
 	token, err := newToken()
 	if err != nil {

@@ -174,6 +174,11 @@ func TestMySQLVerificationMessagesDeduplicateAndRecoverCleanup(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM bot_message_delete_queue WHERE chat_id IN (?,?,?)", chatID, userID, privateID).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("completed cleanup was recreated: %d %v", count, err)
 	}
+	alreadyMember.Store(true)
+	if err := join(prefix + "after-approval"); err != nil || sends.Load() != 3 {
+		t.Fatalf("late duplicate resent an approved member's notice: sends=%d err=%v", sends.Load(), err)
+	}
+	alreadyMember.Store(false)
 
 	// Expiry cleanup must work while Telegram refuses the decision, and for
 	// historical superseded tokens that never had a completion record.

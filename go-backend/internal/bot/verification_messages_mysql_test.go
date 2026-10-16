@@ -18,6 +18,7 @@ import (
 	"telegram-verify/go-backend/internal/database"
 	"telegram-verify/go-backend/internal/migrate"
 	"telegram-verify/go-backend/internal/store"
+	"telegram-verify/go-backend/internal/telegram"
 	"telegram-verify/go-backend/internal/verification"
 )
 
@@ -67,7 +68,9 @@ func TestMySQLVerificationMessagesDeduplicateAndRecoverCleanup(t *testing.T) {
 		case "sendMessage":
 			result = map[string]any{"message_id": sends.Add(1)}
 		case "deleteMessage":
-			deletes.Add(1)
+			if target := telegram.Int64(payload["chat_id"]); target == chatID || target == userID || target == privateID {
+				deletes.Add(1)
+			}
 		case "declineChatJoinRequest":
 			if decisionFails.Load() {
 				fmt.Fprint(w, `{"ok":false,"error_code":500,"description":"temporary decision failure"}`)

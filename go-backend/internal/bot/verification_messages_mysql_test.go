@@ -37,6 +37,24 @@ func TestMySQLVerificationMessagesDeduplicateAndRecoverCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	const chatID, userID, privateID = int64(-989101), int64(989102), int64(989103)
+	// The suite runs once normally and again with race enabled against the same
+	// database. An intentionally failed decision must not leak an overdue token
+	// into another test's global expiry scan.
+	defer func() {
+		for _, query := range []string{
+			"DELETE FROM verification_completions WHERE token IN (SELECT token FROM quiz_tokens WHERE chat_id=?)",
+			"DELETE FROM verification_current WHERE chat_id=?",
+			"DELETE FROM quiz_tokens WHERE chat_id=?",
+			"DELETE FROM verification_cooldowns WHERE chat_id=?",
+		} {
+			if _, err := db.ExecContext(ctx, query, chatID); err != nil {
+				t.Errorf("clean verification fixture: %v", err)
+			}
+		}
+		if _, err := db.ExecContext(ctx, "DELETE FROM bot_message_delete_queue WHERE chat_id IN (?,?,?)", chatID, userID, privateID); err != nil {
+			t.Errorf("clean message fixture: %v", err)
+		}
+	}()
 	for _, query := range []string{
 		"DELETE FROM verification_completions WHERE token IN (SELECT token FROM quiz_tokens WHERE chat_id=?)",
 		"DELETE FROM verification_current WHERE chat_id=?",

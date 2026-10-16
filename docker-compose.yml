@@ -49,7 +49,7 @@ services:
     volumes:
       - appearance_uploads:/app/data/uploads
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8000/api/health"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8000/health/ready"]
       interval: 10s
       timeout: 5s
       retries: 12

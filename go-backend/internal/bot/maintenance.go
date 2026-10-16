@@ -108,7 +108,7 @@ func (r *Runtime) businessHealth(w http.ResponseWriter, req *http.Request) {
 			state["tasks"] = tasks
 		}
 		var ready int
-		args := []any{"message_delete", "verification_expiry", "scheduled_restrictions", "webhook"}
+		args := []any{"message_delete", "notifications", "verification_expiry", "scheduled_restrictions", "webhook"}
 		for i := 0; i < contentWorkerCount(); i++ {
 			args = append(args, fmt.Sprintf("content_worker_%d", i))
 		}

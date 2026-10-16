@@ -1,6 +1,57 @@
 # Production Release: 2026-10-16
 
-## Latest Release: Verification Message Lifecycle
+## Latest Release: Processing Recovery and Review Workflows
+
+Application commit: `56ab990134fe026642b53c942a099a190fcad27a`.
+Released at `2026-10-16T08:50:52Z` (16:50:52 Asia/Shanghai).
+Implementation commits: `f98b948` (backend), `979f08b` (frontend), `56ab990`
+(readiness and operating notes). No PR was created. Audit items 1 and 3 remain
+unchanged at the owner's request. Frontend uses the existing project styling;
+no design skill, new component library or animation system was applied.
+
+See `PROCESSING_RECOVERY.md` for all fixed audit items and recovery boundaries.
+Migration 36 adds durable rate decisions, deletion evidence versions and review
+decision generations/history. API and Bot healthchecks now use business
+readiness. Notification delivery has its own worker. Verification completion
+failures and older tasks/reviews are accessible through paginated admin tools.
+Failed review decisions may be revised only when no completed/unknown external
+steps exist; partial completed decisions may be archived with their audit trail.
+
+Private backup:
+`/opt/1panel/docker/compose/telegram_bot/backups/processing-recovery-20261016-56ab990`.
+It contains preflight and stopped-write final SQL dumps, old source/configuration,
+uploads, all three rollback images, checksum manifest, row comparisons and
+`rollback.yml`. The preflight dump was restored to an isolated native MySQL
+8.4.6 instance on the workstation and migrated successfully: all 57 existing
+tables retained their row counts. Production was checked again after migration
+and before restarting Bot workers, with the same result (apart from the new
+migration record). No test container was created on the workstation or server.
+
+The reverse proxy was inspected: host OpenResty sets X-Real-IP and appends
+X-Forwarded-For. Production trusts loopback and the exact Docker gateway
+`172.18.0.1/32`; it does not trust the entire private subnet. Default credentials
+and unsigned Webhook requests continue returning 401 at the HTTPS origin.
+
+Validation:
+- Full isolated MySQL Go tests and vet passed locally.
+- Linux CI passed full MySQL tests, race, vet, frontend build and all 44 browser
+  checks: https://github.com/kj163kj/telegram_bot/actions/runs/38875619984 .
+- All three production containers healthy; API DB and Bot worker readiness passed;
+  no ERROR-level API/Bot entries or panics during the post-release check.
+- Public desktop/mobile Chrome login checks: HTTP 200, two login inputs, no
+  horizontal overflow and no JavaScript exceptions.
+- No Telegram test-group messages or acceptance punishments were performed.
+  The owner's earlier waiver remains in effect.
+- Local temporary restore/test databases, helper code, browser artifacts and
+  temporary SSH key copy are removed after verification. Production rollback
+  backups are retained deliberately.
+
+Rollback images with the additive schema retained:
+`docker compose -f docker-compose.yml -f backups/processing-recovery-20261016-56ab990/rollback.yml up -d --no-build api bot frontend`.
+For source rollback revert implementation commits on an independent branch and
+verify before publishing. Restoring SQL requires stopped writes and backup checks.
+
+## Previous Release: Verification Message Lifecycle
 
 API/Bot application commit: `1e7162366d4811390b6ceb0a6a4b369f3c224fda`.
 Released on 2026-10-16 at 14:49:07 Asia/Shanghai. API database and all Bot

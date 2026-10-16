@@ -78,6 +78,8 @@ async function performRequest(path, options = {}) {
     const error = new Error(data.detail || `请求失败 (${response.status})`)
     error.status = response.status
     error.code = data.code
+    const retryAfter = Number(response.headers.get('Retry-After'))
+    error.retryAfter = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 3600) : 0
     error.requestId = data.request_id || response.headers.get('X-Request-ID')
     if (path.startsWith('/api/admin/')) window.dispatchEvent(new CustomEvent('api-error', { detail: { message: error.message } }))
     if (response.status === 401 && path.startsWith('/api/admin/') && options.headers?.Authorization) {
@@ -172,7 +174,8 @@ export const adminApi = {
   takeoverReview: (id) => request(`/api/admin/reviews/${id}/takeover`, { method: 'POST', headers: authHeaders() }),
   previewBulkSettings: (payload) => request('/api/admin/groups/settings/preview', { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload) }),
   applyBulkSettings: (payload) => request('/api/admin/groups/settings/apply', { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload) }),
-  failedTasks: (chatId = 0) => request(`/api/admin/failed-tasks?chat_id=${encodeURIComponent(chatId)}`, { headers: authHeaders() }),
+  failedTasks: (chatId = 0, page = 1, signal) => request(`/api/admin/failed-tasks?chat_id=${encodeURIComponent(chatId)}&page=${page}&page_size=10`, { headers: authHeaders(), signal }),
+  confirmAction: (item, messageId = 0) => request('/api/admin/actions/confirm', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ event_key: item.id, step_key: item.step_key, confirmed: true, message_id: messageId }) }),
   retryFailedTask: (item) => request(`/api/admin/failed-tasks/${item.kind}/${encodeURIComponent(item.id)}/retry`, { method: 'POST', headers: authHeaders() }),
   reconcileAction: (item) => request('/api/admin/actions/reconcile', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ event_key: item.id, step_key: item.step_key }) }),
   logout: () => request('/api/admin/logout', { method: 'POST', headers: authHeaders() }),
@@ -313,7 +316,8 @@ export const adminApi = {
   saveSettings: (values) => saveSettings('/api/admin/settings', values),
   groupGuard: () => request('/api/admin/group-guard', { headers: authHeaders() }),
   keywordPreview: (payload) => request('/api/admin/keyword-preview', {method:'POST', headers:authHeaders(), body:JSON.stringify(payload)}),
-  reviews: (chatId = 0, status = 'pending', signal) => request(`/api/admin/reviews?chat_id=${encodeURIComponent(chatId)}&status=${encodeURIComponent(status)}`, { headers: authHeaders(), signal }),
+  reviews: (chatId = 0, status = 'pending', signal, page = 1) => request(`/api/admin/reviews?chat_id=${encodeURIComponent(chatId)}&status=${encodeURIComponent(status)}&page=${page}&page_size=20`, { headers: authHeaders(), signal }),
+  resetReviewDecision: (id, close = false) => request(`/api/admin/reviews/${id}/reset-decision`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ close }) }),
   claimReview: (id) => request(`/api/admin/reviews/${id}/claim`, { method: 'POST', headers: authHeaders() }),
   releaseReview: (id) => request(`/api/admin/reviews/${id}/release`, { method: 'POST', headers: authHeaders() }),
   retryReview: (id) => request(`/api/admin/reviews/${id}/retry`, { method: 'POST', headers: authHeaders() }),

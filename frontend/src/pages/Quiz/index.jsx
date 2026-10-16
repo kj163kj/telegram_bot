@@ -71,8 +71,9 @@ export default function Quiz({ appearance }) {
     if ((!result?.awaiting_channel_join && !result?.awaiting_approval) || result?.approved) return undefined
     let active = true
     let checking = false
+    let retryAt = 0
     const checkMembership = async () => {
-      if (!active || checking || document.visibilityState === 'hidden') return
+      if (!active || checking || document.visibilityState === 'hidden' || Date.now() < retryAt) return
       checking = true
       try {
         const data = result?.awaiting_channel_join ? await quizApi.checkChannelMembership(token) : await quizApi.status(token)
@@ -86,6 +87,7 @@ export default function Quiz({ appearance }) {
       } catch (err) {
         if (!active) return
         setPollError(err.message)
+        if (err.status === 429) retryAt = Date.now() + (err.retryAfter || 60) * 1000
         if ([401, 403, 404, 409].includes(err.status)) {
           active = false
           setError(err.message)

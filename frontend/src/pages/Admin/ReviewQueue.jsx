@@ -8,6 +8,10 @@ const actions = [['none', '记录结论'], ['warn', '警告'], ['temp_mute', '�
 export default function ReviewQueue({ chatId, currentUser }) {
   const [status, setStatus] = useState('pending')
   const [items, setItems] = useState([])
+  const [page, setPage] = useState(1)
+  const [pages, setPages] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(false)
   const [editor, setEditor] = useState(null)
   const [action, setAction] = useState('none')
   const [minutes, setMinutes] = useState(10)
@@ -20,10 +24,16 @@ export default function ReviewQueue({ chatId, currentUser }) {
   async function load() {
     request.current?.abort()
     const controller = new AbortController(); request.current = controller
-    const data = await adminApi.reviews(chatId, status, controller.signal)
-    if (!controller.signal.aborted) setItems(data.items || [])
+    setLoading(true)
+    try {
+      const data = await adminApi.reviews(chatId, status, controller.signal, page)
+      if (!controller.signal.aborted) {
+        setItems(data.items || []); setPages(data.pages || 1); setTotal(data.total ?? data.items?.length ?? 0)
+        if (page > (data.pages || 1)) setPage(data.pages || 1)
+      }
+    } finally { if (!controller.signal.aborted) setLoading(false) }
   }
-  useEffect(() => { setItems([]); setEditor(null); load().catch((err) => { if (err.name !== 'AbortError') setError(err.message) }); return () => request.current?.abort() }, [chatId, status])
+  useEffect(() => { setItems([]); setEditor(null); load().catch((err) => { if (err.name !== 'AbortError') setError(err.message) }); return () => request.current?.abort() }, [chatId, status, page])
 
   async function run(operation) {
     if (guard.current) return
@@ -43,10 +53,15 @@ export default function ReviewQueue({ chatId, currentUser }) {
     if (outcome === 'resolved' && action !== 'none' && !window.confirm('执行所选处置？删除的消息无法恢复。')) return
     await run(async () => { await adminApi.resolveReview(editor.id, outcome, resolution.trim() || (outcome === 'rejected' ? '管理员驳回' : '管理员确认'), outcome === 'rejected' ? 'none' : action, Number(minutes)); setEditor(null); await load() })
   }
+  async function resetDecision(item, close) {
+    if (!window.confirm(close ? '归档此失败决定？已执行的动作会保留，工单将关闭。' : '重新决策？原决定会保留在审计历史中；存在成功动作或未知结果时不能重置。')) return
+    await run(async () => { await adminApi.resetReviewDecision(item.id, close); await load() })
+  }
   return <section className="review-queue">
     <header className="nm-manager-toolbar"><strong><ShieldAlert size={16} /> 复核、举报与申诉</strong><button className="icon-button" title="刷新工单" disabled={busy} onClick={() => run(load)}><RefreshCw size={16} /></button></header>
-    <nav className="dashboard-section-tabs" aria-label="工单状态">{states.map(([key, label]) => <button type="button" key={key} className={status === key ? 'active' : ''} onClick={() => { if (!editor) setStatus(key) }} disabled={busy || !!editor}>{label}</button>)}</nav>
+    <nav className="dashboard-section-tabs" aria-label="工单状态">{states.map(([key, label]) => <button type="button" key={key} className={status === key ? 'active' : ''} onClick={() => { if (!editor) { setStatus(key); setPage(1) } }} disabled={busy || !!editor}>{label}</button>)}</nav>
     {error && <p className="error-text">{error}</p>}
+    {loading && <p className="muted" role="status">正在加载…</p>}
     {editor ? <form className="nm-form-list" onSubmit={(event) => { event.preventDefault(); submit('resolved') }}>
       <strong>工单 #{editor.id}</strong><p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{editor.evidence}</p>
       <label>处置<select value={action} onChange={(event) => setAction(event.target.value)}>{(editor.source === 'appeal' ? [['none', '记录结论'], ['unmute', '恢复限制前权限'], ['unban', '解除封禁'], ['unwarn', '撤销最近警告']] : editor.message_id > 0 ? actions : [['none', '记录结论']]).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
@@ -58,7 +73,9 @@ export default function ReviewQueue({ chatId, currentUser }) {
       <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.evidence}</p>{item.resolution && <p>{item.resolution}</p>}{item.decision_error && <p className="error-text">{item.decision_error}</p>}
       {['pending', 'in_progress'].includes(status) && !item.decision_json && <button className="secondary-button compact" disabled={busy} onClick={() => open(item)}>{status === 'pending' ? '认领处理' : '继续处理'}</button>}
       {['failed', 'needs_review'].includes(item.decision_status) && <button className="secondary-button compact" disabled={busy} onClick={() => run(async () => { await adminApi.retryReview(item.id); await load() })}><RefreshCw size={14} />重试决定</button>}
+      {item.decision_status === 'failed' && (currentUser?.role === 'super_admin' || item.assigned_kind === 'backend' && Number(item.assigned_to) === currentUser?.id) && <div className="button-row"><button className="secondary-button compact" disabled={busy || loading} onClick={() => resetDecision(item, false)}>重新决策</button><button className="secondary-button compact" disabled={busy || loading} onClick={() => resetDecision(item, true)}>归档失败决定</button></div>}
       {currentUser?.role === 'super_admin' && item.status === 'in_progress' && (!item.decision_json || item.decision_status === 'failed') && (item.assigned_kind !== 'backend' || Number(item.assigned_to) !== currentUser.id) && <button className="secondary-button compact" disabled={busy} onClick={() => run(async () => { await adminApi.takeoverReview(item.id); await load() })}>接管工单</button>}
-    </article>) : <p className="muted">暂无工单</p>}
+    </article>) : !loading && <p className="muted">暂无工单</p>}
+    {!editor && pages > 1 && <footer className="button-row"><button className="secondary-button compact" disabled={busy || loading || page <= 1} onClick={() => setPage(page - 1)}>上一页</button><span>{page} / {pages} 页 · 共 {total} 条</span><button className="secondary-button compact" disabled={busy || loading || page >= pages} onClick={() => setPage(page + 1)}>下一页</button></footer>}
   </section>
 }

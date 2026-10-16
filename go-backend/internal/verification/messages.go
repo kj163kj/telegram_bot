@@ -35,7 +35,7 @@ func RecordMessage(ctx context.Context, db *database.DB, token, scope string, ch
 			return fmt.Errorf("verification group does not match")
 		}
 		if oldMessage > 0 && (oldChat != chatID || oldMessage != messageID) {
-			if err := queueMessageDelete(ctx, tx, oldChat, oldMessage, time.Now().UTC()); err != nil {
+			if err := queueMessageDelete(ctx, tx, oldChat, oldMessage, time.Time{}); err != nil {
 				return err
 			}
 		}
@@ -43,7 +43,7 @@ func RecordMessage(ctx context.Context, db *database.DB, token, scope string, ch
 			return err
 		}
 		if ended {
-			expires = time.Now().UTC()
+			expires = time.Time{}
 		}
 		return queueMessageDelete(ctx, tx, chatID, messageID, expires)
 	})
@@ -68,7 +68,7 @@ func QueueMessageCleanup(ctx context.Context, db *database.DB, token string) err
 		}
 		for _, target := range [][2]int64{{chatID, groupMessage}, {privateID, privateMessage}} {
 			if target[1] > 0 {
-				if err := queueMessageDelete(ctx, tx, target[0], target[1], time.Now().UTC()); err != nil {
+				if err := queueMessageDelete(ctx, tx, target[0], target[1], time.Time{}); err != nil {
 					return err
 				}
 			}
@@ -79,6 +79,12 @@ func QueueMessageCleanup(ctx context.Context, db *database.DB, token string) err
 }
 
 func queueMessageDelete(ctx context.Context, tx *sql.Tx, chatID, messageID int64, at time.Time) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO bot_message_delete_queue (chat_id,message_id,delete_at) VALUES (?,?,?) ON DUPLICATE KEY UPDATE delete_at=LEAST(delete_at,VALUES(delete_at))`, chatID, messageID, at)
+	// Use the database clock for immediate cleanup; DATETIME rounding and clock
+	// differences must not push a due-now message into the future.
+	var deadline any
+	if !at.IsZero() {
+		deadline = at
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO bot_message_delete_queue (chat_id,message_id,delete_at) VALUES (?,?,COALESCE(?,UTC_TIMESTAMP())) ON DUPLICATE KEY UPDATE delete_at=LEAST(delete_at,VALUES(delete_at))`, chatID, messageID, deadline)
 	return err
 }

@@ -1,4 +1,4 @@
-FROM node:20-alpine AS build
+FROM node:22.23.4-alpine AS build
 
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -8,7 +8,7 @@ COPY public ./public
 COPY src ./src
 RUN npm run build
 
-FROM node:20-alpine
+FROM node:22.23.4-alpine
 
 RUN npm install --global serve@14.2.4
 COPY --from=build /app/dist /app/dist

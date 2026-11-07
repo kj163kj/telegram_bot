@@ -37,6 +37,10 @@ type Server struct {
 	captchaChecks atomic.Uint64
 	loginMu       sync.Mutex
 	loginAttempts map[string]loginWindow
+
+	quizMu           sync.Mutex
+	quizIPAttempts   map[string]quizIPWindow
+	quizUserAttempts map[string]loginWindow
 }
 
 func New(cfg config.Config, data *store.Store) *Server {

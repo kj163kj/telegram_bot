@@ -24,6 +24,11 @@ type migration struct {
 	sql     string
 }
 
+type migrationRunner interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
 func Run(ctx context.Context, db *sql.DB) error {
 	lockCtx, cancel := context.WithTimeout(ctx, 65*time.Second)
 	defer cancel()
@@ -50,10 +55,13 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 	if err != nil {
 		return err
 	}
+	return applyPending(ctx, db, migrations)
+}
+
+func applyPending(ctx context.Context, db migrationRunner, migrations []migration) error {
 	for _, item := range migrations {
 		var exists int
-		err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations WHERE version = ?", item.version).Scan(&exists)
-		if err != nil {
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations WHERE version = ?", item.version).Scan(&exists); err != nil {
 			return err
 		}
 		if exists > 0 {
@@ -94,7 +102,7 @@ func load() ([]migration, error) {
 	return items, nil
 }
 
-func apply(ctx context.Context, db *sql.DB, item migration) error {
+func apply(ctx context.Context, db migrationRunner, item migration) error {
 	for _, statement := range splitStatements(item.sql) {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
 			if !ignorableDDLConflict(err) {

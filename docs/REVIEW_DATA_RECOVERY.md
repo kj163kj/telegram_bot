@@ -72,8 +72,94 @@
 5. 如果新账号后来被禁用/删除，或不存在旧默认弱账号，不能使用本流程解锁。
    应另行审查授权与备份，使用有记录的账号恢复程序。
 
+## CR018：新升级按字节识别覆盖，已升级库只审计
+
+当前迁移器的 `schema_migrations` 只保存版本号、文件名和执行时间，
+没有 SQL 摘要校验。遇到已记录的版本会跳过，不会因为文件内容改变而重跑。
+因此此次修改 018 的比较表达式只影响尚未执行 018 的库：
+`CAST(g.value AS BINARY) <> CAST(s.value AS BINARY)` 能保留大小写、重音、
+尾随空格以及 Unicode 组合形式不同的群组值。
+
+不新增自动重分类历史数据的迁移。仅凭版本 18 的记录无法区分当时执行的是
+旧比较表达式还是本次修正后的表达式，也无法判断用户后来是否主动恢复过继承。
+**不得删除迁移记录重跑 018，不得按当前默认值与存储值的差异批量设置覆盖标记。**
+合法继承行也会保留旧默认值，因此当前差异不是历史覆盖的充分证据。
+
+以下审计 SQL 全部只读，不输出配置内容、密码、哈希或密钥。
+建议先在隔离恢复副本执行，并将数据库名、备份时间和应用版本记录在审查单中。
+
+```sql
+SELECT version, name, applied_at
+FROM schema_migrations
+WHERE version = 18;
+
+-- 候选清单，不代表这些行应当改成覆盖。
+SELECT g.chat_id,
+       g.`key`,
+       g.is_override,
+       (s.`key` IS NOT NULL) AS has_current_default,
+       (g.value = s.value) AS equal_under_current_collation,
+       OCTET_LENGTH(g.value) AS stored_bytes,
+       OCTET_LENGTH(s.value) AS current_default_bytes
+FROM group_settings AS g
+LEFT JOIN settings AS s ON s.`key` = g.`key`
+WHERE g.is_override = 0
+  AND (s.`key` IS NULL
+       OR CAST(g.value AS BINARY) <> CAST(s.value AS BINARY))
+ORDER BY g.chat_id, g.`key`;
+```
+
+存在迁移 018 **之前**的可信备份时，将其恢复到隔离实例的
+`backup_before_018` schema；下面的当前表也应来自待修复库的隔离副本。
+该备份必须包含同一时间点的 `settings` 和 `group_settings`，不能混用不同时间备份。
+如果实际恢复 schema 不同，先审查并替换标识符，再执行查询：
+
+```sql
+SELECT old_g.chat_id,
+       old_g.`key`,
+       g.is_override AS current_override,
+       (old_s.`key` IS NULL) AS default_was_missing,
+       (old_g.value = old_s.value) AS formerly_equal_under_collation,
+       (CAST(g.value AS BINARY) = CAST(old_g.value AS BINARY))
+           AS stored_value_unchanged_since_backup,
+       OCTET_LENGTH(old_g.value) AS historical_group_bytes,
+       OCTET_LENGTH(old_s.value) AS historical_default_bytes
+FROM backup_before_018.group_settings AS old_g
+LEFT JOIN backup_before_018.settings AS old_s
+       ON old_s.`key` = old_g.`key`
+JOIN group_settings AS g
+     ON g.chat_id = old_g.chat_id AND g.`key` = old_g.`key`
+WHERE g.is_override = 0
+  AND (old_s.`key` IS NULL
+       OR CAST(old_g.value AS BINARY) <> CAST(old_s.value AS BINARY))
+ORDER BY old_g.chat_id, old_g.`key`;
+```
+
+逐项补偿流程：
+
+1. 为每个候选保留备份来源、迁移时间、群 ID、配置键及相关变更记录。
+   历史字节差异只能证明备份时存在差异，不能证明今天仍应覆盖。
+2. 核对备份之后的配置变更和群负责人意图，尤其是“恢复默认/继承”的操作。
+   没有足够证据时保留现状并标记待人工确认，不自动推断。
+3. 在隔离副本中重放拟修复的单项配置，验证其有效值与业务效果；
+   受控查看历史配置内容，不将其写入审计 SQL 输出或公开报告。
+4. 批准后通过现有版本化群组配置 API 提交**明确的单项值**，
+   带刚读取的 `expected_version`，使事务同时维护覆盖标记和配置版本，
+   并使用既有缓存失效通知。遇到版本冲突重新审查，不能强制覆盖。
+   不使用只改 `is_override`、不更新版本且不失效缓存的裸 SQL。
+5. 记录操作人、批准依据、前后版本及验证结果。回滚也使用版本化 API；
+   恢复原来的继承关系时显式选择 `inherit`，不要将旧默认值固化为覆盖。
+
 ## 验证边界
 
 缓存回归使用同步屏障安排加载与失效的先后，不依赖随机调度。
 管理员恢复测试在指定隔离数据库的一条连接上创建同名临时表，
 关闭连接即可清除，不修改该数据库的持久业务表。
+018 回归同样在连接内临时表上执行嵌入式迁移的 DDL/DML 和生产使用的版本跳过逻辑，
+验证字节差异及已执行版本不重放。新测试仅接受显式指定的 `review_` 开头数据库
+或 CI 的 `nmverify_integration`。
+
+本次没有执行生产恢复、历史补偿、真实备份审计或完整发布启动。
+原有 `TestMySQLDuplicateDurationPreservesOverrides` 会创建另一个临时数据库，
+在“仅使用 review_data_20261107”的本轮约束下保留原样、不执行。
+测试命令应精确选择新增的两个 018 用例，不能不加选择运行整个 migrate 测试包。

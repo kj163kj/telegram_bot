@@ -18,8 +18,8 @@ func crBotDB(t *testing.T) (context.Context, *database.DB, config.Config) {
 		t.Skip("requires explicitly enabled isolated MySQL")
 	}
 	name := os.Getenv("MYSQL_DATABASE")
-	if !strings.HasPrefix(name, "review_") && !strings.HasPrefix(name, "test_") {
-		t.Fatal("CR regression tests require an explicit review_ or test_ MYSQL_DATABASE")
+	if name != "nmverify_integration" && !strings.HasPrefix(name, "review_") && !strings.HasPrefix(name, "test_") {
+		t.Fatal("CR regression tests require an explicit review_ or test_ MYSQL_DATABASE or nmverify_integration")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)

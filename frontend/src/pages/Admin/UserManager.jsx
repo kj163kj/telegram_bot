@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, ShieldCheck, Trash2, UserCog, X } from 'lucide-react'
 import { adminApi } from '../../api.js'
@@ -21,6 +21,9 @@ export default function UserManager({ embedded = false }) {
   const [editing, setEditing] = useState(null)
   const [showEditor, setShowEditor] = useState(false)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [conflict, setConflict] = useState(false)
+  const editorRef = useRef(null)
 
   async function load() {
     const [usersData, groupsData] = await Promise.all([
@@ -38,14 +41,15 @@ export default function UserManager({ embedded = false }) {
   useEffect(() => {
     if (!showEditor) return
     function handleKeyDown(event) {
-      if (event.key === 'Escape') setShowEditor(false)
+      if (event.key === 'Escape' && !saving) setShowEditor(false)
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [showEditor])
+  }, [showEditor, saving])
 
   function openEditor(item = null) {
     setError('')
+    setConflict(false)
     setEditing(item)
     setForm(item ? {
       username: item.username || '',
@@ -74,14 +78,22 @@ export default function UserManager({ embedded = false }) {
 
   async function save(event) {
     event.preventDefault()
+    if (saving || conflict) return
     setError('')
+    if (editing && (!Number.isSafeInteger(editing.version) || editing.version < 1)) {
+      setError('管理员信息尚未完整加载，请重新加载后再保存。')
+      setConflict(true)
+      return
+    }
     const payload = {
       ...form,
+      ...(editing ? { expected_version: editing.version } : {}),
       telegram_user_id: form.telegram_user_id === '' ? null : Number(form.telegram_user_id),
       active: Number(form.active ? 1 : 0),
       first_login_completed: Number(form.role === 'group_admin' && !form.password && !editing ? 0 : form.first_login_completed ? 1 : 0),
       chat_ids: form.role === 'group_admin' ? form.chat_ids.map(Number) : []
     }
+    setSaving(true)
     try {
       if (editing) await adminApi.updateAdminUser(editing.id, payload)
       else await adminApi.createAdminUser(payload)
@@ -91,6 +103,30 @@ export default function UserManager({ embedded = false }) {
       await load()
     } catch (err) {
       setError(err.message)
+      if (err.status === 409) setConflict(true)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function reloadEditor() {
+    if (saving || !editing) return
+    setSaving(true)
+    try {
+      const data = await adminApi.adminUsers()
+      const users = data.items || []
+      setItems(users)
+      const latest = users.find((item) => item.id === editing.id)
+      if (!latest) {
+        setError('该管理员已被删除，请关闭编辑窗口。')
+        return
+      }
+      openEditor(latest)
+      window.dispatchEvent(new CustomEvent('admin-draft-saved', { detail: { form: editorRef.current } }))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -106,33 +142,35 @@ export default function UserManager({ embedded = false }) {
   }
 
   const editor = showEditor ? (
-    <div className="sheet-backdrop keyword-backdrop user-backdrop" role="presentation" onMouseDown={() => setShowEditor(false)}>
-      <form className="setting-sheet question-sheet keyword-sheet user-sheet" onSubmit={save} onMouseDown={(event) => event.stopPropagation()}>
+    <div className="sheet-backdrop keyword-backdrop user-backdrop" role="presentation" onMouseDown={() => { if (!saving) setShowEditor(false) }}>
+      <form ref={editorRef} className="setting-sheet question-sheet keyword-sheet user-sheet" aria-busy={saving} onSubmit={save} onMouseDown={(event) => event.stopPropagation()}>
         <header>
           <div>
             <h2>{editing ? '编辑管理员' : '新增管理员'}</h2>
             <p>普通管理员首次可通过 Telegram ID 登录，完成后再设置账号密码。</p>
           </div>
-          <button className="icon-button" type="button" onClick={() => setShowEditor(false)} title="关闭"><X size={18} /></button>
+          <button className="icon-button" type="button" disabled={saving} onClick={() => setShowEditor(false)} title="关闭"><X size={18} /></button>
         </header>
 
         <div className="user-sheet-body">
+          {error && <p className="error-text" role="alert">{error}</p>}
+          {conflict && <p>草稿已保留。重新加载会放弃草稿，请核对最新账号状态和授权群组后再保存。</p>}
           <section className="nm-form-list">
             <label className="nm-form-item nm-form-item-input">
               <span><strong>显示名称</strong><small>后台列表中展示</small></span>
-              <input value={form.display_name} onChange={(event) => update('display_name', event.target.value)} />
+              <input disabled={saving} value={form.display_name} onChange={(event) => update('display_name', event.target.value)} />
             </label>
             <label className="nm-form-item nm-form-item-input">
               <span><strong>用户名</strong><small>首次 Telegram 登录前可填占位名</small></span>
-              <input value={form.username} onChange={(event) => update('username', event.target.value)} required />
+              <input disabled={saving} value={form.username} onChange={(event) => update('username', event.target.value)} required />
             </label>
             <label className="nm-form-item nm-form-item-input">
               <span><strong>密码</strong><small>{editing ? '留空则不修改密码' : '普通管理员也可先留空等待首登设置'}</small></span>
-              <input type="password" value={form.password} onChange={(event) => update('password', event.target.value)} />
+              <input disabled={saving} type="password" value={form.password} onChange={(event) => update('password', event.target.value)} />
             </label>
             <label className="nm-form-item nm-form-item-input">
               <span><strong>Telegram 用户 ID</strong><small>用于 Telegram 登录识别</small></span>
-              <input value={form.telegram_user_id} onChange={(event) => update('telegram_user_id', event.target.value)} inputMode="numeric" />
+              <input disabled={saving} value={form.telegram_user_id} onChange={(event) => update('telegram_user_id', event.target.value)} inputMode="numeric" />
             </label>
           </section>
 
@@ -146,6 +184,7 @@ export default function UserManager({ embedded = false }) {
                 <button
                   className={form.role === role.value ? 'sheet-option active' : 'sheet-option'}
                   type="button"
+                  disabled={saving}
                   key={role.value}
                   onClick={() => update('role', role.value)}
                 >
@@ -163,6 +202,7 @@ export default function UserManager({ embedded = false }) {
                 <button
                   className={form.chat_ids.includes(Number(group.chat_id)) ? 'nm-toggle-row active' : 'nm-toggle-row'}
                   type="button"
+                  disabled={saving}
                   key={group.chat_id}
                   onClick={() => toggleGroup(group.chat_id)}
                 >
@@ -176,7 +216,7 @@ export default function UserManager({ embedded = false }) {
             </section>
           )}
 
-          <button className={form.active ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => update('active', form.active ? 0 : 1)}>
+          <button className={form.active ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" disabled={saving} onClick={() => update('active', form.active ? 0 : 1)}>
             <span className="nm-toggle-copy">
               <strong>启用账号</strong>
               <small>{form.active ? '允许登录后台' : '禁止继续登录'}</small>
@@ -186,7 +226,8 @@ export default function UserManager({ embedded = false }) {
         </div>
 
         <div className="keyword-sheet-actions">
-          <button className="primary-button" type="submit"><Plus size={18} />保存用户</button>
+          {conflict && <button className="secondary-button" type="button" disabled={saving} onClick={reloadEditor}>重新加载并放弃草稿</button>}
+          <button className="primary-button" type="submit" disabled={saving || conflict}><Plus size={18} />{saving ? '保存中…' : '保存用户'}</button>
         </div>
       </form>
     </div>
@@ -207,7 +248,7 @@ export default function UserManager({ embedded = false }) {
         </button>
       </header>
 
-      {error && <p className="error-text">{error}</p>}
+      {error && !showEditor && <p className="error-text" role="alert">{error}</p>}
 
       <section className="settings-list user-manager-list">
         {items.map((item) => (

@@ -1,7 +1,7 @@
 package cache
 
 import (
-	"fmt"
+	"strconv"
 	"sync"
 	"time"
 
@@ -14,14 +14,16 @@ type entry[V any] struct {
 }
 
 type TTL[K comparable, V any] struct {
-	mu      sync.RWMutex
-	ttl     time.Duration
-	entries map[K]entry[V]
-	group   singleflight.Group
+	mu       sync.RWMutex
+	ttl      time.Duration
+	entries  map[K]entry[V]
+	loads    map[K]uint64
+	nextLoad uint64
+	group    singleflight.Group
 }
 
 func NewTTL[K comparable, V any](ttl time.Duration) *TTL[K, V] {
-	return &TTL[K, V]{ttl: ttl, entries: make(map[K]entry[V])}
+	return &TTL[K, V]{ttl: ttl, entries: make(map[K]entry[V]), loads: make(map[K]uint64)}
 }
 
 func (c *TTL[K, V]) Get(key K) (V, bool) {
@@ -46,6 +48,7 @@ func (c *TTL[K, V]) Get(key K) (V, bool) {
 
 func (c *TTL[K, V]) Set(key K, value V) {
 	c.mu.Lock()
+	delete(c.loads, key)
 	c.entries[key] = entry[V]{value: value, expiresAt: time.Now().Add(c.ttl)}
 	c.mu.Unlock()
 }
@@ -53,12 +56,14 @@ func (c *TTL[K, V]) Set(key K, value V) {
 func (c *TTL[K, V]) Delete(key K) {
 	c.mu.Lock()
 	delete(c.entries, key)
+	delete(c.loads, key)
 	c.mu.Unlock()
 }
 
 func (c *TTL[K, V]) Clear() {
 	c.mu.Lock()
 	c.entries = make(map[K]entry[V])
+	c.loads = make(map[K]uint64)
 	c.mu.Unlock()
 }
 
@@ -76,32 +81,66 @@ func (c *TTL[K, V]) PruneExpired() int {
 	return removed
 }
 
+type loadResult[V any] struct {
+	value       V
+	invalidated bool
+}
+
 func (c *TTL[K, V]) Load(key K, loader func() (V, error)) (V, error) {
-	if value, ok := c.Get(key); ok {
-		return value, nil
-	}
-	result, err, _ := c.group.Do(keyString(key), func() (any, error) {
+	for {
 		if value, ok := c.Get(key); ok {
 			return value, nil
 		}
-		value, err := loader()
-		if err == nil {
-			c.Set(key, value)
+		c.mu.Lock()
+		id, exists := c.loads[key]
+		if !exists {
+			c.nextLoad++
+			id = c.nextLoad
+			c.loads[key] = id
 		}
-		return value, err
-	})
-	if err != nil {
-		var zero V
-		return zero, err
+		c.mu.Unlock()
+
+		// Invalidation removes the active ID. A subsequent caller gets a new
+		// singleflight key and never waits for the obsolete loader.
+		result, err, _ := c.group.Do(strconv.FormatUint(id, 10), func() (any, error) {
+			defer c.finishLoad(key, id)
+			c.mu.RLock()
+			current := c.loads[key] == id
+			item, cached := c.entries[key]
+			c.mu.RUnlock()
+			if !current {
+				return loadResult[V]{invalidated: true}, nil
+			}
+			if cached && !time.Now().After(item.expiresAt) {
+				return loadResult[V]{value: item.value}, nil
+			}
+
+			value, err := loader()
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			if c.loads[key] != id {
+				return loadResult[V]{invalidated: true}, nil
+			}
+			if err == nil {
+				c.entries[key] = entry[V]{value: value, expiresAt: time.Now().Add(c.ttl)}
+			}
+			return loadResult[V]{value: value}, err
+		})
+		if err != nil {
+			var zero V
+			return zero, err
+		}
+		loaded := result.(loadResult[V])
+		if !loaded.invalidated {
+			return loaded.value, nil
+		}
 	}
-	return result.(V), nil
 }
 
-func keyString[K comparable](key K) string {
-	return fmtSprint(key)
-}
-
-// Kept behind a variable so tests can replace key formatting if they use a custom key type.
-var fmtSprint = func(value any) string {
-	return fmt.Sprintf("%v", value)
+func (c *TTL[K, V]) finishLoad(key K, id uint64) {
+	c.mu.Lock()
+	if c.loads[key] == id {
+		delete(c.loads, key)
+	}
+	c.mu.Unlock()
 }

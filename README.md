@@ -1,6 +1,6 @@
 # nmVerify Telegram 群管理与入群验证
 
-后端已经全部迁移到 Go 1.22。生产 Compose 仅运行三个容器：
+后端使用 Go 1.27.3 构建。生产 Compose 仅运行三个容器：
 
 - `telegram-verify-api`：后台管理、Passkey、Telegram 登录和 Mini App 验证 API
 - `telegram-verify-bot`：Telegram webhook、群管理业务和后台任务
@@ -113,7 +113,7 @@ API 修改配置后会调用 Bot 的内部缓存失效接口；`INTERNAL_API_TOK
 docker build -f Dockerfile.go -t nmverify-go .
 ```
 
-本地 Go 1.22 可运行：
+本地使用 Go 1.27.3，与生产镜像和 CI 保持一致：
 
 ```bash
 cd go-backend
@@ -126,8 +126,14 @@ go test -bench=. ./internal/bot
 MySQL 集成测试必须使用隔离数据库：
 
 ```bash
-NMVERIFY_RUN_MYSQL_TESTS=1 go test -count=1 ./internal/api ./internal/bot
+NMVERIFY_RUN_MYSQL_TESTS=1 go test -p 1 -count=1 ./...
 ```
+
+每次集成测试使用新建的独立测试数据库，并显式设置 `MYSQL_HOST`、`MYSQL_PORT`、
+`MYSQL_USER`、`MYSQL_PASSWORD` 和 `MYSQL_DATABASE`，不要使用业务数据库。
+同一次运行中的测试包会修改全局设置，必须保留 `-p 1`；并行运行不同工作树时，
+分别使用不同的测试数据库。默认 `go test ./...` 未启用 MySQL 测试时不受此限制。
+前端开发服务默认仅监听 `127.0.0.1`；确需局域网调试时再显式指定 `--host`。
 
 ### 后台前端预览（本地）
 

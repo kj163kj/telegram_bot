@@ -72,11 +72,13 @@ export default function Quiz({ appearance }) {
     let active = true
     let checking = false
     let retryAt = 0
+    let busyDelay = 4000
     const checkMembership = async () => {
       if (!active || checking || document.visibilityState === 'hidden' || Date.now() < retryAt) return
       checking = true
       try {
         const data = result?.awaiting_channel_join ? await quizApi.checkChannelMembership(token) : await quizApi.status(token)
+        busyDelay = 4000
         if (active && data.approved) {
           setResult({ passed: true, approved: true, total: 0, score: 1, cooldown_seconds: 0 })
         } else if (active && data.terminal) {
@@ -87,8 +89,12 @@ export default function Quiz({ appearance }) {
       } catch (err) {
         if (!active) return
         setPollError(err.message)
-        if (err.status === 429) retryAt = Date.now() + (err.retryAfter || 60) * 1000
-        if ([401, 403, 404, 409].includes(err.status)) {
+        if (err.status === 409 && err.code === 'verification_busy') {
+          retryAt = Date.now() + Math.min(30000, Math.max(busyDelay, (err.retryAfter || 0) * 1000))
+          busyDelay = Math.min(busyDelay * 2, 30000)
+        } else if (err.status === 429) {
+          retryAt = Date.now() + (err.retryAfter || 60) * 1000
+        } else if ([401, 403, 404, 409].includes(err.status)) {
           active = false
           setError(err.message)
         }

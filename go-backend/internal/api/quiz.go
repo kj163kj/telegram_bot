@@ -739,7 +739,12 @@ func (s *Server) lockQuizToken(w http.ResponseWriter, r *http.Request, token str
 	}
 	release, err := verification.LockToken(r.Context(), s.store.DB(), token)
 	if errors.Is(err, database.ErrLockUnavailable) {
-		webutil.Detail(w, http.StatusConflict, "Verification is already being processed")
+		w.Header().Set("Retry-After", "4")
+		webutil.JSON(w, http.StatusConflict, map[string]any{
+			"detail":     "Verification is already being processed",
+			"code":       "verification_busy",
+			"request_id": w.Header().Get("X-Request-ID"),
+		})
 		return nil, false
 	}
 	if err != nil {

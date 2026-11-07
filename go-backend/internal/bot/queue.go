@@ -47,11 +47,13 @@ type Queue struct {
 }
 
 type queuedUpdate struct {
-	ID       int64
-	UpdateID int64
-	Shard    int
-	Payload  []byte
-	Attempts int
+	ID        int64
+	UpdateID  int64
+	GroupID   int64
+	CreatedAt time.Time
+	Shard     int
+	Payload   []byte
+	Attempts  int
 }
 
 type Handler interface {
@@ -223,9 +225,10 @@ func (q *Queue) dispatch(ctx context.Context) {
 		return
 	}
 	rows, err := tx.QueryContext(ctx, `
-SELECT q.id, q.update_id, q.shard_id, q.payload,q.attempts
+SELECT q.id, q.update_id, q.group_id, q.created_at, q.shard_id, q.payload,q.attempts
 FROM telegram_update_queue q
 WHERE q.status = 'pending' AND q.available_at <= UTC_TIMESTAMP()
+AND NOT EXISTS (SELECT 1 FROM telegram_update_queue active WHERE active.group_id=q.group_id AND active.status='processing')
 AND NOT EXISTS (SELECT 1 FROM telegram_update_queue earlier WHERE earlier.group_id=q.group_id AND earlier.status IN ('pending','processing') AND earlier.update_id<q.update_id)
 ORDER BY q.available_at,q.update_id
 LIMIT ? FOR UPDATE SKIP LOCKED`, minInt(len(available), q.cfg.PollBatchSize))
@@ -237,17 +240,32 @@ LIMIT ? FOR UPDATE SKIP LOCKED`, minInt(len(available), q.cfg.PollBatchSize))
 	ids := make([]int64, 0, q.cfg.PollBatchSize)
 	for rows.Next() {
 		var item queuedUpdate
-		if err := rows.Scan(&item.ID, &item.UpdateID, &item.Shard, &item.Payload, &item.Attempts); err != nil {
-			continue
+		if err := rows.Scan(&item.ID, &item.UpdateID, &item.GroupID, &item.CreatedAt, &item.Shard, &item.Payload, &item.Attempts); err != nil {
+			_ = rows.Close()
+			_ = tx.Rollback()
+			return
 		}
 		items = append(items, item)
-		ids = append(ids, item.ID)
 	}
 	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		_ = tx.Rollback()
 		return
 	}
+	claimed := items[:0]
+	for _, item := range items {
+		allowed, err := q.claimGroupOrder(ctx, tx, item)
+		if err != nil {
+			_ = tx.Rollback()
+			slog.Error("claim Telegram group order", "update_id", item.UpdateID, "error", err)
+			return
+		}
+		if allowed {
+			claimed = append(claimed, item)
+			ids = append(ids, item.ID)
+		}
+	}
+	items = claimed
 	if len(ids) > 0 {
 		arguments := make([]any, 0, len(ids)+2)
 		arguments = append(arguments, q.owner, int64((q.cfg.HandlerTimeout + 30*time.Second).Seconds()))
@@ -273,6 +291,64 @@ LIMIT ? FOR UPDATE SKIP LOCKED`, minInt(len(available), q.cfg.PollBatchSize))
 			return
 		}
 	}
+}
+
+// Advance before calling the handler: even a failed attempt may have performed
+// an external action. Retrying that same update is safe; running an older update
+// after a newer one started could undo a newer moderation intent.
+func (q *Queue) claimGroupOrder(ctx context.Context, tx *sql.Tx, item queuedUpdate) (bool, error) {
+	if _, err := tx.ExecContext(ctx, "INSERT IGNORE INTO telegram_queue_group_order (group_id) VALUES (?)", item.GroupID); err != nil {
+		return false, err
+	}
+	var latest int64
+	var receivedAt, epochStartedAt sql.NullTime
+	if err := tx.QueryRowContext(ctx, "SELECT last_update_id,last_received_at,epoch_started_at FROM telegram_queue_group_order WHERE group_id=? FOR UPDATE", item.GroupID).Scan(&latest, &receivedAt, &epochStartedAt); err != nil {
+		return false, err
+	}
+	// This current read, under the group row lock, also protects concurrent
+	// dispatchers. The candidate query alone cannot reserve a group.
+	var activeID int64
+	err := tx.QueryRowContext(ctx, "SELECT id FROM telegram_update_queue WHERE group_id=? AND status='processing' LIMIT 1 FOR UPDATE", item.GroupID).Scan(&activeID)
+	if err == nil {
+		return false, nil
+	}
+	if err != sql.ErrNoRows {
+		return false, err
+	}
+	late, newEpoch := lateQueueUpdate(item, latest, receivedAt, epochStartedAt)
+	if late {
+		reason := fmt.Sprintf("late update %d: group already started update %d; manual review required, automatic replay refused", item.UpdateID, latest)
+		_, err := tx.ExecContext(ctx, "UPDATE telegram_update_queue SET status='failed',last_error=?,processed_at=UTC_TIMESTAMP(),lease_owner=NULL,lease_until=NULL WHERE id=?", reason, item.ID)
+		return false, err
+	}
+	if item.UpdateID == latest && !newEpoch {
+		return true, nil
+	}
+	var epoch any
+	if epochStartedAt.Valid {
+		epoch = epochStartedAt.Time
+	}
+	if newEpoch {
+		epoch = item.CreatedAt
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE telegram_queue_group_order SET last_update_id=?,last_received_at=?,epoch_started_at=? WHERE group_id=?", item.UpdateID, item.CreatedAt, epoch, item.GroupID)
+	return err == nil, err
+}
+
+func lateQueueUpdate(item queuedUpdate, latest int64, receivedAt, epochStartedAt sql.NullTime) (late, newEpoch bool) {
+	if epochStartedAt.Valid && item.CreatedAt.Before(epochStartedAt.Time) {
+		return true, false
+	}
+	if item.UpdateID >= latest {
+		return false, false
+	}
+	// Telegram can restart update IDs after a week without updates. Use the
+	// original enqueue time, never retry time, so an old failed command cannot
+	// become eligible merely by waiting. Keep the epoch boundary for old retries.
+	if receivedAt.Valid && item.CreatedAt.After(receivedAt.Time.Add(7*24*time.Hour)) {
+		return false, true
+	}
+	return true, false
 }
 
 func (q *Queue) runShard(ctx context.Context, shard int, jobs <-chan queuedUpdate) {
@@ -419,7 +495,7 @@ func retryAfter(err error) time.Duration {
 }
 
 func truncate(value string, limit int) string {
-	runes:=[]rune(value)
+	runes := []rune(value)
 	if len(runes) <= limit {
 		return value
 	}

@@ -18,15 +18,21 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 	admin := currentAdmin(r)
 	query := r.URL.Query()
 	chatText := query.Get("chat_id")
+	var selectedChatID *int64
 	if admin.Role != "super_admin" && chatText == "" {
 		webutil.Detail(w, http.StatusForbidden, "普通管理员查看日志时必须选择授权群组")
 		return
 	}
 	if chatText != "" {
-		chatID, _ := strconv.ParseInt(chatText, 10, 64)
+		chatID, err := strconv.ParseInt(chatText, 10, 64)
+		if err != nil {
+			webutil.Detail(w, http.StatusBadRequest, "Invalid chat_id")
+			return
+		}
 		if !s.requireChat(w, r, chatID) {
 			return
 		}
+		selectedChatID = &chatID
 	}
 
 	where := make([]string, 0)
@@ -35,11 +41,14 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 		where = append(where, condition)
 		args = append(args, value)
 	}
+	if selectedChatID != nil {
+		add("chat_id = ?", *selectedChatID)
+	}
 	category := query.Get("category")
 	if map[string]bool{"verification": true, "keyword": true, "command": true, "ai_review": true}[category] {
 		add("category = ?", category)
 	}
-	for _, key := range []string{"chat_id", "user_id", "actor_user_id", "target_user_id", "keyword_rule_id"} {
+	for _, key := range []string{"user_id", "actor_user_id", "target_user_id", "keyword_rule_id"} {
 		if value := query.Get(key); value != "" {
 			if number, err := strconv.ParseInt(value, 10, 64); err == nil {
 				add(key+" = ?", number)

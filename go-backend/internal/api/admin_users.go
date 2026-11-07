@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"telegram-verify/go-backend/internal/auth"
+	"telegram-verify/go-backend/internal/configuration"
 	webutil "telegram-verify/go-backend/internal/web"
 )
 
@@ -24,6 +25,7 @@ type adminUserInput struct {
 	Active              int     `json:"active"`
 	FirstLoginCompleted int     `json:"first_login_completed"`
 	ChatIDs             []int64 `json:"chat_ids"`
+	ExpectedVersion     *int64  `json:"expected_version"`
 }
 
 func (s *Server) listAdminUsers(w http.ResponseWriter, r *http.Request) {
@@ -31,7 +33,7 @@ func (s *Server) listAdminUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, err := s.store.QueryMaps(r.Context(), `
-SELECT a.id, a.username, a.role, a.telegram_user_id, COALESCE(a.display_name, '') AS display_name,
+SELECT a.id, a.version, a.username, a.role, a.telegram_user_id, COALESCE(a.display_name, '') AS display_name,
        a.active, a.first_login_completed, a.created_at, a.updated_at,
        GROUP_CONCAT(CAST(p.chat_id AS CHAR) ORDER BY p.chat_id SEPARATOR ',') AS group_ids
 FROM admins a LEFT JOIN admin_group_permissions p ON p.admin_id = a.id
@@ -135,12 +137,6 @@ func (s *Server) updateAdminUser(w http.ResponseWriter, r *http.Request) {
 	if !requireSuper(w, r) {
 		return
 	}
-	release, err := s.store.DB().AcquireLock(r.Context(), "nmverify_admin_account_changes", 5*time.Second)
-	if err != nil {
-		writeAPIError(w, err)
-		return
-	}
-	defer release()
 	id, ok := pathInt64(w, r, "adminID")
 	if !ok {
 		return
@@ -153,16 +149,26 @@ func (s *Server) updateAdminUser(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	var exists int
-	if err := s.store.DB().QueryRowContext(r.Context(), "SELECT COUNT(*) FROM admins WHERE id = ?", id).Scan(&exists); err != nil {
-		internalError(w, err)
+	if payload.ExpectedVersion == nil || *payload.ExpectedVersion < 1 {
+		webutil.Detail(w, http.StatusPreconditionRequired, "expected_version is required")
 		return
 	}
-	if exists == 0 {
-		webutil.Detail(w, http.StatusNotFound, "Admin user not found")
+	release, err := s.store.DB().AcquireLock(r.Context(), "nmverify_admin_account_changes", 5*time.Second)
+	if err != nil {
+		writeAPIError(w, err)
 		return
 	}
+	defer release()
+	var version int64
 	err = s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
+		// The version covers the account and its grants, including changes from
+		// Telegram synchronization and group migration (see migration 037).
+		if err := tx.QueryRowContext(r.Context(), "SELECT version FROM admins WHERE id=? FOR UPDATE", id).Scan(&version); err != nil {
+			return err
+		}
+		if version != *payload.ExpectedVersion {
+			return configuration.ErrConflict
+		}
 		if payload.Role != "super_admin" || payload.Active == 0 {
 			if err := protectLastSuper(r.Context(), tx, id); err != nil {
 				return err
@@ -187,13 +193,23 @@ func (s *Server) updateAdminUser(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.ExecContext(r.Context(), "UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP() WHERE admin_id=?", id); err != nil {
 			return err
 		}
-		return replacePermissions(r.Context(), tx, id, payload.ChatIDs)
+		if err := replacePermissions(r.Context(), tx, id, payload.ChatIDs); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(r.Context(), "SELECT version FROM admins WHERE id=?", id).Scan(&version)
 	})
 	if err != nil {
-		webutil.Detail(w, http.StatusBadRequest, "用户名或 Telegram ID 已存在")
+		switch {
+		case errors.Is(err, configuration.ErrConflict):
+			webutil.Detail(w, http.StatusConflict, "管理员信息或授权已更新，请重新加载后核对再保存")
+		case errors.Is(err, sql.ErrNoRows):
+			webutil.Detail(w, http.StatusNotFound, "Admin user not found")
+		default:
+			webutil.Detail(w, http.StatusBadRequest, "用户名或 Telegram ID 已存在")
+		}
 		return
 	}
-	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+	webutil.JSON(w, http.StatusOK, map[string]any{"success": true, "version": version})
 }
 
 func (s *Server) deleteAdminUser(w http.ResponseWriter, r *http.Request) {

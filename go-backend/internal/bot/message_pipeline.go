@@ -405,6 +405,12 @@ func (r *Runtime) applyRateLimit(ctx context.Context, message *Message, settings
 	}
 	window := time.Duration(intValue(settings["rate_limit_window_seconds"], 60)) * time.Second
 	now := time.Now()
+	eventAt, fresh := rateMessageTime(message, now, window)
+	if !fresh {
+		// A backlog is evidence for content review, not a reason to impose a new
+		// rate punishment. Persist the skip so replay still remains idempotent.
+		return false, save(false)
+	}
 	key := [2]int64{message.Chat.ID, message.From.ID}
 	rateState.Lock()
 	if rateState.lastPrune.IsZero() || now.Sub(rateState.lastPrune) >= time.Minute {
@@ -449,18 +455,25 @@ func (r *Runtime) applyRateLimit(ctx context.Context, message *Message, settings
 		weight = 1
 	}
 	total := weight
+	outOfOrder := false
 	for _, event := range events {
-		total += event.weight
+		if event.at.After(eventAt) {
+			outOfOrder = true
+		} else if eventAt.Sub(event.at) < window {
+			total += event.weight
+		}
 	}
-	if total <= intValue(settings["rate_limit_max_weight"], 10) {
+	// Keep a late event for subsequent live messages, but do not punish it using
+	// newer events that had not happened at its send time.
+	if outOfOrder || total <= intValue(settings["rate_limit_max_weight"], 10) {
 		if err := save(false); err != nil {
 			rateState.Unlock()
 			return false, err
 		}
 		if boolValue(settings["rate_limit_media_group_as_one"]) && message.MediaGroupID != "" {
-			rateState.mediaGroups[fmt.Sprintf("%d:%d:%s", message.Chat.ID, message.From.ID, message.MediaGroupID)] = now
+			rateState.mediaGroups[fmt.Sprintf("%d:%d:%s", message.Chat.ID, message.From.ID, message.MediaGroupID)] = eventAt
 		}
-		rateState.events[key] = append(events, rateEvent{at: now, weight: weight})
+		rateState.events[key] = append(events, rateEvent{at: eventAt, weight: weight})
 		rateState.Unlock()
 		return false, nil
 	}
@@ -473,9 +486,35 @@ func (r *Runtime) applyRateLimit(ctx context.Context, message *Message, settings
 	return r.executeRateDecision(ctx, message, settings, true)
 }
 
+func rateMessageTime(message *Message, now time.Time, window time.Duration) (time.Time, bool) {
+	// Undated internal/legacy messages keep their previous behavior. Telegram
+	// messages carry Date, which must not be replaced with their processing time.
+	if message.Date <= 0 {
+		return now, true
+	}
+	at := time.Unix(message.Date, 0)
+	if at.After(now.Add(5 * time.Second)) {
+		return at, false
+	}
+	if at.After(now) {
+		at = now
+	}
+	maxAge := window
+	if maxAge > time.Minute {
+		maxAge = time.Minute
+	}
+	return at, now.Sub(at) < maxAge
+}
+
 func (r *Runtime) executeRateDecision(ctx context.Context, message *Message, settings map[string]any, triggered bool) (bool, error) {
 	if !triggered {
 		return false, nil
+	}
+	window := time.Duration(intValue(settings["rate_limit_window_seconds"], 60)) * time.Second
+	if _, fresh := rateMessageTime(message, time.Now(), window); !fresh {
+		// A persisted positive decision can also be replayed after downtime.
+		// Finish it without starting or extending an obsolete rate punishment.
+		return true, nil
 	}
 	ctx = actions.WithEvent(ctx, r.db, messageEventKey(message))
 	if _, err := r.deleteModeratedMessage(ctx, message.Chat.ID, message.MessageID); err != nil {

@@ -58,7 +58,7 @@ func TestBanChatMemberUntilSendsTemporaryBan(t *testing.T) {
 	defer server.Close()
 
 	client := NewClient(server.URL, staticToken("token"), time.Second)
-	until := time.Date(2026, 7, 20, 16, 30, 0, 0, time.UTC)
+	until := time.Now().UTC().Add(24 * time.Hour)
 	if err := client.BanChatMemberUntil(context.Background(), -1001, 42, &until, false); err != nil {
 		t.Fatal(err)
 	}

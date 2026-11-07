@@ -43,6 +43,10 @@ type APIError struct {
 	RetryAfter  time.Duration
 }
 
+// ErrUnsafeDeadline means no mutation was sent. Retrying the same frozen
+// deadline could turn a temporary restriction into a permanent one.
+var ErrUnsafeDeadline = errors.New("temporary restriction deadline is no longer safe; manual review required")
+
 func (e *APIError) Error() string {
 	return fmt.Sprintf("Telegram API %d: %s", e.ErrorCode, e.Description)
 }
@@ -65,7 +69,10 @@ func (c *Client) Call(ctx context.Context, method string, payload any, result an
 	if strings.HasPrefix(method, "get") || method == "answerCallbackQuery" || method == "setWebhook" || method == "deleteWebhook" {
 		return c.call(ctx, method, payload, result)
 	}
-	err := actions.Execute(ctx, method, payload, result, func(frozen json.RawMessage, target any) error { return c.call(ctx, method, frozen, target) }, func(err error) bool { var apiErr *APIError; return errors.As(err, &apiErr) })
+	err := actions.Execute(ctx, method, payload, result, func(frozen json.RawMessage, target any) error { return c.call(ctx, method, frozen, target) }, func(err error) bool {
+		var apiErr *APIError
+		return errors.As(err, &apiErr) || errors.Is(err, ErrUnsafeDeadline)
+	})
 	if errors.Is(err, actions.ErrUnknown) {
 		frozen, loadErr := actions.FrozenPayload(ctx, method, payload)
 		if loadErr != nil {
@@ -106,7 +113,13 @@ func (c *Client) reconcileMutation(ctx context.Context, method string, payload a
 		return state == "left", nil
 	case "restrictChatMember":
 		permissions, ok := fields["permissions"].(map[string]any)
-		if !ok || state != "restricted" || Int64(member["until_date"]) != Int64(fields["until_date"]) {
+		if !ok {
+			return false, nil
+		}
+		if state == "member" && Int64(fields["until_date"]) == 0 && restoresAllPermissions(permissions) {
+			return true, nil
+		}
+		if state != "restricted" || Int64(member["until_date"]) != Int64(fields["until_date"]) {
 			return false, nil
 		}
 		for field, wanted := range permissions {
@@ -145,6 +158,12 @@ func (c *Client) call(ctx context.Context, method string, payload any, result an
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	// Check the serialized, possibly frozen payload immediately before sending.
+	// Leave room for the whole HTTP timeout so the remaining duration cannot
+	// cross Telegram's 30-second permanent-restriction boundary in transit.
+	if err := validateRestrictionDeadline(method, body, time.Now(), c.http.Timeout); err != nil {
+		return err
+	}
 	response, err := c.http.Do(req)
 	if err != nil {
 		return redactedTransportError{cause: err, text: strings.ReplaceAll(err.Error(), token, "[redacted]")}
@@ -308,6 +327,9 @@ func (c *Client) GetChatMember(ctx context.Context, chatID any, userID int64) (m
 }
 
 func (c *Client) IsRetryable(err error) bool {
+	if errors.Is(err, ErrUnsafeDeadline) {
+		return false
+	}
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) {
 		return true

@@ -209,7 +209,7 @@ func (s *Server) manualResolve(w http.ResponseWriter, r *http.Request, action st
 		internalError(w, err)
 		return
 	}
-	if err := s.resolveJoin(r.Context(), &token, action); err != nil {
+	if err := s.resolveJoin(verification.WithManualApproval(r.Context()), &token, action); err != nil {
 		internalError(w, err)
 		return
 	}

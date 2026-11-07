@@ -490,7 +490,7 @@ func (r *Runtime) handleCallback(ctx context.Context, callback *CallbackQuery) e
 		if err := r.db.QueryRowContext(ctx, "SELECT token,COALESCE(tg_user_chat_id,user_id),COALESCE(private_message_id,0) FROM quiz_tokens WHERE user_id=? AND chat_id=? AND used=0 AND group_message_id=? ORDER BY created_at DESC LIMIT 1", userID, chatID, callback.Message.MessageID).Scan(&token, &privateChatID, &privateMessageID); err != nil {
 			return nil
 		}
-		if err := verification.Decide(ctx, r.db, r.tg, token, "approve"); err != nil {
+		if err := verification.Decide(verification.WithManualApproval(ctx), r.db, r.tg, token, "approve"); err != nil {
 			return err
 		}
 		_ = r.tg.AnswerCallback(ctx, callback.ID, "已通过该用户的入群申请", false)

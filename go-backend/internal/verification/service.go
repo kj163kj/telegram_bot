@@ -41,8 +41,8 @@ func Decide(ctx context.Context, db *database.DB, tg *telegram.Client, token, de
 	}
 	var chatID, userID int64
 	var used bool
-	var status, prior string
-	if err := db.QueryRowContext(ctx, `SELECT q.chat_id,q.user_id,q.used,q.status,COALESCE(q.decision,'') FROM quiz_tokens q JOIN verification_current c ON c.token=q.token WHERE q.token=?`, token).Scan(&chatID, &userID, &used, &status, &prior); err != nil {
+	var status, prior, source string
+	if err := db.QueryRowContext(ctx, `SELECT q.chat_id,q.user_id,q.used,q.status,COALESCE(q.decision,''),q.decision_source FROM quiz_tokens q JOIN verification_current c ON c.token=q.token WHERE q.token=?`, token).Scan(&chatID, &userID, &used, &status, &prior, &source); err != nil {
 		return fmt.Errorf("%w: %v", ErrStale, err)
 	}
 	if used {
@@ -64,7 +64,8 @@ func Decide(ctx context.Context, db *database.DB, tg *telegram.Client, token, de
 	if !enabled {
 		return ErrStale
 	}
-	if _, err := db.ExecContext(ctx, "UPDATE quiz_tokens SET decision=?,status='deciding' WHERE token=? AND used=0", decision, token); err != nil {
+	source = approvalSource(ctx, source)
+	if _, err := db.ExecContext(ctx, "UPDATE quiz_tokens SET decision=?,decision_source=?,status='deciding' WHERE token=? AND used=0", decision, source, token); err != nil {
 		return err
 	}
 	if err := prepareCompletion(ctx, db, token, decision); err != nil {
@@ -98,6 +99,14 @@ func Decide(ctx context.Context, db *database.DB, tg *telegram.Client, token, de
 		return ErrStale
 	}
 	if !memberPresent(member) {
+		if decision == "approve" && source != "manual" {
+			if err := checkAutomaticApproval(ctx, db, tg, token, chatID, userID); err != nil {
+				if _, saveErr := db.ExecContext(ctx, "UPDATE quiz_tokens SET status='retry',last_error=?,retry_at=UTC_TIMESTAMP()+INTERVAL 30 SECOND WHERE token=? AND used=0", err.Error(), token); saveErr != nil {
+					return fmt.Errorf("persist approval retry: %w", saveErr)
+				}
+				return err
+			}
+		}
 		err = tg.Call(actionCtx, method, map[string]any{"chat_id": chatID, "user_id": userID}, nil)
 	}
 	if errors.Is(err, actions.ErrUnknown) {

@@ -14,7 +14,7 @@ async function openAccountEditor(page, accounts) {
     await route.fulfill({ json: responses[path] || { items: [] } })
   })
   await page.goto('/admin')
-  await page.getByRole('button', { name: /用户管理 管理员与群授权/ }).click()
+  await page.locator('.root-section-list .nav-button').filter({ hasText: '用户管理' }).click()
   await page.locator('.user-manager-list').getByRole('button', { name: '编辑', exact: true }).click()
   const form = page.locator('form.user-sheet')
   await expect(form).toBeVisible()

@@ -1,6 +1,98 @@
-# Production Release: 2026-10-16
+# Production Release: 2026-11-07
 
-## Latest Release: Frontend Usability and Dialog Interactions
+## Latest Release: CR-001–CR-022 Review Fixes
+
+Application revision: `7a77056df542b248aff4582817cf4316d0b9474e`.
+Released at `2026-11-07T06:09:20Z` (14:09:20 Asia/Shanghai).
+The owner explicitly requested updating the production services on
+`vps-hk-vpstown.091014.xyz:22` at `/opt/1panel/docker/compose/telegram_bot`.
+The reviewed local revision includes all upstream `main` changes; the release
+was transferred as a Git archive without local credentials or environment files.
+
+CR-001 through CR-022 are included. CR-023 authorization-source behavior remains
+unchanged. See `REVIEW_FIXES_20261107.md` for the implementation and local tests.
+
+Running images:
+
+- API and Bot: `nmverify-go:review-20261107-7a77056`,
+  `sha256:93fade44a8f75bbdcc63cebab49350d1df602ec2b84d25c634383d7745c849f8`.
+- Frontend: `nmverify-frontend:review-20261107-7a77056`,
+  `sha256:2473807c341d84003b20bbe4841fb341d3d44a83415c7703c17a180dbb82cd3e`.
+- The normal Compose image aliases point to those images. All three containers
+  carry `org.opencontainers.image.revision=7a77056df542b248aff4582817cf4316d0b9474e`.
+
+Backups and evidence are retained in the root-only directory:
+
+`/opt/1panel/docker/compose/telegram_bot/backups/review-fixes-20261107-7a77056`
+
+It contains preflight and stopped-write final SQL dumps, source and environment
+backups, uploads, the three previous application images, checksum manifests,
+rehearsal and production data hashes, deployment results, and `rollback.yml`.
+The final SQL dump is 44,152,919 bytes. Existing `.env`, the uploads volume and
+application database grants were preserved.
+
+Database release:
+
+- MySQL remains 8.4.6. Migrations advanced from 36 to 39.
+- A disposable MySQL container restored the production backup with no external
+  network or published ports. The successful rehearsal included binary logging,
+  `log_bin_trust_function_creators=0`, and retrying partially applied DDL.
+- The first cutover stopped at migration 037 with MySQL error 1419: database-level
+  `TRIGGER` permission is insufficient for this DDL under the production binary
+  logging policy. The previous application images were automatically restored;
+  no production SQL dump was restored. That attempt is archived in `attempt-1/`.
+- The successful cutover used a temporary administrator connection to run the
+  existing migration runner. Its API listened only on loopback inside the database
+  network namespace. The temporary container was removed before normal services
+  resumed with the original application account.
+- Application grants and global MySQL safety settings were not changed.
+- Before starting public API/Bot writes, all 58 original business-table data hashes
+  matched the stopped-write snapshot. The expected changes were the new
+  `telegram_queue_group_order` table, three migration records, seven account-version
+  triggers, new columns and the internal recovery marker.
+- Migration 018 was already applied and was not replayed. Historical inheritance
+  corrections still require the evidence-based procedure in `REVIEW_DATA_RECOVERY.md`.
+
+Validation:
+
+- Both Docker image builds succeeded on the server; the Go image ran its test suite.
+- API, Bot and frontend readiness returned HTTP 200 and Docker health was healthy
+  at cutover; the successful cutover observation window was approximately 52 seconds.
+- Public HTTPS API and frontend routes passed. Four public JavaScript/CSS asset
+  hashes matched the new frontend container.
+- Anonymous administrator access and an unsigned webhook returned 401.
+- Public desktop and mobile Chrome login pages returned HTTP 200, displayed both
+  login inputs, had no horizontal overflow and produced no JavaScript exceptions.
+- At the initial post-release inspection all containers had zero restarts and no
+  ERROR-level entries or panics. Existing warnings include historical verification
+  retries and a scheduled task lacking an applied-permissions snapshot.
+- The existing 104 failed updates and 99 unknown external actions were retained,
+  without bulk retry or forced confirmation. No Telegram test messages or acceptance
+  punishments were performed.
+
+Post-release observation recorded a Cloudflare 525 at `2026-11-07T06:13:29Z`.
+Telegram reported zero pending updates, and public unsigned webhook requests
+continued returning 401. The existing Bot readiness policy retains recent webhook
+delivery errors for five minutes. At `2026-11-07T06:21:00Z` (14:21 Asia/Shanghai),
+Bot readiness had returned to 200, all three containers were healthy with zero
+restarts, and Telegram still had zero pending updates. The last delivery-error
+timestamp had not advanced. No CDN, origin TLS or MySQL global safety setting was
+changed to suppress the observation.
+
+Application-image rollback, retaining additive schema changes:
+
+```sh
+cd /opt/1panel/docker/compose/telegram_bot
+docker compose -f docker-compose.yml \
+  -f backups/review-fixes-20261107-7a77056/rollback.yml \
+  up -d --no-build api bot frontend
+```
+
+If old images have been pruned, load `images-before.tar` first. SQL restoration
+requires stopped writes and explicit review of the final backup; do not restore
+over active production writes or clear unknown action records.
+
+## Previous Release: Frontend Usability and Dialog Interactions
 
 Frontend commit: `223ee2cb5adb961dfc9e4f5b554441d511eca437`.
 Released at `2026-10-16T10:34:16Z` (18:34:16 Asia/Shanghai).

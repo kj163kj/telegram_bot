@@ -159,7 +159,9 @@ ORDER BY old_g.chat_id, old_g.`key`;
 验证字节差异及已执行版本不重放。新测试仅接受显式指定的 `review_` 开头数据库
 或 CI 的 `nmverify_integration`。
 
-本次没有执行生产恢复、历史补偿、真实备份审计或完整发布启动。
-原有 `TestMySQLDuplicateDurationPreservesOverrides` 会创建另一个临时数据库，
-在“仅使用 review_data_20261107”的本轮约束下保留原样、不执行。
-测试命令应精确选择新增的两个 018 用例，不能不加选择运行整个 migrate 测试包。
+完整 MySQL 测试中的 `TestMySQLDuplicateDurationPreservesOverrides` 会另外创建并清理
+一个带测试前缀的临时 schema，因此全量测试必须使用可丢弃的独立 MySQL 实例，
+不能仅修改业务实例的默认数据库名就直接运行。按 README 和 CI 使用 `-p 1`
+串行运行，避免不同测试包相互改写全局配置。
+
+代码回归不会执行生产恢复、历史补偿或真实备份审计；这些操作仍按上文逐项核实。

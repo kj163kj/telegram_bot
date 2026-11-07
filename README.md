@@ -107,7 +107,7 @@ API 修改配置后会调用 Bot 的内部缓存失效接口；`INTERNAL_API_TOK
 
 ## 验证与测试
 
-构建镜像时会自动执行全部 Go 测试：
+构建镜像时会运行 Go 测试；依赖 MySQL 的集成用例默认跳过，需按下文单独启用：
 
 ```bash
 docker build -f Dockerfile.go -t nmverify-go .
@@ -129,7 +129,8 @@ MySQL 集成测试必须使用隔离数据库：
 NMVERIFY_RUN_MYSQL_TESTS=1 go test -p 1 -count=1 ./...
 ```
 
-每次集成测试使用新建的独立测试数据库，并显式设置 `MYSQL_HOST`、`MYSQL_PORT`、
+每次集成测试使用新建的独立测试数据库（名称以 `review_` 开头，或 CI 的
+`nmverify_integration`），并显式设置 `MYSQL_HOST`、`MYSQL_PORT`、
 `MYSQL_USER`、`MYSQL_PASSWORD` 和 `MYSQL_DATABASE`，不要使用业务数据库。
 同一次运行中的测试包会修改全局设置，必须保留 `-p 1`；并行运行不同工作树时，
 分别使用不同的测试数据库。默认 `go test ./...` 未启用 MySQL 测试时不受此限制。

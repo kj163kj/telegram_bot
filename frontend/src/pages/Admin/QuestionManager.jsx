@@ -217,7 +217,7 @@ export default function QuestionManager({ chatId = 0, group }) {
       )}
       {showEditor && (
         <div className="sheet-backdrop" role="presentation" onMouseDown={closeEditor}>
-          <form className="setting-sheet question-sheet" onSubmit={save} onMouseDown={(event) => event.stopPropagation()}>
+          <form className="setting-sheet question-sheet" data-draft-saving={busy || undefined} onSubmit={save} onMouseDown={(event) => event.stopPropagation()}>
             <header>
               <div>
                 <h2>{editing ? '编辑题目' : '新增题目'}</h2>

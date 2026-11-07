@@ -1,10 +1,11 @@
 import { CheckCircle2, Plus, Trash2, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 export default function VerificationSuccessEditor({
   open,
   title,
+  editorKey = title,
   message,
   buttons,
   onClose,
@@ -15,15 +16,27 @@ export default function VerificationSuccessEditor({
   const [draftButtons, setDraftButtons] = useState(buttons || [])
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const session = useRef(null)
+  const submitting = useRef(false)
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      session.current = null
+      return
+    }
+    // Initialize a new editing session, not every freshly parsed buttons array.
+    if (session.current && session.current.key === editorKey) return
+    session.current = { key: editorKey }
     setDraftMessage(message || '')
     setDraftButtons(Array.isArray(buttons) ? buttons : [])
     setError('')
-  }, [open, message, buttons])
+  }, [open, editorKey, message, buttons])
 
   if (!open) return null
+
+  function requestClose() {
+    if (!submitting.current) onClose()
+  }
 
   function updateButton(index, key, value) {
     setDraftButtons((current) => current.map((button, buttonIndex) => (
@@ -42,6 +55,7 @@ export default function VerificationSuccessEditor({
 
   async function submit(event) {
     event.preventDefault()
+    if (submitting.current) return
     const normalizedMessage = draftMessage.trim()
     const normalizedButtons = draftButtons.map((button) => ({
       text: String(button.text || '').trim(),
@@ -60,6 +74,7 @@ export default function VerificationSuccessEditor({
       setError('按钮链接必须使用 http://、https:// 或 tg://')
       return
     }
+    submitting.current = true
     setSaving(true)
     setError('')
     try {
@@ -67,19 +82,20 @@ export default function VerificationSuccessEditor({
     } catch (err) {
       setError(err.message)
     } finally {
+      submitting.current = false
       setSaving(false)
     }
   }
 
   const content = (
-    <div className="sheet-backdrop setting-backdrop" role="presentation" onMouseDown={onClose}>
-      <form className="setting-sheet nm-setting-sheet verification-success-sheet" onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
+    <div className="sheet-backdrop setting-backdrop" role="presentation" onMouseDown={requestClose}>
+      <form className="setting-sheet nm-setting-sheet verification-success-sheet" data-draft-saving={saving || undefined} onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
         <header className="nm-setting-sheet-header">
           <div>
             <h2>{title}</h2>
             <p>支持 Telegram HTML，以及 {'{username}'} {'{group_name}'} {'{user_id}'} {'{cooldown}'}</p>
           </div>
-          <button className="icon-button" type="button" onClick={onClose} title="关闭"><X size={18} /></button>
+          <button className="icon-button" type="button" disabled={saving} onClick={requestClose} title="关闭"><X size={18} /></button>
         </header>
         <div className="nm-setting-sheet-body verification-success-body">
           <section className="nm-form-list">
@@ -120,7 +136,7 @@ export default function VerificationSuccessEditor({
           {error && <p className="error-text nm-setting-sheet-error">{error}</p>}
         </div>
         <footer className="nm-setting-sheet-actions">
-          <button className="secondary-button" type="button" onClick={onClose}>取消</button>
+          <button className="secondary-button" type="button" disabled={saving} onClick={requestClose}>取消</button>
           <button className="primary-button" type="submit" disabled={saving}>
             <CheckCircle2 size={17} />{saving ? '保存中...' : '保存设置'}
           </button>

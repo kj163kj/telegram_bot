@@ -103,6 +103,8 @@ function rememberVersions(path, data) {
   const remember = (name, item) => { if (Number.isSafeInteger(item.version)) { const key = `/api/admin/${name}/${item.id}`; entityVersions.set(key, item.version); entitySnapshots.set(key, JSON.parse(JSON.stringify(item))) } }
   if (resource) for (const item of data.items || []) remember(resource, item)
   if (/\/spam-filter$/.test(clean)) for (const item of data.rules || []) remember('spam-filter/rules', item)
+  const scheduledToggle = /^\/api\/admin\/scheduled-restrictions\/(\d+)\/toggle$/.exec(clean)
+  if (scheduledToggle && String(data.item?.id) === scheduledToggle[1]) remember('scheduled-restrictions', data.item)
   if (entityVersions.size > 5000) { entityVersions.clear(); entitySnapshots.clear() }
 }
 

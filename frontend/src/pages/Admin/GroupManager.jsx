@@ -278,6 +278,7 @@ export default function GroupManager({ chatId = 0, group, onGroupUpdate }) {
       </fieldset>
       <VerificationSuccessEditor
         open={!!successEditor}
+        editorKey={successEditor ? `${successEditor.kind}:${successEditor.target}` : ''}
         title={successEditor ? `${successEditor.target === 'group' ? '群内' : '私聊'}验证${notificationKindLabel(successEditor.kind)}消息` : ''}
         message={successEditor ? values[`verification_${successEditor.kind}_${successEditor.target}_message`] || '' : ''}
         buttons={successEditor ? parseButtons(values[`verification_${successEditor.kind}_${successEditor.target}_buttons`]) : []}

@@ -411,6 +411,10 @@ func (s *Server) completeFirstLogin(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, "Only group admins need first login setup")
 		return
 	}
+	if admin.FirstLoginCompleted {
+		webutil.Detail(w, http.StatusConflict, "First login setup is already completed")
+		return
+	}
 	if len(strings.TrimSpace(payload.Username)) < 2 || len(payload.Password) < 16 || len(payload.Password) > 72 {
 		webutil.Detail(w, http.StatusUnprocessableEntity, "Invalid username or password")
 		return
@@ -420,17 +424,35 @@ func (s *Server) completeFirstLogin(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	result, err := s.store.DB().Exec(r.Context(), "UPDATE admins SET username = ?, password_hash = ?, first_login_completed = 1 WHERE id = ? AND role = 'group_admin'", strings.TrimSpace(payload.Username), hash, admin.ID)
+	conflict := errors.New("first login setup is no longer available")
+	err = s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(r.Context(), "UPDATE admins SET username=?,password_hash=?,first_login_completed=1 WHERE id=? AND role='group_admin' AND active=1 AND first_login_completed=0 AND password_hash=?", strings.TrimSpace(payload.Username), hash, admin.ID, admin.PasswordHash)
+		if err != nil {
+			return err
+		}
+		changed, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if changed != 1 {
+			return conflict
+		}
+		_, err = tx.ExecContext(r.Context(), "UPDATE admin_sessions SET revoked_at=UTC_TIMESTAMP() WHERE admin_id=?", admin.ID)
+		return err
+	})
 	if err != nil {
-		webutil.Detail(w, http.StatusBadRequest, "用户名已存在")
+		if errors.Is(err, conflict) {
+			webutil.Detail(w, http.StatusConflict, "First login setup is no longer available")
+		} else {
+			webutil.Detail(w, http.StatusBadRequest, "用户名已存在")
+		}
 		return
 	}
-	changed, _ := result.RowsAffected()
-	if changed != 1 {
-		webutil.Detail(w, http.StatusNotFound, "Admin not found")
+	updated, err := s.store.AdminByID(r.Context(), admin.ID)
+	if err != nil || updated == nil {
+		internalError(w, err)
 		return
 	}
-	updated, _ := s.store.AdminByID(r.Context(), admin.ID)
 	s.writeLogin(w, r.Context(), *updated, false)
 }
 
@@ -561,14 +583,25 @@ func (s *Server) ensureTelegramAdmin(ctx context.Context, user map[string]any) (
 			return nil, nil
 		}
 		err = s.store.DB().InTx(ctx, func(tx *sql.Tx) error {
+			var role, source string
+			var active bool
+			if err := tx.QueryRowContext(ctx, "SELECT role,authorization_source,active FROM admins WHERE id=? FOR UPDATE", existing.ID).Scan(&role, &source, &active); err != nil {
+				return err
+			}
+			if !active {
+				return auth.ErrInvalidCredentials
+			}
 			if _, err := tx.ExecContext(ctx, "UPDATE admins SET display_name = COALESCE(NULLIF(?, ''), display_name) WHERE id = ? AND active=1", displayName, existing.ID); err != nil {
 				return err
 			}
-			if existing.Role == "group_admin" && existing.AuthorizationSource == "telegram" {
+			if role == "group_admin" && source == "telegram" {
 				return replacePermissions(ctx, tx, existing.ID, chatIDs)
 			}
 			return nil
 		})
+		if errors.Is(err, auth.ErrInvalidCredentials) || errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -602,10 +635,45 @@ VALUES (?, ?, 'group_admin', ?, ?, 1, 0,'telegram')`, fmt.Sprintf("tg_%d", teleg
 }
 
 func replacePermissions(ctx context.Context, tx *sql.Tx, adminID int64, chatIDs []int64) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM admin_group_permissions WHERE admin_id = ?", adminID); err != nil {
+	// Serialize the account and grant set as one entity. Avoid changing its
+	// version on an unchanged Telegram login by only applying grant differences.
+	var lockedID int64
+	if err := tx.QueryRowContext(ctx, "SELECT id FROM admins WHERE id=? FOR UPDATE", adminID).Scan(&lockedID); err != nil {
 		return err
 	}
+	rows, err := tx.QueryContext(ctx, "SELECT chat_id FROM admin_group_permissions WHERE admin_id=? ORDER BY chat_id FOR UPDATE", adminID)
+	if err != nil {
+		return err
+	}
+	current := map[int64]bool{}
+	for rows.Next() {
+		var chatID int64
+		if err := rows.Scan(&chatID); err != nil {
+			rows.Close()
+			return err
+		}
+		current[chatID] = true
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	wanted := map[int64]bool{}
 	for _, chatID := range chatIDs {
+		wanted[chatID] = true
+	}
+	for chatID := range current {
+		if !wanted[chatID] {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM admin_group_permissions WHERE admin_id=? AND chat_id=?", adminID, chatID); err != nil {
+				return err
+			}
+		}
+	}
+	for chatID := range wanted {
+		if current[chatID] {
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO admin_group_permissions (admin_id, chat_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE chat_id = chat_id", adminID, chatID); err != nil {
 			return err
 		}

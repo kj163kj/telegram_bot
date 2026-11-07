@@ -1,5 +1,5 @@
 import { Check, ChevronRight, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 export function ChoiceRow({ title, description, options, value, onChange }) {
@@ -81,6 +81,9 @@ export function SettingSheet({
   const [submitError, setSubmitError] = useState('')
   const submitting = useRef(false)
   const fieldRef = useRef(null)
+  const requestClose = useCallback(() => {
+    if (!submitting.current) onClose?.()
+  }, [onClose])
 
   useEffect(() => {
     setDraft(value ?? '')
@@ -100,12 +103,12 @@ export function SettingSheet({
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
         event.preventDefault()
-        onClose?.()
+        requestClose()
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open, onClose])
+  }, [open, requestClose])
 
   if (!open) return null
 
@@ -154,19 +157,19 @@ export function SettingSheet({
   )
 
   const sheet = (
-    <div className={['sheet-backdrop', 'setting-backdrop', backdropClassName].filter(Boolean).join(' ')} role="presentation" onMouseDown={onClose}>
+    <div className={['sheet-backdrop', 'setting-backdrop', backdropClassName].filter(Boolean).join(' ')} role="presentation" onMouseDown={requestClose}>
       <form className={[
         'setting-sheet',
         'nm-setting-sheet',
         sheetClassName,
         renderPreview ? 'with-preview' : ''
-      ].filter(Boolean).join(' ')} role="dialog" aria-modal="true" aria-label={title} onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
+      ].filter(Boolean).join(' ')} role="dialog" aria-modal="true" aria-label={title} data-draft-saving={saving || undefined} onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
         <header className="nm-setting-sheet-header">
           <div>
             <h2>{title}</h2>
             {description && <p>{description}</p>}
           </div>
-          <button className="icon-button" type="button" onClick={onClose} title="关闭">
+          <button className="icon-button" type="button" disabled={saving} onClick={requestClose} title="关闭">
             <X size={18} />
           </button>
         </header>
@@ -181,7 +184,7 @@ export function SettingSheet({
           {submitError && <p className="error-text nm-setting-sheet-error">{submitError}</p>}
         </div>
         <footer className="nm-setting-sheet-actions">
-          <button className="secondary-button" type="button" disabled={saving} onClick={onClose}>取消</button>
+          <button className="secondary-button" type="button" disabled={saving} onClick={requestClose}>取消</button>
           <button className="primary-button" type="submit" disabled={saving}>{saving ? '保存中…' : confirmText}</button>
         </footer>
       </form>

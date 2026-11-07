@@ -4,16 +4,20 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"os"
 	"strings"
 
 	"telegram-verify/go-backend/internal/auth"
 	"telegram-verify/go-backend/internal/config"
 )
 
+const legacyRecoveryMarker = "legacy_admin_recovery_completed"
+
 var defaultSettings = map[string]string{
-	"raid_alert_enabled":"0","raid_window_seconds":"60","raid_threshold":"20",
-	"observation_enabled":"0","observation_minutes":"10","observation_link_enabled":"1","observation_rate_per_minute":"5","observation_action":"observe","observation_mute_minutes":"10",
-	"duplicate_ad_enabled":"0","duplicate_ad_threshold":"3","duplicate_ad_action":"observe","duplicate_ad_mute_minutes":"10",
+	"raid_alert_enabled": "0", "raid_window_seconds": "60", "raid_threshold": "20",
+	"observation_enabled": "0", "observation_minutes": "10", "observation_link_enabled": "1", "observation_rate_per_minute": "5", "observation_action": "observe", "observation_mute_minutes": "10",
+	"duplicate_ad_enabled": "0", "duplicate_ad_threshold": "3", "duplicate_ad_action": "observe", "duplicate_ad_mute_minutes": "10",
 	"quiz_count":                           "10",
 	"required_correct_count":               "9",
 	"pass_rate":                            "0.9",
@@ -71,7 +75,7 @@ var defaultSettings = map[string]string{
 }
 
 var groupDefaultKeys = []string{
-	"raid_alert_enabled","raid_window_seconds","raid_threshold","observation_enabled","observation_minutes","observation_link_enabled","observation_rate_per_minute","observation_action","observation_mute_minutes","duplicate_ad_enabled","duplicate_ad_threshold","duplicate_ad_action","duplicate_ad_mute_minutes",
+	"raid_alert_enabled", "raid_window_seconds", "raid_threshold", "observation_enabled", "observation_minutes", "observation_link_enabled", "observation_rate_per_minute", "observation_action", "observation_mute_minutes", "duplicate_ad_enabled", "duplicate_ad_threshold", "duplicate_ad_action", "duplicate_ad_mute_minutes",
 	"quiz_count", "required_correct_count", "pass_rate", "cooldown_minutes", "quiz_expires_minutes",
 	"welcome_message", "group_welcome_message", "group_cooldown_message", "leave_notice_enabled",
 	"leave_notice_template", "leave_ban_enabled", "leave_ban_duration_minutes", "notice_content",
@@ -85,7 +89,20 @@ var groupDefaultKeys = []string{
 }
 
 func Bootstrap(ctx context.Context, db *DB, cfg config.Config) error {
+	recovery := os.Getenv("NMVERIFY_RECOVER_LEGACY_ADMIN")
+	if recovery != "" && recovery != "1" {
+		return errors.New("NMVERIFY_RECOVER_LEGACY_ADMIN must be unset or explicitly set to 1")
+	}
 	return db.InTx(ctx, func(tx *sql.Tx) error {
+		// This durable marker also serializes concurrent API/Bot bootstraps.
+		// It is not an editable application setting.
+		if _, err := tx.ExecContext(ctx, "INSERT INTO settings (`key`,value) VALUES (?, '0') ON DUPLICATE KEY UPDATE `key`=`key`", legacyRecoveryMarker); err != nil {
+			return err
+		}
+		var recovered string
+		if err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE `key`=? FOR UPDATE", legacyRecoveryMarker).Scan(&recovered); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO `groups` (chat_id, title, enabled) VALUES (0, '默认题库', 1) ON DUPLICATE KEY UPDATE chat_id = chat_id"); err != nil {
 			return err
 		}
@@ -101,38 +118,100 @@ func Bootstrap(ctx context.Context, db *DB, cfg config.Config) error {
 				return err
 			}
 		}
-		var count int
-		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM admins").Scan(&count); err != nil {
+		return bootstrapAdministrators(ctx, tx, cfg, recovery == "1", recovered)
+	})
+}
+
+func bootstrapAdministrators(ctx context.Context, tx *sql.Tx, cfg config.Config, recovery bool, recovered string) error {
+	rows, err := tx.QueryContext(ctx, "SELECT id,password_hash,COALESCE(role,''),COALESCE(active,0),username='admin' FROM admins ORDER BY id FOR UPDATE")
+	if err != nil {
+		return err
+	}
+	var count int
+	var legacyID sql.NullInt64
+	usableSuper := false
+	for rows.Next() {
+		var id int64
+		var hash, role string
+		var active int
+		var legacyName bool
+		if err := rows.Scan(&id, &hash, &role, &active, &legacyName); err != nil {
+			rows.Close()
 			return err
 		}
-		if count == 0 {
-			if len(cfg.InitialAdminPassword) < 16 || len(cfg.InitialAdminPassword) > 72 || strings.TrimSpace(cfg.InitialAdminUsername) == "" {
-				return errors.New("empty admin database: set INITIAL_ADMIN_USERNAME and INITIAL_ADMIN_PASSWORD (16-72 bytes) explicitly")
-			}
-			hash, err := auth.HashPassword(cfg.InitialAdminPassword)
-			if err != nil {
-				return err
-			}
-			_, err = tx.ExecContext(ctx, `
-INSERT INTO admins (username, password_hash, role, display_name, active, first_login_completed)
-VALUES (?, ?, 'super_admin', '超级管理员', 1, 1)`, strings.TrimSpace(cfg.InitialAdminUsername), hash)
-			if err != nil {
-				return err
-			}
+		count++
+		if legacyName && auth.VerifyPassword("123456", hash) {
+			legacyID = sql.NullInt64{Int64: id, Valid: true}
+		} else if active != 0 && role == "super_admin" {
+			usableSuper = true
 		}
-		var legacyID int64
-		var legacyHash string
-		err := tx.QueryRowContext(ctx, "SELECT id,password_hash FROM admins WHERE username='admin'").Scan(&legacyID, &legacyHash)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	if count == 0 && !recovery {
+		if recovered != "0" {
+			return errors.New("legacy administrator recovery was already consumed; an empty admin table does not authorize reuse of old bootstrap credentials")
 		}
-		if err == nil && auth.VerifyPassword("123456", legacyHash) {
-			if _, err := tx.ExecContext(ctx, "UPDATE admins SET active=0 WHERE id=?", legacyID); err != nil {
-				return err
-			}
+		_, err := insertBootstrapAdministrator(ctx, tx, cfg)
+		return err
+	}
+	if recovery && usableSuper && recovered == "0" {
+		return errors.New("legacy recovery refused: a usable super administrator exists; remove NMVERIFY_RECOVER_LEGACY_ADMIN")
+	}
+	if !legacyID.Valid {
+		if recovery && !(recovered == "1" && usableSuper) {
+			return errors.New("legacy recovery refused: no default-password legacy administrator exists; existing disabled accounts will not be unlocked")
 		}
 		return nil
-	})
+	}
+	if !usableSuper {
+		if recovered != "0" {
+			return errors.New("legacy administrator recovery was already consumed; restore access through an explicitly approved account recovery procedure")
+		}
+		if !recovery {
+			return errors.New("no usable super administrator would remain: review docs/REVIEW_DATA_RECOVERY.md and explicitly configure NMVERIFY_RECOVER_LEGACY_ADMIN=1 with a new INITIAL_ADMIN_USERNAME and strong INITIAL_ADMIN_PASSWORD")
+		}
+		var exists int
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM admins WHERE username=?", strings.TrimSpace(cfg.InitialAdminUsername)).Scan(&exists); err != nil {
+			return err
+		}
+		if exists != 0 {
+			return errors.New("legacy recovery requires a new username; an existing account will never be overwritten or reactivated")
+		}
+		replacementID, err := insertBootstrapAdministrator(ctx, tx, cfg)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE settings SET value='1' WHERE `key`=?", legacyRecoveryMarker); err != nil {
+			return err
+		}
+		details := fmt.Sprintf(`{"legacy_admin_id":%d,"replacement_admin_id":%d}`, legacyID.Int64, replacementID)
+		if _, err := tx.ExecContext(ctx, "INSERT INTO admin_logs (category,event_type,action,result,details_json) VALUES ('security','legacy_admin_recovery','create_replacement_admin','succeeded',?)", details); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE admins SET active=0 WHERE id=?", legacyID.Int64)
+	return err
+}
+
+func insertBootstrapAdministrator(ctx context.Context, tx *sql.Tx, cfg config.Config) (int64, error) {
+	if len(cfg.InitialAdminPassword) < 16 || len(cfg.InitialAdminPassword) > 72 || strings.TrimSpace(cfg.InitialAdminUsername) == "" {
+		return 0, errors.New("administrator bootstrap requires a new INITIAL_ADMIN_USERNAME and INITIAL_ADMIN_PASSWORD (16-72 bytes)")
+	}
+	hash, err := auth.HashPassword(cfg.InitialAdminPassword)
+	if err != nil {
+		return 0, err
+	}
+	result, err := tx.ExecContext(ctx, `
+INSERT INTO admins (username,password_hash,role,display_name,active,first_login_completed)
+VALUES (?,?,'super_admin','超级管理员',1,1)`, strings.TrimSpace(cfg.InitialAdminUsername), hash)
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
 }
 
 func GroupDefaultKeys() []string {

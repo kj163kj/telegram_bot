@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -103,6 +104,29 @@ func TestMySQLLoginContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Restore the fixture as well as the temporary login account. Leaving only
+	// this disabled legacy account would correctly block the next Bootstrap.
+	var previousHash string
+	var previousActive int
+	err = db.QueryRowContext(ctx, "SELECT password_hash,active FROM admins WHERE username='admin'").Scan(&previousHash, &previousActive)
+	if err != nil && err != sql.ErrNoRows {
+		t.Fatal(err)
+	}
+	legacyExisted := err == nil
+	defer func() {
+		if legacyExisted {
+			if _, err := db.ExecContext(ctx, "UPDATE admins SET password_hash=?,active=? WHERE username='admin'", previousHash, previousActive); err != nil {
+				t.Errorf("restore legacy administrator fixture: %v", err)
+			}
+		} else {
+			if _, err := db.ExecContext(ctx, "DELETE FROM admin_sessions WHERE admin_id IN (SELECT id FROM admins WHERE username='admin')"); err != nil {
+				t.Errorf("remove legacy fixture sessions: %v", err)
+			}
+			if _, err := db.ExecContext(ctx, "DELETE FROM admins WHERE username='admin'"); err != nil {
+				t.Errorf("remove legacy administrator fixture: %v", err)
+			}
+		}
+	}()
 	_, err = db.ExecContext(ctx, "INSERT INTO admins (username,password_hash,role,active,first_login_completed) VALUES ('admin',?,'super_admin',1,1) ON DUPLICATE KEY UPDATE password_hash=VALUES(password_hash),active=1", legacyHash)
 	if err != nil {
 		t.Fatal(err)

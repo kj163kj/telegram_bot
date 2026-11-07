@@ -477,7 +477,7 @@ func hashShard(value string, count int) int {
 }
 
 func retryable(err error) bool {
-	if errors.Is(err, actions.ErrUnknown) {
+	if errors.Is(err, actions.ErrUnknown) || errors.Is(err, telegram.ErrUnsafeDeadline) {
 		return false
 	}
 	var apiErr *telegram.APIError

@@ -339,14 +339,15 @@ func lateQueueUpdate(item queuedUpdate, latest int64, receivedAt, epochStartedAt
 	if epochStartedAt.Valid && item.CreatedAt.Before(epochStartedAt.Time) {
 		return true, false
 	}
-	if item.UpdateID >= latest {
-		return false, false
-	}
 	// Telegram can restart update IDs after a week without updates. Use the
 	// original enqueue time, never retry time, so an old failed command cannot
-	// become eligible merely by waiting. Keep the epoch boundary for old retries.
-	if receivedAt.Valid && item.CreatedAt.After(receivedAt.Time.Add(7*24*time.Hour)) {
+	// become eligible merely by waiting. A random restart can be higher or equal
+	// too: record its boundary before comparing IDs, and include exactly a week.
+	if receivedAt.Valid && !item.CreatedAt.Before(receivedAt.Time.Add(7*24*time.Hour)) {
 		return false, true
+	}
+	if item.UpdateID >= latest {
+		return false, false
 	}
 	return true, false
 }

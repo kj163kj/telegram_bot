@@ -144,3 +144,95 @@ func TestCR006MySQLSameUpdateRetryRemainsAllowed(t *testing.T) {
 		t.Fatalf("status=%s calls=%d err=%v", status, calls, err)
 	}
 }
+
+func TestCR006MySQLRestartedIDSequenceWaitsForProcessingAndFencesRecoveredOldTask(t *testing.T) {
+	ctx, db, _ := crBotDB(t)
+	base := time.Now().UnixMicro()
+	group, otherGroup := -base, -base-1
+	oldID, restartedID, otherID := base+100, base+1, base+200
+	t.Cleanup(func() {
+		for _, table := range []string{"telegram_update_queue", "telegram_queue_group_order"} {
+			crBotExec(t, db, "DELETE FROM "+table+" WHERE group_id IN (?,?)", group, otherGroup)
+		}
+	})
+	var handled []int64
+	newQueue := func() *Queue {
+		return NewQueue(db.DB, nil, HandlerFunc(func(_ context.Context, update Update) error {
+			handled = append(handled, update.ID)
+			return nil
+		}), QueueConfig{ShardCount: 1, PollBatchSize: 1})
+	}
+	enqueue := func(queue *Queue, id, chatID int64) {
+		t.Helper()
+		raw, _ := json.Marshal(Update{ID: id, ChatJoinRequest: &ChatJoinRequest{Chat: Chat{ID: chatID}}})
+		if err := queue.Enqueue(ctx, id, raw); err != nil {
+			t.Fatal(err)
+		}
+		crBotExec(t, db, "UPDATE telegram_update_queue SET available_at='1970-01-01' WHERE update_id=?", id)
+	}
+	take := func(queue *Queue, want int64) queuedUpdate {
+		t.Helper()
+		select {
+		case item := <-queue.shards[0]:
+			if item.UpdateID != want {
+				t.Fatalf("dispatched %d, want %d", item.UpdateID, want)
+			}
+			return item
+		default:
+			t.Fatalf("update %d was not dispatched", want)
+			return queuedUpdate{}
+		}
+	}
+	assertState := func(id int64, want string) {
+		t.Helper()
+		var state string
+		if err := db.QueryRowContext(ctx, "SELECT status FROM telegram_update_queue WHERE update_id=?", id).Scan(&state); err != nil || state != want {
+			t.Fatalf("update %d state=%s, want %s: %v", id, state, want, err)
+		}
+	}
+
+	// Simulate an old instance crashing after claim, with its lease still valid.
+	original := newQueue()
+	enqueue(original, oldID, group)
+	crBotExec(t, db, "UPDATE telegram_update_queue SET created_at=UTC_TIMESTAMP()-INTERVAL 8 DAY WHERE update_id=?", oldID)
+	original.dispatch(ctx)
+	take(original, oldID)
+	assertState(oldID, "processing")
+
+	restarted := newQueue()
+	enqueue(restarted, restartedID, group)
+	enqueue(restarted, otherID, otherGroup)
+	restarted.dispatch(ctx)
+	other := take(restarted, otherID)
+	restarted.process(ctx, other.Shard, other)
+	assertState(restartedID, "pending")
+	var active int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM telegram_update_queue WHERE group_id=? AND status='processing'", group).Scan(&active); err != nil || active != 1 {
+		t.Fatalf("new ID sequence overlapped a processing task: active=%d err=%v", active, err)
+	}
+
+	// Lease recovery must let the legitimate lower ID start a new sequence,
+	// rather than retaining the old numerical maximum forever.
+	crBotExec(t, db, "UPDATE telegram_update_queue SET lease_until=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE update_id=?", oldID)
+	restarted.dispatch(ctx)
+	fresh := take(restarted, restartedID)
+	restarted.process(ctx, fresh.Shard, fresh)
+	assertState(restartedID, "done")
+	var latest int64
+	var epoch time.Time
+	if err := db.QueryRowContext(ctx, "SELECT last_update_id,epoch_started_at FROM telegram_queue_group_order WHERE group_id=?", group).Scan(&latest, &epoch); err != nil || latest != restartedID || epoch.Before(time.Now().Add(-time.Minute)) {
+		t.Fatalf("new sequence was not persisted: latest=%d epoch=%s err=%v", latest, epoch, err)
+	}
+
+	// Its recovered predecessor has a larger numeric ID. After a further
+	// restart, the saved epoch must still reject that older intent.
+	restarted = newQueue()
+	restarted.dispatch(ctx)
+	assertState(oldID, "failed")
+	if len(handled) != 2 || handled[0] != otherID || handled[1] != restartedID {
+		t.Fatalf("old sequence executed after recovery: %v", handled)
+	}
+	crBotExec(t, db, "UPDATE telegram_update_queue SET status='pending',attempts=0,available_at='1970-01-01' WHERE update_id=?", oldID)
+	restarted.dispatch(ctx)
+	assertState(oldID, "failed")
+}

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-async function adminFixture(page, handler) {
+async function adminFixture(page, handler, { openGroup = true } = {}) {
   await page.addInitScript(() => localStorage.setItem('admin_token', 'fixture'))
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
@@ -15,8 +15,87 @@ async function adminFixture(page, handler) {
   })
   await page.goto('/admin')
   await expect(page.getByRole('button', { name: /Group One 已启用/ })).toBeVisible()
-  await page.getByRole('button', { name: /Group One 已启用/ }).click()
+  if (openGroup) await page.getByRole('button', { name: /Group One 已启用/ }).click()
 }
+
+test('group list can stop and resume a group with one click', async ({ page }, testInfo) => {
+  let enabled = true
+  const writes = []
+  let release
+  const saving = new Promise((resolve) => { release = resolve })
+
+  await adminFixture(page, async (route, url) => {
+    if (url.pathname === '/api/admin/groups') {
+      await route.fulfill({ json: { items: [
+        { chat_id: 0, title: '默认题库', enabled: 1 },
+        { chat_id: -1, title: 'Group One', enabled: Number(enabled) },
+        { chat_id: -2, title: 'Group Two', enabled: 1 },
+        { chat_id: -3, title: 'Pending Group', enabled: 0, status_locked: 1 }
+      ] } })
+    } else if (url.pathname === '/api/admin/groups/-1/status' && route.request().method() === 'PATCH') {
+      const payload = route.request().postDataJSON()
+      writes.push(payload)
+      if (writes.length === 1) await saving
+      enabled = payload.enabled
+      await route.fulfill({ json: { success: true, enabled } })
+    } else if (url.pathname === '/api/admin/groups/-1/settings') {
+      await route.fulfill({ json: { _version: 1, _overrides: {} } })
+    } else return false
+    return true
+  }, { openGroup: false })
+
+  const groupSwitch = page.getByRole('switch', { name: '群组状态：Group One' })
+  await expect(page.getByRole('button', { name: /默认题库/ })).toBeVisible()
+  await expect(page.getByRole('switch', { name: '群组状态：默认题库' })).toHaveCount(0)
+  await expect(page.getByRole('switch', { name: '群组状态：Pending Group' })).toBeDisabled()
+  await expect(groupSwitch).toHaveAttribute('aria-checked', 'true')
+  try {
+    await groupSwitch.click()
+    await expect(groupSwitch).toBeDisabled()
+    await expect(groupSwitch).toHaveAttribute('aria-checked', 'true')
+    await expect.poll(() => writes).toEqual([{ enabled: false }])
+  } finally {
+    release()
+  }
+  await expect(groupSwitch).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByRole('switch', { name: '群组状态：Group Two' })).toHaveAttribute('aria-checked', 'true')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+  await page.getByRole('button', { name: /Group One 已停用/ }).click()
+  await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
+  const settingsSwitch = page.locator('.setting-row').filter({ hasText: '群验证开关' })
+  await expect(settingsSwitch).toHaveAttribute('aria-pressed', 'false')
+  await expect(settingsSwitch).toBeEnabled()
+  if (testInfo.project.name === 'mobile') await page.getByRole('button', { name: '返回功能列表' }).click()
+  await page.getByRole('button', { name: '返回群列表' }).click()
+  await page.reload()
+  await expect(groupSwitch).toHaveAttribute('aria-checked', 'false')
+  await groupSwitch.click()
+  await expect(groupSwitch).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('button', { name: /Group One 已启用/ })).toBeVisible()
+  expect(writes).toEqual([{ enabled: false }, { enabled: true }])
+})
+
+test('group list retains the saved status when a change fails', async ({ page }) => {
+  let writes = 0
+  await adminFixture(page, async (route, url) => {
+    if (url.pathname !== '/api/admin/groups/-1/status') return false
+    const retry = ++writes > 1
+    await route.fulfill(retry
+      ? { json: { success: true, enabled: false } }
+      : { status: 500, json: { detail: '群组状态保存失败' } })
+    return true
+  }, { openGroup: false })
+
+  const groupSwitch = page.getByRole('switch', { name: '群组状态：Group One' })
+  await groupSwitch.click()
+  await expect(page.getByText('群组状态保存失败', { exact: true }).first()).toBeVisible()
+  await expect(groupSwitch).toHaveAttribute('aria-checked', 'true')
+  await expect(groupSwitch).toBeEnabled()
+  await groupSwitch.click()
+  await expect(groupSwitch).toHaveAttribute('aria-checked', 'false')
+  expect(writes).toBe(2)
+})
 
 test('message control tolerates missing deletion types without inventing a configuration patch', async ({ page }) => {
   const writes = [], errors = []

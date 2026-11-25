@@ -31,7 +31,7 @@ export function ChoiceRow({ title, description, options, value, onChange }) {
   )
 }
 
-export function SettingRow({ icon: Icon, title, description, value, onClick, danger = false, toggle = false, active = false }) {
+export function SettingRow({ icon: Icon, title, description, value, onClick, danger = false, toggle = false, active = false, disabled = false }) {
   const className = [
     'setting-row',
     danger ? 'danger' : '',
@@ -39,7 +39,7 @@ export function SettingRow({ icon: Icon, title, description, value, onClick, dan
   ].filter(Boolean).join(' ')
 
   return (
-    <button className={className} type="button" aria-label={toggle ? `${title} ${value}` : undefined} aria-pressed={toggle ? active : undefined} onClick={onClick}>
+    <button className={className} type="button" aria-label={toggle ? `${title} ${value}` : undefined} aria-pressed={toggle ? active : undefined} disabled={disabled} onClick={onClick}>
       <span className="setting-icon">{Icon && <Icon size={18} />}</span>
       <span className="setting-copy">
         <strong>{title}</strong>

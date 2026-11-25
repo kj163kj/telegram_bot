@@ -28,11 +28,13 @@ const settingRows = [
   { key: 'group_cooldown_message', title: '冷却期提示', description: '支持 Telegram HTML、{username} {remaining}', type: 'textarea', icon: FileText }
 ]
 
-export default function GroupManager({ chatId = 0, group, onGroupUpdate }) {
+export default function GroupManager({ chatId = 0, group, statusUpdate, onToggleGroup }) {
   const [values, setValues] = useState({})
   const [editor, setEditor] = useState(null)
   const [error, setError] = useState('')
   const [successEditor, setSuccessEditor] = useState(null)
+  const statusLocked = !group?.enabled && Boolean(group?.status_locked)
+  const statusText = statusLocked ? '不可启用' : group?.enabled ? '已启用' : '已停用'
 
   useEffect(() => {
     setError('')
@@ -51,12 +53,6 @@ export default function GroupManager({ chatId = 0, group, onGroupUpdate }) {
     } catch (err) {
       setError(err.message)
     }
-  }
-
-  async function toggleGroup() {
-    if (!group || Number(chatId) === 0) return
-    const nextGroup = { ...group, enabled: group.enabled ? 0 : 1 }
-    try { await adminApi.setGroupStatus(chatId, !group.enabled); onGroupUpdate?.(nextGroup) } catch (err) { setError(err.message) }
   }
 
   async function toggleChannelJoin() {
@@ -107,9 +103,10 @@ export default function GroupManager({ chatId = 0, group, onGroupUpdate }) {
             <small>{group?.title || '默认题库'} · {group?.chat_id || 0}</small>
           </span>
         </div>
-        <span className={group?.enabled ? 'badge pass' : 'badge fail'}>{group?.enabled ? '已启用' : '已停用'}</span>
+        <span className={group?.enabled ? 'badge pass' : 'badge fail'}>{statusText}</span>
       </header>
       {error && <p className="error-text">{error}</p>}
+      {statusUpdate?.error && <p className="error-text" role="alert">{statusUpdate.error}</p>}
       <SettingsInheritance chatId={chatId} values={values} onChange={setValues} />
       <fieldset disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div className="manager-layout single-column">
@@ -122,11 +119,12 @@ export default function GroupManager({ chatId = 0, group, onGroupUpdate }) {
           <SettingRow
             icon={Power}
             title="群验证开关"
-            description={Number(chatId) === 0 ? '默认题库不可停用' : '停用后将交由 Telegram 管理员处理'}
-            value={group?.enabled ? '已启用' : '已停用'}
+            description={Number(chatId) === 0 ? '默认题库不可停用' : '停用后入群申请由 Telegram 管理员处理'}
+            value={statusUpdate?.saving ? '正在保存…' : statusText}
             toggle
             active={!!group?.enabled}
-            onClick={toggleGroup}
+            disabled={!group || Number(chatId) === 0 || statusLocked || statusUpdate?.saving}
+            onClick={onToggleGroup}
           />
           {settingRows.slice(0, 3).map((row) => (
             <SettingRow

@@ -75,6 +75,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
   const [groupOrder, setGroupOrder] = useState(() => readStoredList(GROUP_ORDER_KEY))
   const [pinnedGroups, setPinnedGroups] = useState(() => readStoredList(PINNED_GROUPS_KEY))
   const [draggedGroupId, setDraggedGroupId] = useState(null)
+  const [groupStatusUpdates, setGroupStatusUpdates] = useState({})
   const [error, setError] = useState('')
 
   useLayoutEffect(() => () => cancelAdminReads(), [rootSection, feature, chatId])
@@ -84,7 +85,9 @@ export default function Admin({ appearance, onAppearanceChange }) {
   const visibleSettingsFeatures = isSuperAdmin ? settingsFeatures : []
 
   useEffect(() => {
-    const report = (event) => setError(event.detail.message)
+    const report = (event) => {
+      if (!/^\/api\/admin\/groups\/[^/]+\/status$/.test(event.detail.path)) setError(event.detail.message)
+    }
     const pending = (event) => setPendingRequests(event.detail)
     window.addEventListener('api-error', report)
     window.addEventListener('api-pending', pending)
@@ -178,6 +181,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
     setCurrentUser(null)
     setSetupState(null)
     setGroups([])
+    setGroupStatusUpdates({})
     setChatId(null)
     setFeature(null)
     setGroupDrilled(false)
@@ -220,7 +224,33 @@ export default function Admin({ appearance, onAppearanceChange }) {
     saveGroupOrder([...nextIds, ...missing])
   }
 
+  async function toggleGroupStatus(group) {
+    const { chat_id: id, enabled, status_locked: statusLocked } = group
+    if (Number(id) === 0 || (!enabled && statusLocked) || groupStatusUpdates[id]?.saving) return
+
+    setGroupStatusUpdates((updates) => ({ ...updates, [id]: { saving: true } }))
+    try {
+      const result = await adminApi.setGroupStatus(id, !enabled)
+      setGroups((items) => items.map((item) => item.chat_id === id ? {
+        ...item,
+        enabled: Number(result.enabled ?? !enabled),
+        status_locked: result.status_locked ?? item.status_locked
+      } : item))
+      setGroupStatusUpdates((updates) => {
+        const next = { ...updates }
+        delete next[id]
+        return next
+      })
+    } catch (err) {
+      setGroupStatusUpdates((updates) => ({ ...updates, [id]: { error: err.message } }))
+    }
+  }
+
   function renderGroupItem(group) {
+    const isDefault = Number(group.chat_id) === 0
+    const statusLocked = !group.enabled && Boolean(group.status_locked)
+    const { saving, error: statusError } = groupStatusUpdates[group.chat_id] || {}
+    const statusText = statusLocked ? '不可启用' : group.enabled ? '已启用' : '已停用'
     return (
       <div
         className={Number(group.chat_id) === Number(chatId) ? 'group-link sortable-group-link active' : 'group-link sortable-group-link'}
@@ -253,9 +283,23 @@ export default function Admin({ appearance, onAppearanceChange }) {
           <span className="group-avatar">{groupInitial(group.title || group.chat_id)}</span>
           <span>
             <strong>{group.title || group.chat_id}</strong>
-            <small>{group.enabled ? '已启用' : '已停用'} · {group.chat_id}</small>
+            <small aria-live="polite">{saving ? '正在保存…' : statusText} · {group.chat_id}</small>
           </span>
         </button>
+        {!isDefault && (
+          <button
+            className="group-status-button"
+            type="button"
+            role="switch"
+            aria-label={`群组状态：${group.title || group.chat_id}`}
+            aria-checked={!!group.enabled}
+            title={statusLocked ? '此群当前不可启用' : group.enabled ? '停用群组' : '启用群组'}
+            disabled={saving || statusLocked}
+            onClick={() => toggleGroupStatus(group)}
+          >
+            <span aria-hidden="true" className={group.enabled ? 'nm-switch active' : 'nm-switch'}><i /></span>
+          </button>
+        )}
         <button
           className={pinnedSet.has(String(group.chat_id)) ? 'group-pin-button active' : 'group-pin-button'}
           type="button"
@@ -264,6 +308,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
         >
           {pinnedSet.has(String(group.chat_id)) ? <PinOff size={14} /> : <Pin size={14} />}
         </button>
+        {statusError && <p className="group-status-error error-text" role="alert">{statusError}</p>}
       </div>
     )
   }
@@ -525,9 +570,8 @@ export default function Admin({ appearance, onAppearanceChange }) {
                 key={chatId}
                 chatId={chatId || 0}
                 group={selectedGroup}
-                onGroupUpdate={(nextGroup) => {
-                  setGroups((items) => items.map((item) => Number(item.chat_id) === Number(nextGroup.chat_id) ? nextGroup : item))
-                }}
+                statusUpdate={groupStatusUpdates[chatId]}
+                onToggleGroup={() => toggleGroupStatus(selectedGroup)}
               />
             )}
           </fieldset>

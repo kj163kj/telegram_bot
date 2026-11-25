@@ -81,7 +81,7 @@ async function performRequest(path, options = {}) {
     const retryAfter = Number(response.headers.get('Retry-After'))
     error.retryAfter = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 3600) : 0
     error.requestId = data.request_id || response.headers.get('X-Request-ID')
-    if (path.startsWith('/api/admin/')) window.dispatchEvent(new CustomEvent('api-error', { detail: { message: error.message } }))
+    if (path.startsWith('/api/admin/')) window.dispatchEvent(new CustomEvent('api-error', { detail: { path, message: error.message } }))
     if (response.status === 401 && path.startsWith('/api/admin/') && options.headers?.Authorization) {
       localStorage.removeItem('admin_token')
       window.dispatchEvent(new Event('admin-session-expired'))

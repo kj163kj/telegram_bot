@@ -213,9 +213,9 @@
   }
 }
 
-.tri-pane-shell .sortable-group-link {
+.tri-pane-shell .group-link.sortable-group-link {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 0;
   padding: 0;
@@ -254,6 +254,38 @@
 
 .tri-pane-shell .sortable-group-link:hover .group-drag-icon {
   opacity: 0.78;
+}
+
+.tri-pane-shell .group-status-button {
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--admin-radius-999);
+  background: var(--admin-color-transparent);
+}
+
+.tri-pane-shell .group-status-button:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: -2px;
+}
+
+.tri-pane-shell .group-link .group-status-button .nm-switch {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.tri-pane-shell .group-link.active .group-status-button .nm-switch {
+  outline: 1px solid var(--nm-setting-border);
+}
+
+.tri-pane-shell .group-status-error {
+  grid-column: 1 / -1;
+  margin: 0 12px 8px;
+  font-size: var(--admin-font-13-5);
+  overflow-wrap: anywhere;
 }
 
 .tri-pane-shell .group-pin-button {

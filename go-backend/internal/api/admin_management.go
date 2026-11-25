@@ -406,11 +406,6 @@ func (s *Server) saveModerationSettings(w http.ResponseWriter, r *http.Request) 
 		assignments = append(assignments, command+"_enabled=?", command+"_allow_members=?", command+"_allowed_roles=?")
 		args = append(args, boolDefault(payload[command+"_enabled"], true), boolInt(strings.Contains(","+roles+",", ",member,")), roles)
 	}
-	dbanMode := stringDefault(payload["dban_delete_mode"], "all")
-	if dbanMode != "all" && dbanMode != "days" && dbanMode != "count" {
-		webutil.Detail(w, http.StatusBadRequest, "invalid dban_delete_mode")
-		return
-	}
 	reportMode := stringDefault(payload["report_notify_mode"], "private")
 	if reportMode != "private" && reportMode != "group_mention" && reportMode != "both" {
 		webutil.Detail(w, http.StatusBadRequest, "invalid report_notify_mode")
@@ -429,8 +424,7 @@ func (s *Server) saveModerationSettings(w http.ResponseWriter, r *http.Request) 
 		value any
 	}{
 		{"report_allow_admins", boolInt(strings.Contains(","+normalizeRoles(stringDefault(payload["report_allowed_roles"], "member"))+",", ",admin,"))},
-		{"dban_delete_mode", dbanMode}, {"dban_delete_days", maxInt(intAny(payload["dban_delete_days"], 1), 1)},
-		{"dban_delete_count", maxInt(intAny(payload["dban_delete_count"], 20), 1)}, {"report_notify_mode", reportMode},
+		{"report_notify_mode", reportMode},
 		{"warn_threshold", maxInt(intAny(payload["warn_threshold"], 3), 1)}, {"warn_action", warnAction},
 		{"warn_action_duration_minutes", maxInt(intAny(payload["warn_action_duration_minutes"], 10), 1)},
 	}

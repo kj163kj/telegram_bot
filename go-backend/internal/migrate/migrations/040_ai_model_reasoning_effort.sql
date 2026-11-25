@@ -1,0 +1,1 @@
+ALTER TABLE ai_models ADD COLUMN reasoning_effort VARCHAR(16) NOT NULL DEFAULT '';

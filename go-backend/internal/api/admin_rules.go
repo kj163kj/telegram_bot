@@ -337,15 +337,16 @@ func (s *Server) toggleResource(w http.ResponseWriter, r *http.Request, table, p
 }
 
 type aiModelInput struct {
-	Name           string `json:"name"`
-	APIFormat      string `json:"api_format"`
-	Model          string `json:"model"`
-	BaseURL        string `json:"base_url"`
-	APIKey         string `json:"api_key"`
-	StreamEnabled  int    `json:"stream_enabled"`
-	Active         int    `json:"active"`
-	TimeoutSeconds int    `json:"timeout_seconds"`
-	DailyCallLimit int    `json:"daily_call_limit"`
+	Name            string `json:"name"`
+	APIFormat       string `json:"api_format"`
+	Model           string `json:"model"`
+	BaseURL         string `json:"base_url"`
+	APIKey          string `json:"api_key"`
+	ReasoningEffort string `json:"reasoning_effort"`
+	StreamEnabled   int    `json:"stream_enabled"`
+	Active          int    `json:"active"`
+	TimeoutSeconds  int    `json:"timeout_seconds"`
+	DailyCallLimit  int    `json:"daily_call_limit"`
 }
 
 func normalizeAIModel(payload *aiModelInput, hosts string) error {
@@ -371,6 +372,16 @@ func normalizeAIModel(payload *aiModelInput, hosts string) error {
 	if payload.APIFormat != "openai_responses" && payload.APIFormat != "openai_chat_completions" && payload.APIFormat != "anthropic" {
 		return errors.New("invalid api_format")
 	}
+	payload.ReasoningEffort = strings.TrimSpace(payload.ReasoningEffort)
+	switch payload.ReasoningEffort {
+	case "", "low", "medium", "high", "xhigh", "max":
+	case "none", "minimal":
+		if payload.APIFormat == "anthropic" {
+			return errors.New("reasoning_effort is not supported by the Anthropic API format")
+		}
+	default:
+		return errors.New("invalid reasoning_effort")
+	}
 	if payload.BaseURL != "" {
 		return safehttp.ValidateURL(payload.BaseURL, hosts)
 	}
@@ -381,7 +392,14 @@ func (s *Server) listAIModels(w http.ResponseWriter, r *http.Request) {
 	if !requireSuper(w, r) {
 		return
 	}
-	items, err := s.store.QueryMaps(r.Context(), "SELECT m.version,m.id,m.name,m.api_format,m.model,m.base_url,(m.api_key<>'') AS has_secret,m.stream_enabled,m.active,m.timeout_seconds,m.daily_call_limit,m.created_at,m.updated_at,COALESCE(u.call_count,0) AS calls_today,COALESCE(u.failure_count,0) AS failures_today,b.open_until FROM ai_models m LEFT JOIN ai_model_usage u ON u.model_id=m.id AND u.usage_day=UTC_DATE() LEFT JOIN ai_model_breakers b ON b.model_id=m.id ORDER BY m.active DESC,m.id DESC")
+	items, err := s.store.QueryMaps(r.Context(), `SELECT m.version, m.id, m.name, m.api_format, m.model, m.base_url,
+		(m.api_key <> '') AS has_secret, m.reasoning_effort, m.stream_enabled, m.active,
+		m.timeout_seconds, m.daily_call_limit, m.created_at, m.updated_at,
+		COALESCE(u.call_count, 0) AS calls_today, COALESCE(u.failure_count, 0) AS failures_today, b.open_until
+		FROM ai_models m
+		LEFT JOIN ai_model_usage u ON u.model_id = m.id AND u.usage_day = UTC_DATE()
+		LEFT JOIN ai_model_breakers b ON b.model_id = m.id
+		ORDER BY m.active DESC, m.id DESC`)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -408,7 +426,12 @@ func (s *Server) createAIModel(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		result, err := tx.ExecContext(r.Context(), "INSERT INTO ai_models (name, api_format, model, base_url, api_key, stream_enabled, active,timeout_seconds,daily_call_limit) VALUES (?, ?, ?, ?, ?, ?, ?,?,?)", payload.Name, payload.APIFormat, payload.Model, payload.BaseURL, payload.APIKey, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0), payload.TimeoutSeconds, payload.DailyCallLimit)
+		result, err := tx.ExecContext(r.Context(), `INSERT INTO ai_models
+			(name, api_format, model, base_url, api_key, reasoning_effort, stream_enabled, active, timeout_seconds, daily_call_limit)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			payload.Name, payload.APIFormat, payload.Model, payload.BaseURL, payload.APIKey,
+			payload.ReasoningEffort, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0),
+			payload.TimeoutSeconds, payload.DailyCallLimit)
 		if err == nil {
 			id, err = result.LastInsertId()
 		}
@@ -444,7 +467,13 @@ func (s *Server) updateAIModel(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		result, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET name=?, api_format=?, model=?, base_url=?, api_key=COALESCE(NULLIF(?,''),api_key), stream_enabled=?, active=?,timeout_seconds=?,daily_call_limit=? WHERE id=?", payload.Name, payload.APIFormat, payload.Model, payload.BaseURL, payload.APIKey, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0), payload.TimeoutSeconds, payload.DailyCallLimit, id)
+		result, err := tx.ExecContext(r.Context(), `UPDATE ai_models SET
+			name=?, api_format=?, model=?, base_url=?, api_key=COALESCE(NULLIF(?,''),api_key),
+			reasoning_effort=?, stream_enabled=?, active=?, timeout_seconds=?, daily_call_limit=?
+			WHERE id=?`,
+			payload.Name, payload.APIFormat, payload.Model, payload.BaseURL, payload.APIKey,
+			payload.ReasoningEffort, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0),
+			payload.TimeoutSeconds, payload.DailyCallLimit, id)
 		if err == nil {
 			_, _ = result.RowsAffected()
 			changed = 1

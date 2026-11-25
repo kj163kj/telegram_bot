@@ -104,6 +104,13 @@ func validateSettings(values map[string]string) error {
 	return nil
 }
 
+const groupStatusJoins = ` LEFT JOIN group_join_requests guard_request ON guard_request.chat_id = g.chat_id
+ LEFT JOIN group_migrations migration_from ON migration_from.old_chat_id = g.chat_id
+ LEFT JOIN group_migrations migration_to ON migration_to.new_chat_id = g.chat_id`
+
+const groupStatusLocked = `(g.chat_id = 0 OR COALESCE(guard_request.status <> 'approved', 0)
+ OR migration_from.old_chat_id IS NOT NULL OR COALESCE(migration_to.status <> 'done', 0))`
+
 func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) {
 	admin := currentAdmin(r)
 	allowed, err := s.authorizedChatIDs(r.Context(), admin)
@@ -111,19 +118,20 @@ func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	query := `SELECT chat_id, title, username, enabled, first_seen_at, last_seen_at FROM ` + "`groups`"
+	query := `SELECT g.chat_id, g.title, g.username, g.enabled, g.first_seen_at, g.last_seen_at, ` +
+		groupStatusLocked + " AS status_locked FROM `groups` g" + groupStatusJoins
 	args := make([]any, 0)
 	if allowed != nil {
 		if len(allowed) == 0 {
 			webutil.JSON(w, http.StatusOK, map[string]any{"items": []any{}})
 			return
 		}
-		query += " WHERE chat_id IN (" + placeholders(len(allowed)) + ")"
+		query += " WHERE g.chat_id IN (" + placeholders(len(allowed)) + ")"
 		for _, chatID := range allowed {
 			args = append(args, chatID)
 		}
 	}
-	query += " ORDER BY CASE WHEN chat_id = 0 THEN 0 ELSE 1 END, last_seen_at DESC"
+	query += " ORDER BY CASE WHEN g.chat_id = 0 THEN 0 ELSE 1 END, g.last_seen_at DESC"
 	items, err := s.store.QueryMaps(r.Context(), query, args...)
 	if err != nil {
 		internalError(w, err)
@@ -233,18 +241,43 @@ func (s *Server) setGroupStatus(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.requireChat(w, r, chatID) {
 		return
 	}
+	if chatID == 0 {
+		webutil.Detail(w, http.StatusBadRequest, "默认题库不支持启用或停用")
+		return
+	}
 	var payload struct {
-		Enabled bool `json:"enabled"`
+		Enabled *bool `json:"enabled"`
 	}
 	if !decode(w, r, &payload) {
 		return
 	}
-	if _, err := s.store.DB().Exec(r.Context(), "UPDATE `groups` SET enabled = ? WHERE chat_id = ?", boolInt(payload.Enabled), chatID); err != nil {
-		internalError(w, err)
+	if payload.Enabled == nil {
+		webutil.Detail(w, http.StatusBadRequest, "enabled is required")
+		return
+	}
+	ctx := r.Context()
+	var locked bool
+	err := s.store.DB().InTx(ctx, func(tx *sql.Tx) error {
+		query := "SELECT " + groupStatusLocked + " FROM `groups` g" + groupStatusJoins + " WHERE g.chat_id = ? FOR UPDATE"
+		if err := tx.QueryRowContext(ctx, query, chatID).Scan(&locked); err != nil {
+			return err
+		}
+		if *payload.Enabled && locked {
+			return webutil.Error{Status: http.StatusConflict, Detail: "此群组暂不能启用，请检查防拉群审批或群迁移状态"}
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE `groups` SET enabled = ? WHERE chat_id = ?", boolInt(*payload.Enabled), chatID)
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		webutil.Detail(w, http.StatusNotFound, "群组不存在")
+		return
+	}
+	if err != nil {
+		writeAPIError(w, err)
 		return
 	}
 	s.store.InvalidateGroup(chatID)
-	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+	webutil.JSON(w, http.StatusOK, map[string]any{"success": true, "enabled": *payload.Enabled, "status_locked": locked})
 }
 
 func (s *Server) registerQuestionRoutes(router chi.Router) {

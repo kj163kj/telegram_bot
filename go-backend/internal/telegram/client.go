@@ -52,16 +52,24 @@ func (e *APIError) Error() string {
 }
 
 func NewClient(baseURL string, tokens TokenLoader, timeout time.Duration) *Client {
+	return NewClientWithProxy(baseURL, tokens, timeout, nil)
+}
+
+func NewClientWithProxy(baseURL string, tokens TokenLoader, timeout time.Duration, proxyLoader ProxyLoader) *Client {
 	transport := &http.Transport{
 		MaxIdleConns:        256,
 		MaxIdleConnsPerHost: 128,
 		IdleConnTimeout:     90 * time.Second,
 		ForceAttemptHTTP2:   true,
 	}
+	var roundTripper http.RoundTripper = transport
+	if proxyLoader != nil {
+		roundTripper = &proxyTransport{loader: proxyLoader, current: transport}
+	}
 	return &Client{
 		baseURL: strings.TrimRight(baseURL, "/"),
 		tokens:  tokens,
-		http:    &http.Client{Timeout: timeout, Transport: transport},
+		http:    &http.Client{Timeout: timeout, Transport: roundTripper},
 	}
 }
 

@@ -7,7 +7,8 @@ import (
 )
 
 func (r *Runtime) recoverWarnings(ctx context.Context) error {
-	items, err := r.queryMaps(ctx, "SELECT event_key,chat_id,user_id,reason FROM warning_events WHERE status='pending' AND decision_json IS NOT NULL ORDER BY id LIMIT 100")
+	items, err := r.queryMaps(ctx, "SELECT w.event_key,w.chat_id,w.user_id,w.reason FROM warning_events w WHERE w.status='pending' AND w.decision_json IS NOT NULL"+
+		" AND NOT EXISTS (SELECT 1 FROM `groups` g WHERE g.chat_id=w.chat_id AND g.enabled=0) ORDER BY w.id LIMIT 100")
 	if err != nil {
 		return err
 	}

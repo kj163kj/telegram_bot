@@ -153,7 +153,8 @@ func (r *Runtime) processExpiredTokens(ctx context.Context) error {
 	if err := r.processVerificationCompletions(ctx); err != nil {
 		return err
 	}
-	items, err := r.queryMaps(ctx, "SELECT token FROM quiz_tokens WHERE used=0 AND expires_at<=UTC_TIMESTAMP() AND (retry_at IS NULL OR retry_at<=UTC_TIMESTAMP()) ORDER BY expires_at LIMIT 100")
+	items, err := r.queryMaps(ctx, "SELECT q.token FROM quiz_tokens q WHERE q.used=0 AND q.expires_at<=UTC_TIMESTAMP() AND (q.retry_at IS NULL OR q.retry_at<=UTC_TIMESTAMP())"+
+		" AND NOT EXISTS (SELECT 1 FROM `groups` g WHERE g.chat_id=q.chat_id AND g.enabled=0) ORDER BY q.expires_at LIMIT 100")
 	if err != nil {
 		return err
 	}

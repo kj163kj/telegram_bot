@@ -11,6 +11,12 @@ const fields = {
     type: 'password',
     icon: Bot
   },
+  telegram_proxy_url: {
+    title: '代理地址',
+    description: '请填写服务器（或容器）可访问的完整地址，例如 http://proxy:3128 或 socks5://proxy:1080。需要认证时，可在主机前加入用户名:密码@。',
+    type: 'password',
+    icon: PlugZap
+  },
   site_url: {
     title: '公开站点地址',
     description: 'Telegram 验证链接和 Bot Webhook 使用，必须是完整的 http 或 https 地址',
@@ -139,6 +145,10 @@ const sectionCopy = {
     title: '系统密钥',
     subtitle: '管理 Telegram Bot Token 和公开站点地址。'
   },
+  telegram_proxy: {
+    title: 'Telegram 代理',
+    subtitle: '支持 HTTP 和 SOCKS5 代理，清除后恢复直连。'
+  },
   self_delete: {
     title: '自删功能',
     subtitle: '机器人发出消息后按设定时间自动删除。'
@@ -192,9 +202,15 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
   }
 
   async function saveValue(value) {
-    const next = { ...values, [editor.key]: value }
+    const { key, clear } = editor
+    const next = { ...values, [key]: value }
+    if (key === 'telegram_proxy_url') {
+      next[key] = clear ? '' : value.trim()
+      if (!clear && !next[key]) throw new Error('请输入代理地址')
+      next.has_secret = { [key]: false, ...values.has_secret }
+    }
     await saveSettings(next)
-    if (['site_name', 'site_logo_url', 'site_font_family', 'site_font_url'].includes(editor.key)) {
+    if (['site_name', 'site_logo_url', 'site_font_family', 'site_font_url'].includes(key)) {
       onAppearanceChange?.(next)
     }
     setEditor(null)
@@ -246,6 +262,8 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
       <fieldset disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {currentSection === 'appearance' ? (
         <AppearanceSettings values={values} uploading={uploading} onEdit={setEditor} onUpload={uploadAppearanceAsset} />
+      ) : currentSection === 'telegram_proxy' ? (
+        <TelegramProxySettings configured={Boolean(values.has_secret?.telegram_proxy_url)} onEdit={setEditor} />
       ) : currentSection === 'self_delete' ? (
         <SelfDeleteSettings values={values} onToggle={toggleSelfDelete} onEdit={setEditor} />
       ) : currentSection === 'group_guard' ? (
@@ -285,11 +303,42 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
         description={editor?.description}
         type={editor?.type}
         options={editor?.options || []}
-        value={editor ? values[editor.key] || '' : ''}
+        value={editor && editor.key !== 'telegram_proxy_url' ? values[editor.key] || '' : ''}
+        confirmText={editor?.clear ? '清除代理' : undefined}
+        renderFields={editor?.clear ? () => null : null}
         onClose={() => setEditor(null)}
         onConfirm={saveValue}
       />
     </div>
+  )
+}
+
+function TelegramProxySettings({ configured, onEdit }) {
+  const proxy = fields.telegram_proxy_url
+  return (
+    <section className="settings-list">
+      <SettingRow
+        icon={proxy.icon}
+        title={proxy.title}
+        description="HTTP 或 SOCKS5"
+        value={configured ? '已配置' : '未配置 · 直连'}
+        onClick={() => onEdit({ key: 'telegram_proxy_url', ...proxy })}
+      />
+      {configured && (
+        <SettingRow
+          icon={Trash2}
+          title="清除代理"
+          description="恢复 Telegram 直连"
+          danger
+          onClick={() => onEdit({
+            key: 'telegram_proxy_url',
+            title: '清除 Telegram 代理',
+            description: '清除后，服务端对 Telegram 的请求将恢复直连。',
+            clear: true
+          })}
+        />
+      )}
+    </section>
   )
 }
 

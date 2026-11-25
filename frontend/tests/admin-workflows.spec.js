@@ -378,6 +378,60 @@ test('bulk configuration conflict keeps the concrete preview', async ({ page }) 
   await page.screenshot({ path: test.info().outputPath('bulk-conflict.png'), fullPage: true })
 })
 
+test('Telegram proxy settings save and clear the secret with versioned patches', async ({ page }) => {
+  const writes = []
+  let version = 5
+  let configured = false
+  await adminFixture(page, async (route, url) => {
+    if (url.pathname !== '/api/admin/settings') return false
+    if (route.request().method() === 'PUT') {
+      const patch = route.request().postDataJSON()
+      writes.push(patch)
+      configured = Boolean(patch.values.telegram_proxy_url)
+      version += 1
+      await route.fulfill({ json: { success: true, version } })
+    } else {
+      await route.fulfill({ json: { _version: version, has_secret: { telegram_proxy_url: configured } } })
+    }
+    return true
+  }, { openGroup: false })
+
+  await page.locator('.root-section-list button').filter({ has: page.getByText('总设置', { exact: true }) }).click()
+  await page.getByRole('button', { name: 'Telegram 代理 HTTP / SOCKS5' }).click()
+  const row = page.getByRole('button', { name: /^代理地址 HTTP 或 SOCKS5/ })
+  const editor = page.getByRole('dialog', { name: '代理地址' })
+  const address = editor.getByLabel('代理地址')
+  const httpProxy = 'http://preview:secret@proxy.example:3128'
+  const socksProxy = 'socks5://proxy.example:1080'
+
+  await expect(row).toContainText('未配置 · 直连')
+  await row.click()
+  await editor.getByRole('button', { name: '完成' }).click()
+  await expect(editor.getByText('请输入代理地址')).toBeVisible()
+  expect(writes).toHaveLength(0)
+  await expect(address).toHaveAttribute('type', 'password')
+  await address.fill(httpProxy)
+  await editor.getByRole('button', { name: '完成' }).click()
+  await expect(row).toContainText('已配置')
+  await expect(page.getByText(httpProxy, { exact: true })).toHaveCount(0)
+
+  await row.click()
+  await expect(address).toHaveValue('')
+  await address.fill(socksProxy)
+  await editor.getByRole('button', { name: '完成' }).click()
+  await expect(editor).toBeHidden()
+
+  await page.getByRole('button', { name: /清除代理 恢复 Telegram 直连/ }).click()
+  const confirm = page.getByRole('dialog', { name: '清除 Telegram 代理' })
+  await confirm.getByRole('button', { name: '清除代理' }).click()
+  await expect(row).toContainText('未配置 · 直连')
+  expect(writes).toEqual([
+    { values: { telegram_proxy_url: httpProxy }, expected_version: 5, inherit: [] },
+    { values: { telegram_proxy_url: socksProxy }, expected_version: 6, inherit: [] },
+    { values: { telegram_proxy_url: '' }, expected_version: 7, inherit: [] }
+  ])
+})
+
 test('command settings save the report notification mode as a versioned patch', async ({ page }) => {
   let submitted, expectedVersion
   await adminFixture(page, async (route, url) => {

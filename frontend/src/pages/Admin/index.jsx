@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, ClipboardList, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Terminal, Trash2, UserCog, UserRound, Users } from 'lucide-react'
+import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, ClipboardList, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, PlugZap, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Terminal, Trash2, UserCog, UserRound, Users } from 'lucide-react'
 import { adminApi, cancelAdminReads } from '../../api.js'
 import Login from './Login.jsx'
 import Dashboard from './Dashboard.jsx'
@@ -49,6 +49,7 @@ const settingsFeatures = [
   { key: 'bulk', label: '批量配置', description: '逐群预览与恢复默认值', icon: ListChecks },
   { key: 'appearance', label: '个性化', description: 'Logo / 名称 / 字体', icon: Palette },
   { key: 'system', label: '系统密钥', description: 'Telegram Bot Token', icon: KeyRound },
+  { key: 'telegram_proxy', label: 'Telegram 代理', description: 'HTTP / SOCKS5', icon: PlugZap },
   { key: 'self_delete', label: '自删功能', description: '机器人消息定时删除', icon: Trash2 },
   { key: 'group_guard', label: '防拉群', description: '新群加入与超级管理员审批', icon: ShieldAlert },
   { key: 'captcha', label: '人机验证', description: 'Turnstile / reCAPTCHA / hCaptcha', icon: ShieldCheck },
@@ -654,6 +655,7 @@ function settingsSubtitle(feature) {
     bulk: '恢复所选群的默认配置',
     appearance: '自定义后台和验证页的 Logo、网站名称与全局字体。',
     system: '配置 Telegram Bot Token，所有群共用这一份 Bot 凭据。',
+    telegram_proxy: '配置服务端向 Telegram 发送请求时使用的代理。',
     self_delete: '最高优先级的全局消息自删规则，机器人发送后按设定时间删除。',
     group_guard: '限制 Bot 被添加到新群，并由超级管理员在私聊或后台处理待审批群组。',
     captcha: '选择一种人机验证服务，并只维护当前服务需要的密钥。',

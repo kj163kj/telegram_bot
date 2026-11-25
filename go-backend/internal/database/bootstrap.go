@@ -54,6 +54,7 @@ var defaultSettings = map[string]string{
 	"verification_timeout_private_message": "{username}，您的验证已超时，请重新提交入群申请。\nID: {user_id}",
 	"verification_timeout_private_buttons": "[]",
 	"bot_token":                            "",
+	"telegram_proxy_url":                   "",
 	"captcha_provider":                     "turnstile",
 	"cf_turnstile_secret":                  "",
 	"cf_turnstile_site_key":                "",

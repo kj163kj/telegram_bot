@@ -51,7 +51,7 @@ type Runtime struct {
 }
 
 func NewRuntime(cfg config.Config, db *database.DB, data *store.Store) *Runtime {
-	tg := telegram.NewClient(cfg.TelegramAPIBaseURL, data, cfg.HTTPTimeout)
+	tg := telegram.NewClientWithProxy(cfg.TelegramAPIBaseURL, data, cfg.HTTPTimeout, data)
 	transport := &http.Transport{
 		MaxIdleConns:        256,
 		MaxIdleConnsPerHost: 128,

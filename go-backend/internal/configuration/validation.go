@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"telegram-verify/go-backend/internal/database"
+	"telegram-verify/go-backend/internal/telegramproxy"
 )
 
 var ErrInvalid = errors.New("invalid configuration")
@@ -115,6 +116,11 @@ func validate(values map[string]string, partial bool) error {
 		u, err := url.Parse(raw)
 		if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
 			return fmt.Errorf("invalid site_url")
+		}
+	}
+	if raw, ok := values["telegram_proxy_url"]; ok {
+		if _, err := telegramproxy.Parse(raw); err != nil {
+			return err
 		}
 	}
 	return nil

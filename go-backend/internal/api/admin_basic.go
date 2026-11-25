@@ -67,9 +67,12 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, key := range secretSettingKeys {
-		if values[key] == "" {
+		if key != "telegram_proxy_url" && values[key] == "" {
 			delete(values, key)
 		}
+	}
+	if value, ok := values["telegram_proxy_url"]; ok {
+		values["telegram_proxy_url"] = strings.TrimSpace(value)
 	}
 	delete(values, "has_secret")
 	if err := configuration.ValidatePatch(values, false); err != nil {

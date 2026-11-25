@@ -49,7 +49,7 @@ func New(cfg config.Config, data *store.Store) *Server {
 		cfg:      cfg,
 		store:    data,
 		auth:     authService,
-		telegram: telegram.NewClient(cfg.TelegramAPIBaseURL, data, cfg.HTTPTimeout),
+		telegram: telegram.NewClientWithProxy(cfg.TelegramAPIBaseURL, data, cfg.HTTPTimeout, data),
 		web:      &webutil.Middleware{Origin: cfg.FrontendOrigin},
 		http: &http.Client{
 			Timeout: cfg.HTTPTimeout,

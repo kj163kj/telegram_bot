@@ -115,15 +115,25 @@ func (s *Store) BotToken(ctx context.Context) (string, error) {
 	return s.Setting(ctx, "bot_token", "")
 }
 
+func (s *Store) TelegramProxyURL(ctx context.Context) (string, error) {
+	// API and Bot have separate caches. Both must pick up the saved route
+	// before sending their next Telegram request.
+	return s.readSetting(ctx, "telegram_proxy_url", "")
+}
+
 func (s *Store) Setting(ctx context.Context, key, fallback string) (string, error) {
 	return s.settings.Load(key, func() (string, error) {
-		var value string
-		err := s.db.QueryRowContext(ctx, "SELECT value FROM settings WHERE `key` = ?", key).Scan(&value)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fallback, nil
-		}
-		return value, err
+		return s.readSetting(ctx, key, fallback)
 	})
+}
+
+func (s *Store) readSetting(ctx context.Context, key, fallback string) (string, error) {
+	var value string
+	err := s.db.QueryRowContext(ctx, "SELECT value FROM settings WHERE `key` = ?", key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fallback, nil
+	}
+	return value, err
 }
 
 func (s *Store) Settings(ctx context.Context) (map[string]string, error) {

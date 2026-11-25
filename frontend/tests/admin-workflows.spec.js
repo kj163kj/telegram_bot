@@ -432,6 +432,80 @@ test('Telegram proxy settings save and clear the secret with versioned patches',
   ])
 })
 
+test('AI model thinking effort is saved, filtered by API format, and cleared', async ({ page }) => {
+  let model
+  const creates = []
+  const updates = []
+  await adminFixture(page, async (route, url) => {
+    if (url.pathname === '/api/admin/settings') {
+      await route.fulfill({ json: { _version: 1 } })
+      return true
+    }
+    if (url.pathname === '/api/admin/ai-models') {
+      if (route.request().method() === 'POST') {
+        const values = route.request().postDataJSON()
+        creates.push(values)
+        model = { id: 1, version: 1, ...values }
+        await route.fulfill({ json: { id: model.id } })
+      } else {
+        await route.fulfill({ json: { items: model ? [model] : [] } })
+      }
+      return true
+    }
+    if (url.pathname === '/api/admin/ai-models/1' && route.request().method() === 'PUT') {
+      const patch = route.request().postDataJSON()
+      updates.push(patch)
+      model = { ...model, ...patch.values, version: model.version + 1 }
+      await route.fulfill({ json: { success: true, version: model.version } })
+      return true
+    }
+    return false
+  }, { openGroup: false })
+
+  await page.locator('.root-section-list button').filter({ has: page.getByText('总设置', { exact: true }) }).click()
+  await page.getByRole('button', { name: 'AI模型 OpenAI / Anthropic' }).click()
+  await page.getByRole('button', { name: '新增模型' }).first().click()
+
+  const editor = page.locator('form.ai-model-sheet')
+  const effort = editor.getByRole('combobox', { name: '思考等级' })
+  await expect(effort).toHaveValue('')
+  await expect(effort).toHaveAccessibleDescription('可用等级因模型而异。')
+  await editor.getByLabel(/^配置名称/).fill('Review Model')
+  await editor.getByLabel(/^模型名/).fill('review-model')
+  await effort.selectOption('high')
+  await editor.getByRole('button', { name: '创建模型' }).click()
+
+  const card = page.locator('.ai-model-card').filter({ hasText: 'Review Model' })
+  await expect(card).toContainText('思考等级 高（high）')
+  expect(creates).toHaveLength(1)
+  expect(creates[0]).toMatchObject({ api_format: 'openai_responses', reasoning_effort: 'high' })
+
+  await card.getByRole('button', { name: '编辑' }).click()
+  await expect(effort).toHaveValue('high')
+  await editor.getByRole('button', { name: /^OpenAI Chat Completions/ }).click()
+  await expect(effort).toHaveValue('high')
+  await effort.selectOption('minimal')
+  await editor.getByRole('button', { name: /^Anthropic API/ }).click()
+  await expect(effort).toHaveValue('')
+  await expect(effort.locator('option')).toHaveText(['模型默认', '低（low）', '中（medium）', '高（high）', '极高（xhigh）', '最高（max）'])
+  await expect(effort).toHaveAccessibleDescription('请选择支持自适应思考的模型及其支持的等级。')
+  await effort.selectOption('max')
+  await editor.getByRole('button', { name: '保存模型' }).click()
+  await expect(card).toContainText('思考等级 最高（max）')
+
+  await card.getByRole('button', { name: '编辑' }).click()
+  await expect(effort).toHaveValue('max')
+  await effort.selectOption('')
+  await editor.getByRole('button', { name: '保存模型' }).click()
+  await expect(card.getByText(/^思考等级/)).toHaveCount(0)
+  await card.getByRole('button', { name: '编辑' }).click()
+  await expect(effort).toHaveValue('')
+  expect(updates).toEqual([
+    { values: { api_format: 'anthropic', reasoning_effort: 'max' }, expected_version: 1 },
+    { values: { reasoning_effort: '' }, expected_version: 2 }
+  ])
+})
+
 test('command settings save the report notification mode as a versioned patch', async ({ page }) => {
   let submitted, expectedVersion
   await adminFixture(page, async (route, url) => {

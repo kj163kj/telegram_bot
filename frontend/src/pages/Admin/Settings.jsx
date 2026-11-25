@@ -124,10 +124,33 @@ const aiFormats = [
   { value: 'anthropic', label: 'Anthropic API', description: '使用 messages.create 格式' }
 ]
 
+const anthropicReasoningEfforts = [
+  { value: 'low', label: '低（low）' },
+  { value: 'medium', label: '中（medium）' },
+  { value: 'high', label: '高（high）' },
+  { value: 'xhigh', label: '极高（xhigh）' },
+  { value: 'max', label: '最高（max）' }
+]
+
+const openAiReasoningEfforts = [
+  { value: 'none', label: '关闭（none）' },
+  { value: 'minimal', label: '最低（minimal）' },
+  ...anthropicReasoningEfforts
+]
+
+function reasoningEffortOptions(format) {
+  return format === 'anthropic' ? anthropicReasoningEfforts : openAiReasoningEfforts
+}
+
+function reasoningEffortLabel(format, value) {
+  return reasoningEffortOptions(format).find((option) => option.value === value)?.label || value
+}
+
 const blankAiModel = {
   name: '',
   api_format: 'openai_responses',
   model: '',
+  reasoning_effort: '',
   base_url: '',
   api_key: '',
   stream_enabled: 1,
@@ -476,6 +499,7 @@ function AiModelSettings() {
       name: item.name || '',
       api_format: item.api_format || 'openai_responses',
       model: item.model || '',
+      reasoning_effort: item.reasoning_effort || '',
       base_url: item.base_url || '',
       api_key: item.api_key || '',
       stream_enabled: Number(item.stream_enabled ?? 1),
@@ -487,7 +511,13 @@ function AiModelSettings() {
   }
 
   function update(key, value) {
-    setForm((prev) => ({ ...prev, [key]: value }))
+    setForm((prev) => {
+      const next = { ...prev, [key]: value }
+      if (key === 'api_format' && !reasoningEffortOptions(value).some((option) => option.value === next.reasoning_effort)) {
+        next.reasoning_effort = ''
+      }
+      return next
+    })
   }
 
   async function save(event) {
@@ -556,6 +586,7 @@ function AiModelSettings() {
             <div className="question-options-preview">
               <span className="answer-chip active">{formatLabel(item.api_format)}</span>
               <span className="answer-chip">{item.model}</span>
+              {item.reasoning_effort && <span className="answer-chip">思考等级 {reasoningEffortLabel(item.api_format, item.reasoning_effort)}</span>}
               <span className="answer-chip">{item.stream_enabled ? '流式' : '非流式'}</span>
               <span className="answer-chip">今日 {item.calls_today || 0} / {item.daily_call_limit}</span>
               <span className="answer-chip">{item.timeout_seconds} 秒超时</span>
@@ -633,7 +664,7 @@ function AiModelEditor({ editing, form, onClose, onSave, onUpdate, busy, error }
           <label className="nm-form-item nm-form-item-input">
             <span>
               <strong>模型名</strong>
-              <small>例如 gpt-4.1-mini / claude-3-5-sonnet-latest</small>
+              <small>填写服务商提供的模型 ID</small>
             </span>
             <input value={form.model} onChange={(event) => onUpdate('model', event.target.value)} />
           </label>
@@ -667,6 +698,22 @@ function AiModelEditor({ editing, form, onClose, onSave, onUpdate, busy, error }
               </button>
             ))}
           </div>
+        </section>
+        <section className="nm-form-list">
+          <label className="nm-form-item nm-form-item-input">
+            <span>
+              <strong id="ai-reasoning-effort-label">思考等级</strong>
+              <small id="ai-reasoning-effort-help">
+                {form.api_format === 'anthropic' ? '请选择支持自适应思考的模型及其支持的等级。' : '可用等级因模型而异。'}
+              </small>
+            </span>
+            <select aria-labelledby="ai-reasoning-effort-label" aria-describedby="ai-reasoning-effort-help" value={form.reasoning_effort} onChange={(event) => onUpdate('reasoning_effort', event.target.value)}>
+              <option value="">模型默认</option>
+              {reasoningEffortOptions(form.api_format).map(({ value, label }) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </label>
         </section>
         <button className={form.stream_enabled ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onUpdate('stream_enabled', form.stream_enabled ? 0 : 1)}>
           <span className="nm-toggle-copy">

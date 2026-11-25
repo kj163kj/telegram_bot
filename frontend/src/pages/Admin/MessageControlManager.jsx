@@ -263,7 +263,7 @@ function Overview({ settings, chatId, onView, onCommand }) {
         <SettingRow
           icon={Terminal}
           title="删除指令消息"
-          description="控制群内 /command 消息是否保留"
+          description="控制群内指令消息是否保留，指令清理会跳过 /dban。"
           value={commandModeLabel(settings.command_delete_mode)}
           onClick={onCommand}
         />

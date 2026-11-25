@@ -21,12 +21,6 @@ const warnActionOptions = [
   { value: 'ban', label: '踢出 + Ban' }
 ]
 
-const dbanDeleteModeOptions = [
-  { value: 'all', label: '所有消息', description: '使用 Telegram 原生能力删除该用户所有消息' },
-  { value: 'days', label: '按天', description: '删除系统记录到的最近若干天消息' },
-  { value: 'count', label: '按消息条数', description: '删除系统记录到的最近若干条消息' }
-]
-
 const reportNotifyModeOptions = [
   { value: 'private', label: '私信管理员', description: '向本群已配置的 Bot 管理员私信发送举报通知' },
   { value: 'group_mention', label: '群内 @ 管理', description: '在群内回复被举报消息并 @ 已配置管理员' },
@@ -60,7 +54,7 @@ const commandSections = [
     title: '/dban',
     actionName: '封禁并删除消息',
     icon: Ban,
-    note: '封禁指定用户，并按后台配置删除消息。按天/条数模式只能删除系统记录到的消息。'
+    note: '回复要处理的消息并发送 /dban，封禁该消息的发送者，只删除被回复的这一条消息。指令后可填写原因。'
   },
   {
     key: 'kick',
@@ -115,7 +109,7 @@ export default function CommandManager({ chatId = 0, group }) {
   }, [chatId])
 
   async function saveValue(value) {
-    const stringFields = new Set(['warn_action', 'dban_delete_mode', 'report_notify_mode'])
+    const stringFields = new Set(['warn_action', 'report_notify_mode'])
     const next = {
       ...settings,
       [editor.key]: editor.type === 'number'
@@ -215,9 +209,6 @@ function defaultSettings() {
       [`${key}_allowed_roles`, key === 'report' ? 'member' : 'super_admin,admin']
     ])),
     report_allow_admins: 0,
-    dban_delete_mode: 'all',
-    dban_delete_days: 1,
-    dban_delete_count: 20,
     report_notify_mode: 'private',
     warn_threshold: 3,
     warn_action: 'temp_mute',
@@ -234,9 +225,6 @@ function normalizeSettings(data = {}) {
     warn_action: data.warn_action || 'temp_mute',
     warn_action_duration_minutes: Math.max(Number(data.warn_action_duration_minutes ?? 10), 1),
     report_allow_admins: Number(data.report_allow_admins ?? 0),
-    dban_delete_mode: data.dban_delete_mode || 'all',
-    dban_delete_days: Math.max(Number(data.dban_delete_days ?? 1), 1),
-    dban_delete_count: Math.max(Number(data.dban_delete_count ?? 20), 1),
     report_notify_mode: data.report_notify_mode || 'private'
   }
   commandSections.forEach(({ key }) => {
@@ -253,10 +241,6 @@ function normalizeSettings(data = {}) {
 
 function warnActionLabel(value) {
   return warnActionOptions.find((item) => item.value === value)?.label || value
-}
-
-function dbanDeleteModeLabel(value) {
-  return dbanDeleteModeOptions.find((item) => item.value === value)?.label || value
 }
 
 function reportNotifyModeLabel(value) {
@@ -366,35 +350,6 @@ function CommandSection({ command, settings, setEditor, toggleValue, toggleAllow
                 description="触发临时禁言时持续多少分钟"
                 value={`${settings.warn_action_duration_minutes} 分钟`}
                 onClick={() => setEditor({ key: 'warn_action_duration_minutes', title: '禁言时间', description: '触发临时禁言时持续多少分钟。', type: 'number' })}
-              />
-            )}
-          </>
-        )}
-        {command.key === 'dban' && (
-          <>
-            <SettingRow
-              icon={Ban}
-              title="删除消息范围"
-              description="选择 /dban 封禁时要删除哪些消息"
-              value={dbanDeleteModeLabel(settings.dban_delete_mode)}
-              onClick={() => setEditor({ key: 'dban_delete_mode', title: '删除消息范围', description: '所有消息会使用 Telegram 原生全量删除；按天/条数仅作用于系统记录到的消息。', type: 'select', options: dbanDeleteModeOptions })}
-            />
-            {settings.dban_delete_mode === 'days' && (
-              <SettingRow
-                icon={Clock3}
-                title="删除最近天数"
-                description="删除系统记录到的最近多少天消息"
-                value={`${settings.dban_delete_days} 天`}
-                onClick={() => setEditor({ key: 'dban_delete_days', title: '删除最近天数', description: '仅删除 Bot 已记录到的目标用户消息。', type: 'number' })}
-              />
-            )}
-            {settings.dban_delete_mode === 'count' && (
-              <SettingRow
-                icon={Clock3}
-                title="删除最近条数"
-                description="删除系统记录到的最近多少条消息"
-                value={`${settings.dban_delete_count} 条`}
-                onClick={() => setEditor({ key: 'dban_delete_count', title: '删除最近条数', description: '仅删除 Bot 已记录到的目标用户消息。', type: 'number' })}
               />
             )}
           </>

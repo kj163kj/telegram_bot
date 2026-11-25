@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -745,16 +746,51 @@ func (r *Runtime) performAI(ctx context.Context, text string, rules any, item ma
 	}
 	stream := boolValue(item["stream_enabled"])
 	prompt := mustJSON(map[string]any{"message": text, "rules": rules})
-	payload := map[string]any{"model": item["model"], "messages": []map[string]string{{"role": "system", "content": systemPrompt}, {"role": "user", "content": prompt}}, "temperature": 0, "max_tokens": 160, "stream": stream}
-	endpoint := base + "/chat/completions"
+	effort := stringValue(item["reasoning_effort"])
+	const compactReplyTokens = 160
+	const reasoningAndReplyTokens = 8192
+	tokenLimit := compactReplyTokens
+	if effort != "" && effort != "none" {
+		tokenLimit = reasoningAndReplyTokens
+	}
+	payload := map[string]any{"model": item["model"], "stream": stream}
+	if effort == "" {
+		payload["temperature"] = 0
+	}
+	userMessage := map[string]string{"role": "user", "content": prompt}
+	instruction := map[string]string{"role": "system", "content": systemPrompt}
 	headers := map[string]string{"content-type": "application/json", "authorization": "Bearer " + stringValue(item["api_key"])}
-	if format == "openai_responses" {
+	var endpoint string
+	switch format {
+	case "openai_responses":
 		endpoint = base + "/responses"
-		payload = map[string]any{"model": item["model"], "input": []map[string]string{{"role": "system", "content": systemPrompt}, {"role": "user", "content": prompt}}, "temperature": 0, "max_output_tokens": 160, "stream": stream}
-	} else if format == "anthropic" {
+		payload["input"] = []map[string]string{instruction, userMessage}
+		payload["max_output_tokens"] = tokenLimit
+		if effort != "" {
+			payload["reasoning"] = map[string]string{"effort": effort}
+		}
+	case "anthropic":
 		endpoint = base + "/v1/messages"
-		payload = map[string]any{"model": item["model"], "system": systemPrompt, "messages": []map[string]string{{"role": "user", "content": prompt}}, "temperature": 0, "max_tokens": 160, "stream": stream}
 		headers = map[string]string{"content-type": "application/json", "x-api-key": stringValue(item["api_key"]), "anthropic-version": "2023-06-01"}
+		payload["system"] = systemPrompt
+		payload["messages"] = []map[string]string{userMessage}
+		payload["max_tokens"] = tokenLimit
+		if effort != "" {
+			payload["thinking"] = map[string]string{"type": "adaptive"}
+			payload["output_config"] = map[string]string{"effort": effort}
+		}
+	default:
+		endpoint = base + "/chat/completions"
+		if effort == "" {
+			payload["max_tokens"] = tokenLimit
+		} else {
+			payload["reasoning_effort"] = effort
+			payload["max_completion_tokens"] = tokenLimit
+			if target, err := url.Parse(endpoint); err == nil && strings.EqualFold(target.Hostname(), "api.openai.com") {
+				instruction["role"] = "developer"
+			}
+		}
+		payload["messages"] = []map[string]string{instruction, userMessage}
 	}
 	body := mustJSON(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(body))

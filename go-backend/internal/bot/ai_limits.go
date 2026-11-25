@@ -60,7 +60,11 @@ func (r *Runtime) callAI(ctx context.Context, text string, rules any) (map[strin
 
 func (r *Runtime) callAIModel(ctx context.Context, text string, rules any, item map[string]any) (map[string]any, error) {
 	event := actions.Event(ctx)
-	key := fmt.Sprintf("%x", sha256.Sum256([]byte(mustJSON([]any{text, rules, item["id"], item["updated_at"]}))))
+	promptKey := []any{text, rules, item["id"], item["updated_at"]}
+	if effort := stringValue(item["reasoning_effort"]); effort != "" {
+		promptKey = append(promptKey, effort)
+	}
+	key := fmt.Sprintf("%x", sha256.Sum256([]byte(mustJSON(promptKey))))
 	if event != "" {
 		var raw []byte
 		err := r.db.QueryRowContext(ctx, "SELECT result_json FROM ai_call_results WHERE event_key=? AND prompt_key=?", event, key).Scan(&raw)

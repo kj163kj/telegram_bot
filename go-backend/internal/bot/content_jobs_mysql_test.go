@@ -76,7 +76,7 @@ func TestMySQLSlowAIEditAndPersistedResultBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inserted, err := db.ExecContext(ctx, "INSERT INTO ai_models (name,model,api_format,base_url,active,stream_enabled,daily_call_limit) VALUES ('job-test','fixture','openai_chat_completions',?,1,0,2)", upstream.URL)
+	inserted, err := db.ExecContext(ctx, "INSERT INTO ai_models (name,model,api_format,base_url,active,stream_enabled,daily_call_limit) VALUES ('job-test','fixture','openai_chat_completions',?,1,0,3)", upstream.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,6 +123,13 @@ func TestMySQLSlowAIEditAndPersistedResultBudget(t *testing.T) {
 	}
 	if aiCalls.Load() != 2 {
 		t.Fatalf("cached call repeated: %d", aiCalls.Load())
+	}
+	item[0]["reasoning_effort"] = "high"
+	if _, err := runtime.callAIModel(event, "budget", nil, item[0]); err != nil {
+		t.Fatal(err)
+	}
+	if aiCalls.Load() != 3 {
+		t.Fatalf("changed reasoning effort reused the previous result: calls=%d", aiCalls.Load())
 	}
 	if _, err := runtime.callAIModel(ctx, "exhausted", nil, item[0]); err == nil {
 		t.Fatal("budget bypass")

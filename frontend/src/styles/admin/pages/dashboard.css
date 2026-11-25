@@ -149,12 +149,12 @@
 
 .tri-pane-shell .moderation-stat {
   min-width: 0;
-  min-height: 92px;
+  min-height: 68px;
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-columns: 34px minmax(0, 1fr);
   align-items: center;
   gap: var(--admin-space-12);
-  padding: 16px 16px;
+  padding: 12px 16px;
   color: var(--nm-setting-value, #5a4f3d);
   text-align: left;
   background: var(--admin-panel, var(--nm-setting-bg, #f7f5f0));
@@ -180,16 +180,14 @@
 }
 
 .tri-pane-shell .moderation-stat-icon {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
   color: var(--nm-setting-title, #3e3525);
   background: var(--admin-accent, var(--nm-link, #e8b923));
   border-radius: var(--admin-radius-12);
-  width: 34px;
-  height: 34px;
 }
 
 .tri-pane-shell .moderation-stat.active .moderation-stat-icon {
@@ -200,8 +198,9 @@
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 2px 8px;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: var(--admin-space-2) var(--admin-space-12);
 }
 
 .tri-pane-shell .moderation-stat-copy small,
@@ -211,23 +210,33 @@
   white-space: nowrap;
 }
 
-.tri-pane-shell .moderation-stat-copy small {
+.admin-shell.tri-pane-shell .moderation-stat .moderation-stat-copy small {
+  grid-column: 1;
+  grid-row: 1;
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-13-5);
+  font-size: var(--admin-font-14);
+  font-weight: 500;
+  line-height: 1.25;
 }
 
 .tri-pane-shell .moderation-stat-copy strong {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: center;
+  justify-self: end;
   color: var(--nm-setting-title, #3e3525);
-  font-size: var(--admin-font-30);
+  font-size: var(--admin-font-25);
   font-weight: 600;
   line-height: 1;
 }
 
 .tri-pane-shell .moderation-stat-copy em {
-  grid-column: 1 / -1;
+  grid-column: 1;
+  grid-row: 2;
   color: var(--nm-setting-value, #5a4f3d);
   font-size: var(--admin-font-11-5);
   font-style: normal;
+  line-height: 1.25;
   opacity: 0.68;
 }
 

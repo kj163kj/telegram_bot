@@ -153,11 +153,38 @@ test('dashboard statistics description and both tab groups fit and remain center
     expect(new Set(measurements.map(item => Math.round(item.top))).size).toBe(1)
     for (const item of measurements) expect(item).toMatchObject({ fits: true, center: 'center', align: 'center', whiteSpace: 'nowrap' })
   }
+  async function assertModerationStatsAligned() {
+    const cards = await page.locator('.moderation-stat').evaluateAll(buttons => buttons.map(button => {
+      const rect = button.getBoundingClientRect()
+      const icon = button.querySelector('.moderation-stat-icon').getBoundingClientRect()
+      const small = button.querySelector('small').getBoundingClientRect()
+      const em = button.querySelector('em').getBoundingClientRect()
+      const strong = button.querySelector('strong').getBoundingClientRect()
+      const iconCy = (icon.top + icon.bottom) / 2
+      const textCy = (small.top + em.bottom) / 2
+      const valueCy = (strong.top + strong.bottom) / 2
+      return {
+        height: rect.height,
+        iconTextDelta: Math.abs(iconCy - textCy),
+        iconValueDelta: Math.abs(iconCy - valueCy),
+        noOverlap: strong.left >= Math.max(small.right, em.right)
+      }
+    }))
+    expect(cards).toHaveLength(4)
+    for (const card of cards) {
+      expect(card.height).toBeLessThanOrEqual(76)
+      expect(card.iconTextDelta).toBeLessThanOrEqual(2)
+      expect(card.iconValueDelta).toBeLessThanOrEqual(2)
+      expect(card.noOverlap).toBe(true)
+    }
+  }
   await assertTabsFit(categories)
   await categories.getByRole('button', { name: /群管数据/ }).click()
   await expect(page.getByRole('heading', { name: '最近已封禁记录' })).toBeVisible()
+  await assertModerationStatsAligned()
   await categories.getByRole('button', { name: /AI 审查/ }).click()
   await expect(page.getByRole('heading', { name: '最近违规记录' })).toBeVisible()
+  await assertModerationStatsAligned()
   expect(reviewStatuses).toEqual([])
   expect(failedTaskLoads).toBe(0)
   await categories.getByRole('button', { name: '复核申诉', exact: true }).click()

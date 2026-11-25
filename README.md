@@ -1,162 +1,273 @@
-# nmVerify Telegram 群管理与入群验证
+<div align="center">
 
-后端使用 Go 1.27.3 构建。生产 Compose 仅运行三个容器：
+# nmVerify
 
-- `telegram-verify-api`：后台管理、Passkey、Telegram 登录和 Mini App 验证 API
-- `telegram-verify-bot`：Telegram webhook、群管理业务和后台任务
-- `telegram-verify-frontend`：现有管理后台与验证前端
+**一站式 Telegram 入群验证与智能群组管理平台**
 
-MySQL 和反向代理继续使用 1Panel 已有服务。项目只部署上述三个容器，不额外部署数据库、缓存、消息队列或反向代理容器。
+结合 Telegram Mini App 交互式入群审核、AI 上下文反垃圾审查、精细化消息管控与多群统一可视化后台，帮助社群管理员高效拦截广告号、机器人与恶意刷屏。
 
-## 1Panel 部署
+[![CI Verify](https://github.com/kj163kj/telegram_bot/actions/workflows/verify.yml/badge.svg)](https://github.com/kj163kj/telegram_bot/actions/workflows/verify.yml)
+![Go](https://img.shields.io/badge/Backend-Go-00ADD8?logo=go&logoColor=white)
+![React](https://img.shields.io/badge/Frontend-React%2018-61DAFB?logo=react&logoColor=1a1a1a)
+![Telegram Mini App](https://img.shields.io/badge/Telegram-Mini%20App-26A5E4?logo=telegram&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Deploy-Docker%20Compose-2496ED?logo=docker&logoColor=white)
 
-确认 1Panel Docker 网络存在：
+[核心特性](#-核心特性) · [系统架构](#-系统架构) · [快速部署](#-快速部署docker-compose) · [界面预览](#-免部署界面预览) · [日常维护](#-升级与备份) · [安全特性](#-安全设计)
 
-```bash
-docker network inspect 1panel-network
+</div>
+
+---
+
+## ✨ 项目简介
+
+**nmVerify** 是一套专为 Telegram 社群打造的自托管（Self-hosted）入群验证与群管系统。
+
+新成员申请入群时，可通过 **Telegram Mini App** 或网页完成阅读群规、人机验证、题库随机作答及指定频道关注核验；入群后，系统继续提供 **AI 语义反垃圾**、**关键词/正则拦截与自动回复**、**19 类消息自动清理**、**加权防刷屏**、**定时宵禁/权限切换** 以及 **举报与申诉复核工单** 等完整治理能力。
+
+所有功能均通过一套同时适配桌面端（三栏工作台）与移动端的 Web 管理后台集中配置，无需记忆复杂的机器人命令。
+
+---
+
+## 🚀 核心特性
+
+### 🛡️ 交互式入群验证（Mini App & Web）
+- **四种验证流程自由切换**：支持 `须知 + 人机验证 + 答题`、`须知 + 人机验证`、`仅人机验证` 与 `自动批准` 模式。
+- **主流人机验证支持**：内置 **Cloudflare Turnstile**、**Google reCAPTCHA v3** 与 **hCaptcha**，可在后台随时切换。
+- **随机抽题题库**：支持全局默认题库与单群独立题库，自定义每次抽题数量、最低答对题数、验证有效期与失败冷却时间。
+- **强制关注核验**：可要求申请者先加入指定公开/私有频道或群组后再自动放行。
+- **高度可定制文案**：支持 Markdown 格式入群须知，以及带自定义按钮与变量占位符的群内/私聊欢迎语。
+
+### 🧠 AI 智能审查与精细化群管
+- **AI 上下文反垃圾**：支持接入 **OpenAI** / **Anthropic** 兼容模型，结合最近群聊上下文与自定义规则提示词识别引流、诈骗与骚扰发言，支持自动处罚或转入人工复核。
+- **关键词检测与自动回复**：支持普通关键词与正则表达式、模糊/精准匹配；命中后可执行警告、禁言、踢出、封禁，或发送支持 HTML / Markdown 与内联按钮的自动回复。
+- **全面消息管控**：
+  - **19 类消息自动删除**：按需清理入群系统消息、外部链接、贴纸、Premium 贴纸、语音、视频、转发、故事、外部引用、联系人卡片等。
+  - **反马甲与长文限制**：一键拦截以频道身份发送的消息，按字数阈值自动清理并处罚超长刷屏文本。
+  - **加权发言频率限制**：支持为文本、媒体、文件、语音、贴纸分别设置计分权重，在滑动时间窗口内精准识别并禁言刷屏账号。
+- **定时权限限制**：支持按星期与时间段（可自定义时区）自动收紧或恢复群成员的发言、媒体、投票、链接预览等 14 项细分权限。
+- **退群联动保护**：支持自定义退群提醒模板，并可开启退群后自动临时/永久封禁，防止恶意账号反复进退刷屏。
+
+### ⚖️ 群内指令与复核申诉闭环
+- **完备的群管指令集**：内置 `/mute`、`/unmute`、`/warn`、`/unwarn`、`/ban`、`/dban`（封禁并按全量/天数/条数清理历史消息）、`/kick`、`/unban` 与 `/report`（成员举报），每条指令均可独立配置可用角色与通知方式。
+- **统一工单与数据看板**：集中展示入群验证、群管处罚与 AI 审查统计趋势，内置 **复核、举报与申诉** 工单队列及异常任务追踪，所有处置全程留痕可审计。
+
+### 🖥️ 多群统一后台与个性化体验
+- **多方式安全登录**：支持 **账号密码**、**Passkey 通行密钥（WebAuthn 指纹/面容/硬件密钥）** 以及 **Telegram 官方登录 / Mini App 内免密登录**。
+- **多群分级管理**：支持群组置顶与拖拽排序、单群独立继承或覆盖全局默认配置、批量配置预览与一键下发，以及新群接入审批（防拉群保护）。
+- **品牌外观定制**：支持自定义站点名称、上传专属 Logo 与自定义网页字体，支持配置机器人群内通知定时自删。
+
+---
+
+## 🏗️ 系统架构
+
+生产环境极其轻量，仅由 **3 个应用容器** 组成，直接复用你现有的 MySQL 数据库与 HTTPS 反向代理（如 Nginx、Caddy 或 1Panel OpenResty），无需额外部署 Redis 或消息队列：
+
+```mermaid
+flowchart LR
+    User["Telegram 用户 / 管理员"] -->|"HTTPS"| Proxy["反向代理 (Nginx / Caddy / 1Panel)"]
+    TG["Telegram 官方服务器"] -->|"HTTPS Webhook"| Proxy
+
+    Proxy -->|"/ (静态页面)"| FE["telegram-verify-frontend (:80)"]
+    Proxy -->|"/api/* (业务接口)"| API["telegram-verify-api (:8000)"]
+    Proxy -->|"/webhook/* (机器人事件)"| BOT["telegram-verify-bot (:8443)"]
+
+    API --> DB[("MySQL 8.0+")]
+    BOT --> DB
+    API -.->|"配置变更即时通知"| BOT
 ```
 
-创建环境文件：
+| 服务容器 | 默认宿主机回环端口 | 职责说明 |
+| --- | --- | --- |
+| `telegram-verify-frontend` | `127.0.0.1:28080` | 提供响应式管理后台与 Telegram Mini App 入群验证前端 |
+| `telegram-verify-api` | `127.0.0.1:28000` | 处理后台管理、Passkey / Telegram 登录认证与验证答题接口 |
+| `telegram-verify-bot` | `127.0.0.1:28443` | 接收 Telegram Webhook、按群并发调度群管规则与后台定时任务 |
+
+---
+
+## 📦 快速部署（Docker Compose）
+
+### 前置准备
+1. **Docker** 与 **Docker Compose v2**
+2. **MySQL 8.0+** 数据库（已创建空库及对应账号）
+3. **已解析的域名与 HTTPS 反向代理**（Telegram Webhook 与 Mini App 均强制要求 HTTPS）
+4. 从 [@BotFather](https://t.me/BotFather) 创建的 **Telegram Bot Token**，以及任一人机验证服务（推荐免费的 [Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/)）的 Site Key 与 Secret Key
+
+### 第 1 步：配置环境变量
+
+克隆仓库并复制环境变量模板：
 
 ```bash
+git clone https://github.com/kj163kj/telegram_bot.git
+cd telegram_bot
 cp .env.docker.example .env
 ```
 
-必须填写：
+编辑 `.env` 文件，填写核心数据库与安全密钥配置：
 
 ```env
-JWT_SECRET=至少 32 字节的随机字符串
-MYSQL_HOST=1Panel-MySQL-容器名
+# 至少 32 字节的高强度随机字符串（可用 openssl rand -hex 32 生成）
+JWT_SECRET=请替换为至少32字节的随机密钥
+
+# 空数据库首次启动时自动创建的超级管理员账号（密码长度需为 16-72 字节）
+INITIAL_ADMIN_USERNAME=admin
+INITIAL_ADMIN_PASSWORD=请替换为16至72字节的强密码
+
+# MySQL 连接信息
+MYSQL_HOST=你的MySQL主机或容器名
 MYSQL_PORT=3306
 MYSQL_DATABASE=telegram_bot
 MYSQL_USER=telegram_bot
-MYSQL_PASSWORD=数据库密码
+MYSQL_PASSWORD=你的数据库密码
+
+# Docker 外部网络名称（1Panel 环境保持默认 1panel-network 即可）
 ONEPANEL_NETWORK=1panel-network
 ```
 
-Bot Token、站点 URL、Captcha 参数和 AI Key 不写在 `.env`，首次登录后台后直接配置。空数据库首次启动会创建所有表和迁移记录，并初始化：
+> [!TIP]
+> **Bot Token、公开站点 URL、人机验证密钥与 AI API Key 无需写进 `.env`**。容器启动后，直接登录网页后台通过可视化向导填写即可，保存后立即生效。
 
-```text
-INITIAL_ADMIN_USERNAME=admin
-INITIAL_ADMIN_PASSWORD=自行生成的随机密码（16-72 字节）
-```
+### 第 2 步：启动容器服务
 
-空数据库必须显式配置以上环境变量后才能启动，不再提供默认密码。已有数据库启动时会自动禁用仍使用 `admin / 123456` 的旧账号；管理员列表保留该账号供审计。
-
-密码登录按账号及连接来源限制为每分钟 10 次尝试。生产更新时建议轮换 `JWT_SECRET`，使旧后台会话失效。
-
-AI 出站请求只允许 HTTPS 443 端口，拒绝内网、保留地址、重定向及带查询参数的 URL。默认允许 `api.openai.com,api.anthropic.com`；使用自定义服务时在 `.env` 的 `AI_ALLOWED_HOSTS` 中填写逗号分隔的完整主机名（不支持通配符）。现有数据库内的模型也受出站校验保护。
-
-Telegram webhook 使用官方 `secret_token` / `X-Telegram-Bot-Api-Secret-Token` 认证。`TELEGRAM_WEBHOOK_SECRET` 可配置为 32-256 位随机字母数字及 `_`、`-`；留空时从至少 32 字节的 `JWT_SECRET` 派生独立密钥。未认证请求在解析和入队前即被拒绝。
-
-启动服务：
+如果你使用的是 **1Panel**，外部网络 `1panel-network` 已默认存在；若为纯手动 Docker 环境，请先创建对应网络（并确保若使用容器化 MySQL 时处于同一网络）：
 
 ```bash
-docker compose config
+# 非 1Panel 环境首次部署时创建外部网络（已存在可跳过）
+docker network inspect 1panel-network >/dev/null 2>&1 || docker network create 1panel-network
+
+# 构建并后台启动三个服务容器
 docker compose up -d --build --remove-orphans
 docker compose ps
 ```
 
-默认宿主机端口：
+### 第 3 步：配置 HTTPS 反向代理
 
-```env
-API_PORT=28000
-BOT_PORT=28443
-FRONTEND_PORT=28080
-```
+在你的反向代理（Nginx / Caddy / 1Panel 网站设置）中启用 HTTPS，并将以下路径转发至对应服务（请保留原始请求 URI）：
 
-这些端口只绑定 `127.0.0.1`。容器内部端口分别为 API `8000`、Bot `8443`、前端 `80`。
-
-## 反向代理
-
-1Panel 网站使用 HTTPS，并保留原始 URI：
-
+**方式 A：反向代理与本项目在同一 Docker 网络内（如 1Panel）**
 ```text
-/          -> http://telegram-verify-frontend:80
-/api/      -> http://telegram-verify-api:8000
-/webhook/  -> http://telegram-verify-bot:8443
+/          ->  http://telegram-verify-frontend:80
+/api/      ->  http://telegram-verify-api:8000
+/webhook/  ->  http://telegram-verify-bot:8443
 ```
 
-无法通过容器名访问时，使用宿主机回环端口：
-
+**方式 B：宿主机反向代理转发至本地回环端口**
 ```text
-/          -> http://127.0.0.1:28080
-/api/      -> http://127.0.0.1:28000
-/webhook/  -> http://127.0.0.1:28443
+/          ->  http://127.0.0.1:28080
+/api/      ->  http://127.0.0.1:28000
+/webhook/  ->  http://127.0.0.1:28443
 ```
 
-健康检查：
+### 第 4 步：完成网页首次配置向导
 
-```text
-GET /api/health
-GET /health
-GET telegram-verify-bot:8443/health
-```
+1. 浏览器访问 `https://你的域名/admin`，使用 `.env` 中设置的 `INITIAL_ADMIN_USERNAME` 与 `INITIAL_ADMIN_PASSWORD` 登录。
+2. 根据页面弹出的**首次配置向导**依次填入：
+   - **Telegram Bot Token**
+   - **公开站点地址**（例如 `https://verify.example.com`）
+   - **人机验证密钥**（Turnstile / reCAPTCHA v3 / hCaptcha 的 Site Key 与 Secret）
+3. 点击保存后，Bot 会自动向 Telegram 注册加密 Webhook 并开始工作。
+4. 将机器人拉入你的 Telegram 群组并赋予**管理员权限**（管理群组、删除消息、封禁用户、邀请用户/审批入群请求），在群组设置中开启**批准新成员（Approve new members）**，即可在后台「管理群」中看到该群并启用各项功能！
 
-`/metrics` 仅供容器网络和本机监控使用。`pprof` 默认关闭，需要临时诊断时设置 `ENABLE_PPROF=true`，诊断完成后立即关闭。
+---
 
-## 数据兼容
+## 👀 免部署界面预览
 
-Go 服务沿用现有 MySQL 表、管理员、Passkey、题库、验证 token、群组设置、CF 参数和 AI Key。嵌入式迁移只增加兼容表、字段和索引，不删除或重命名已有业务列。
-
-Telegram Update 先持久化到 `telegram_update_queue`，再按 chat 分片处理：同群严格有序，不同群并行。永久 Telegram 400 不重试，429 遵循 `retry_after`，网络和 5xx 最多重试 8 次，失败后进入 `failed` 状态。完成与失败记录默认保留 24 小时用于去重和排查。
-
-API 修改配置后会调用 Bot 的内部缓存失效接口；`INTERNAL_API_TOKEN` 留空时，两个服务会从 `JWT_SECRET` 派生同一个内部令牌。即使内部调用暂时失败，配置也会在 `CONFIG_CACHE_TTL` 到期后自动收敛。
-
-后台任务包括消息自删、验证超时、定时限制和 Telegram 管理员同步。任务使用 MySQL 行锁、lease 或命名锁避免多实例重复执行。
-
-## 验证与测试
-
-构建镜像时会运行 Go 测试；依赖 MySQL 的集成用例默认跳过，需按下文单独启用：
+想在正式部署前先体验管理后台的完整界面与交互？仓库内置了一个**仅限本机回环访问**的零依赖预览服务（仅需 Python 3 与前端构建产物，无需 Go、MySQL 或 Docker）：
 
 ```bash
-docker build -f Dockerfile.go -t nmverify-go .
+# 1. 构建前端静态资源（仅首次或修改前端后需要）
+cd frontend && npm ci && npm run build && cd ..
+
+# 2. 启动本地 Mock 预览服务
+python tools/preview/preview_server.py --enable-demo-login --port 5173
 ```
 
-本地使用 Go 1.27.3，与生产镜像和 CI 保持一致：
+打开浏览器访问 <http://127.0.0.1:5173/admin/login>，输入演示账号 `admin`、密码 `admin` 即可浏览全部后台功能页面。
+
+> [!NOTE]
+> 该预览脚本固定绑定 `127.0.0.1` 且打包时完全隔离在生产镜像之外，不会对线上部署造成任何影响。详情参见 [`tools/preview/README.md`](./tools/preview/README.md)。
+
+---
+
+## 🔄 升级与备份
+
+### 升级版本
+拉取最新代码后重新构建启动即可，内置数据库迁移会自动平滑补齐新增表与字段，不会破坏已有业务数据：
+
+```bash
+# 升级前请先备份 MySQL 数据库与上传资源卷
+git pull
+docker compose up -d --build --remove-orphans
+```
+
+### 数据持久化与注意事项
+- **业务数据**：全部存储在外部 MySQL 数据库中，请通过数据库常规策略定期备份。
+- **自定义外观文件**：后台上传的自定义 Logo 与字体保存在 Docker 命名卷 `appearance_uploads` 中。
+
+> [!WARNING]
+> 日常维护或重启时**切勿执行 `docker compose down -v`**，`-v` 参数会清空上传的自定义图标与字体卷。生产更新时若需强制使所有历史后台登录会话失效，可轮换 `.env` 中的 `JWT_SECRET`。
+
+---
+
+## 🔒 安全设计
+
+- **拒绝弱口令默认启动**：空数据库初始化强制校验 16–72 字节强密码，无任何硬编码默认密码；登录接口内置按账号与来源 IP 的速率限制。
+- **高强度身份认证**：原生支持 WebAuthn / Passkey 无密码硬件级登录，以及基于官方签名校验的 Telegram Login / Mini App 身份认证。
+- **Webhook 签名鉴权**：自动启用 Telegram 官方 `X-Telegram-Bot-Api-Secret-Token` 校验（可自定义 `TELEGRAM_WEBHOOK_SECRET` 或由系统从 `JWT_SECRET` 自动派生），未授权请求在入队前直接拦截。
+- **AI 出站防 SSRF 保护**：AI 审查请求仅允许通过 HTTPS `443` 端口访问白名单域名（默认 `api.openai.com,api.anthropic.com`，自建中转可通过 `.env` 中的 `AI_ALLOWED_HOSTS` 显式配置完整主机名），严禁访问内网与保留地址。
+- **本地端口隔离**：Docker Compose 暴露端口默认仅绑定 `127.0.0.1`，避免绕过反向代理直接暴露至公网。
+
+---
+
+## 🛠️ 参与开发与测试
+
+欢迎提交 Issue 反馈问题或发起 Pull Request 参与改进！
+
+<details>
+<summary>点击展开本地开发、健康检查与自动化测试指南</summary>
+
+### 目录结构
+
+```text
+├── frontend/          # React 18 + Vite 前端（管理后台与 Mini App 验证页）
+├── go-backend/        # Go 后端源码（cmd/api 管理接口与 cmd/bot 机器人引擎）
+├── tools/preview/     # 仅限本机的零依赖前端预览 Mock 服务
+├── docs/              # 运维手册、恢复指南与设计归档文档
+├── Dockerfile.go      # Go 后端多阶段构建镜像定义
+└── docker-compose.yml # 生产环境编排配置
+```
+
+### 前端本地开发与 E2E 测试
+
+```bash
+cd frontend
+npm ci
+npm run dev        # 启动本地开发服务（默认仅监听 127.0.0.1）
+npm run build      # 生产构建检查
+npm run test:e2e   # 运行桌面端与移动端 Playwright 端到端测试
+```
+
+### 后端单元测试与竞态检查
+
+后端使用 Go 1.27 构建：
 
 ```bash
 cd go-backend
 go test ./...
 go vet ./...
 go test -race ./internal/auth ./internal/bot ./internal/telegram
-go test -bench=. ./internal/bot
 ```
 
-MySQL 集成测试必须使用隔离数据库：
+如需运行依赖真实 MySQL 的集成测试，请务必指向**新建的独立测试空库**（切勿连接生产或业务数据库，并保持 `-p 1` 串行执行）：
 
 ```bash
+cd go-backend
 NMVERIFY_RUN_MYSQL_TESTS=1 go test -p 1 -count=1 ./...
 ```
 
-每次集成测试使用新建的独立测试数据库（名称以 `review_` 开头，或 CI 的
-`nmverify_integration`），并显式设置 `MYSQL_HOST`、`MYSQL_PORT`、
-`MYSQL_USER`、`MYSQL_PASSWORD` 和 `MYSQL_DATABASE`，不要使用业务数据库。
-同一次运行中的测试包会修改全局设置，必须保留 `-p 1`；并行运行不同工作树时，
-分别使用不同的测试数据库。默认 `go test ./...` 未启用 MySQL 测试时不受此限制。
-前端开发服务默认仅监听 `127.0.0.1`；确需局域网调试时再显式指定 `--host`。
+### 服务健康检查接口
 
-### 后台前端预览（本地）
+- API 存活 / 就绪检查：`GET /api/health`、`GET /health`、`GET /health/ready`
+- Bot 存活 / 就绪检查：`GET http://telegram-verify-bot:8443/health`、`GET http://telegram-verify-bot:8443/health/ready`
 
-没有 Go / MySQL / Docker 运行时也想查看管理后台界面时，可用仅限本地的预览工具：
+</details>
 
-```bash
-python tools/preview/preview_server.py --enable-demo-login
-# 打开 http://127.0.0.1:5173/admin/login ，账号密码均为 admin
-```
-
-该工具只绑定 `127.0.0.1`，演示登录默认关闭（需显式 `--enable-demo-login`），
-且不进入任何生产镜像。详见 `tools/preview/README.md`。
-`admin / admin` **仅用于本地预览，切勿在生产环境启用**；生产管理员仍由
-`INITIAL_ADMIN_PASSWORD`（16-72 字节，无默认值）初始化。
-
-## 更新与备份
-
-更新前备份 1Panel MySQL 数据库和 `appearance_uploads` Volume，然后执行：
-
-```bash
-docker compose up -d --build --remove-orphans
-docker compose logs --tail=200 api bot
-```
-
-不要对生产项目执行 `docker compose down -v`，否则会删除上传文件 Volume。数据库数据由 1Panel MySQL 独立持久化和备份。

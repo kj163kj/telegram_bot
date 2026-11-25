@@ -279,7 +279,7 @@ func (r *Runtime) configureTelegram(ctx context.Context) error {
 	}
 	commands := []map[string]string{
 		{"command": "mute", "description": "禁言回复的用户"}, {"command": "warn", "description": "警告回复的用户"},
-		{"command": "ban", "description": "封禁回复的用户"}, {"command": "dban", "description": "封禁并删除用户消息"},
+		{"command": "ban", "description": "封禁回复的用户"}, {"command": "dban", "description": "封禁回复的用户并仅删除该消息"},
 		{"command": "kick", "description": "踢出回复的用户"}, {"command": "unmute", "description": "解除用户禁言"},
 		{"command": "unban", "description": "解除用户封禁"}, {"command": "unwarn", "description": "解除用户最近一次警告"},
 		{"command": "report", "description": "举报回复的消息"},

@@ -116,7 +116,7 @@ func (r *Runtime) processMessageDeletes(ctx context.Context) error {
 		}
 		var apiErr *telegram.APIError
 		known := errors.As(err, &apiErr)
-		if err == nil || errors.Is(err, errStaleMessage) || known && apiErr.ErrorCode == 400 && strings.Contains(strings.ToLower(apiErr.Description), "message to delete not found") {
+		if err == nil || errors.Is(err, errStaleMessage) || messageAlreadyDeleted(err) {
 			if _, err := r.db.ExecContext(ctx, "DELETE FROM bot_message_delete_queue WHERE id=? AND lease_owner=?", id, r.queue.owner); err != nil {
 				return err
 			}
@@ -621,7 +621,7 @@ func (r *Runtime) applyContentAction(ctx context.Context, chatID, userID int64, 
 	case "ban":
 		return 0, r.tg.BanChatMember(ctx, chatID, userID, false)
 	case "ban_delete_all":
-		_, err := r.deleteUserMessages(ctx, chatID, userID, map[string]string{"dban_delete_mode": "all"})
+		err := r.deleteUserMessages(ctx, chatID, userID)
 		if err == nil {
 			err = r.tg.BanChatMember(ctx, chatID, userID, true)
 		}

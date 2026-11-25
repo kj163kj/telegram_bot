@@ -168,7 +168,7 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 			t.Fatalf("%s: %v", text, err)
 		}
 	}
-	for _, command := range []string{"/mute 10m spam", "/unmute", "/warn spam", "/unwarn", "/ban spam", "/unban", "/kick spam", "/dban spam"} {
+	for _, command := range []string{"/mute 10m spam", "/unmute", "/warn spam", "/unwarn", "/ban spam", "/unban", "/kick spam"} {
 		runCommand(admin, command)
 	}
 	runCommand(&User{ID: memberID, FirstName: "Reporter", Username: "fixture_reporter"}, "/report ad")
@@ -183,9 +183,46 @@ func TestMySQLModerationMatrixAndVerificationExpiry(t *testing.T) {
 	calls.Lock()
 	methods := strings.Join(calls.methods, ",")
 	calls.Unlock()
-	for _, required := range []string{"restrictChatMember", "banChatMember", "unbanChatMember", "deleteMessage", "sendMessage"} {
+	for _, required := range []string{"restrictChatMember", "banChatMember", "unbanChatMember", "sendMessage"} {
 		if !strings.Contains(methods, required) {
 			t.Fatalf("Telegram method %s was not called: %s", required, methods)
+		}
+	}
+
+	crBotExec(t, db, "UPDATE message_control_settings SET command_delete_mode='all' WHERE chat_id=?", chatID)
+	runtime.invalidateCaches(chatID)
+	mutationsSince := func(start int) (deleted []int64, bans []map[string]any) {
+		calls.Lock()
+		defer calls.Unlock()
+		for index := start; index < len(calls.methods); index++ {
+			payload := calls.payloads[index]
+			switch calls.methods[index] {
+			case "deleteMessage":
+				deleted = append(deleted, int64(payload["message_id"].(float64)))
+			case "banChatMember":
+				bans = append(bans, payload)
+			case "deleteMessages":
+				t.Fatal("dban used batch deletion")
+			}
+		}
+		return deleted, bans
+	}
+	start := len(calls.methods)
+	messageID++
+	noReply := &Message{MessageID: messageID, Chat: Chat{ID: chatID, Type: "supergroup"}, From: admin, Text: "/dban 930102"}
+	if err := runtime.handle(ctx, Update{ID: messageID, Message: noReply}); err != nil {
+		t.Fatal(err)
+	}
+	if deleted, bans := mutationsSince(start); len(deleted) != 0 || len(bans) != 0 {
+		t.Fatalf("dban without reply deleted %v, banned with %v", deleted, bans)
+	}
+	for _, mode := range []string{"count", "days", "all"} {
+		crBotExec(t, db, "UPDATE moderation_command_settings SET dban_delete_mode=? WHERE chat_id=?", mode, chatID)
+		start = len(calls.methods)
+		runCommand(admin, "/dban spam")
+		deleted, bans := mutationsSince(start)
+		if len(deleted) != 1 || deleted[0] != 7003 || len(bans) != 1 || bans[0]["revoke_messages"] != false || bans[0]["user_id"] != float64(targetID) {
+			t.Fatalf("dban with legacy setting %q deleted %v, banned with %v", mode, deleted, bans)
 		}
 	}
 

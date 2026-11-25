@@ -111,6 +111,34 @@ func TestParseTarget(t *testing.T) {
 	}
 }
 
+func TestParseDBanRequiresSameChatUserReply(t *testing.T) {
+	chat := Chat{ID: -1001, Type: "supergroup"}
+	command := Message{MessageID: 101, Chat: chat, Text: "/dban 999 spam"}
+	reply := Message{MessageID: 90, Chat: chat, From: &User{ID: 42}}
+	for name, candidate := range map[string]*Message{
+		"no reply":      nil,
+		"anonymous":     {MessageID: 90, Chat: chat, From: &User{ID: 42}, SenderChat: &chat},
+		"bot result":    {MessageID: 90, Chat: chat, From: &User{ID: 42, IsBot: true}},
+		"cross chat":    {MessageID: 90, Chat: Chat{ID: -1002}, From: &User{ID: 42}},
+		"missing ID":    {Chat: chat, From: &User{ID: 42}},
+		"self-reply ID": {MessageID: command.MessageID, Chat: chat, From: &User{ID: 42}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			message := command
+			message.ReplyToMessage = candidate
+			id, _, _, _, errText := parseTarget(&message, "dban")
+			if id != 0 || errText == "" {
+				t.Fatalf("invalid reply parsed as target %d, error=%q", id, errText)
+			}
+		})
+	}
+	command.ReplyToMessage = &reply
+	id, _, reason, _, errText := parseTarget(&command, "dban")
+	if id != reply.From.ID || reason != "999 spam" || errText != "" {
+		t.Fatalf("reply target=%d, reason=%q, error=%q", id, reason, errText)
+	}
+}
+
 func TestRoleAllowed(t *testing.T) {
 	settings := map[string]string{"ban_allowed_roles": "super_admin,admin", "report_allowed_roles": "member"}
 	if !roleAllowed(settings, "ban", "admin") || roleAllowed(settings, "ban", "member") {

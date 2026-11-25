@@ -292,12 +292,15 @@ func (r *Runtime) controlDelete(ctx context.Context, message *Message, enabled b
 }
 
 func (r *Runtime) deleteCommandMessage(ctx context.Context, message *Message) {
+	command, target := parseCommand(message.Content())
+	if command == "dban" {
+		return
+	}
 	rows, err := r.queryMaps(ctx, "SELECT command_delete_mode FROM message_control_settings WHERE chat_id=?", message.Chat.ID)
 	if err != nil || len(rows) == 0 {
 		return
 	}
 	mode := stringValue(rows[0]["command_delete_mode"])
-	command, target := parseCommand(message.Content())
 	managed := ignoredCommands[command]
 	deleteIt := mode == "all" || mode == "managed" && managed || mode == "managed_and_unaddressed" && (managed || target == "")
 	if deleteIt {

@@ -340,6 +340,7 @@ test('CR021 Escape preserves a review draft until discard and releases its claim
     return true
   })
   await page.getByRole('button', { name: /数据 查看审核状态/ }).click()
+  await page.getByRole('navigation', { name: '数据分类' }).getByRole('button', { name: /复核、举报与申诉|复核申诉/ }).click()
   await page.getByRole('button', { name: '认领处理', exact: true }).click()
   const form = page.locator('.review-queue form')
   await form.getByLabel('处理结论').fill('Unsubmitted decision')

@@ -6,7 +6,7 @@ const labels = { content: '消息审核', update: 'Telegram 更新', deletion: '
 const queryable = ['banChatMember', 'unbanChatMember', 'restrictChatMember']
 const confirmable = ['sendMessage', 'deleteMessage', 'approveChatJoinRequest', 'declineChatJoinRequest']
 
-export default function FailedTasks({ chatId }) {
+export default function FailedTasks({ chatId, embedded = false, refreshNonce = 0, onBusyChange }) {
   const [items, setItems] = useState([])
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
@@ -30,6 +30,15 @@ export default function FailedTasks({ chatId }) {
   }
   useEffect(() => { load().catch((err) => { if (err.name !== 'AbortError') setError(err.message) }); return () => request.current?.abort() }, [chatId, page])
 
+  useEffect(() => {
+    onBusyChange?.(busy)
+    return () => onBusyChange?.(false)
+  }, [busy, onBusyChange])
+
+  useEffect(() => {
+    if (refreshNonce > 0) run(() => {})
+  }, [refreshNonce])
+
   async function run(operation) {
     if (guard.current) return
     guard.current = true; setBusy(true); setError('')
@@ -46,8 +55,8 @@ export default function FailedTasks({ chatId }) {
     }
     run(() => adminApi.confirmAction(item, messageId))
   }
-  return <section className="review-queue">
-    <header className="nm-manager-toolbar"><strong>失败与待核对任务 <span className="badge warn">{total}</span></strong><button className="icon-button" title="刷新失败任务" disabled={busy || loading} onClick={() => run(load)}><RefreshCw size={16} /></button></header>
+  return <section className={embedded ? 'review-queue review-queue-embedded' : 'review-queue'}>
+    {!embedded && <header className="nm-manager-toolbar"><strong>失败与待核对任务 <span className="badge warn">{total}</span></strong><button className="icon-button" title="刷新失败任务" disabled={busy || loading} onClick={() => run(load)}><RefreshCw size={16} /></button></header>}
     {error && <p className="error-text" role="alert">{error}</p>}
     {loading && <p className="muted" role="status">正在加载…</p>}
     {!loading && !items.length && <p className="muted">暂无失败任务</p>}

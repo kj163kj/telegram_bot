@@ -5,7 +5,7 @@ import { adminApi } from '../../api.js'
 const states = [['pending', '待处理'], ['in_progress', '处理中'], ['resolved', '已处置'], ['rejected', '已驳回']]
 const actions = [['none', '记录结论'], ['warn', '警告'], ['temp_mute', '临时禁言'], ['perm_mute', '永久禁言'], ['ban', '封禁'], ['kick', '踢出'], ['delete', '删除消息'], ['delete_kick', '删除并踢出']]
 
-export default function ReviewQueue({ chatId, currentUser }) {
+export default function ReviewQueue({ chatId, currentUser, embedded = false, refreshNonce = 0, onEditingChange }) {
   const [status, setStatus] = useState('pending')
   const [items, setItems] = useState([])
   const [page, setPage] = useState(1)
@@ -44,6 +44,15 @@ export default function ReviewQueue({ chatId, currentUser }) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [editor])
 
+  useEffect(() => {
+    onEditingChange?.(Boolean(editor) || busy)
+    return () => onEditingChange?.(false)
+  }, [Boolean(editor), busy, onEditingChange])
+
+  useEffect(() => {
+    if (refreshNonce > 0 && !editor) run(load)
+  }, [refreshNonce])
+
   async function run(operation) {
     if (guard.current) return
     guard.current = true; setBusy(true); setError('')
@@ -66,8 +75,8 @@ export default function ReviewQueue({ chatId, currentUser }) {
     if (!window.confirm(close ? '归档此失败决定？已执行的动作会保留，工单将关闭。' : '重新决策？原决定会保留在审计历史中；存在成功动作或未知结果时不能重置。')) return
     await run(async () => { await adminApi.resetReviewDecision(item.id, close); await load() })
   }
-  return <section className="review-queue">
-    <header className="nm-manager-toolbar"><strong><ShieldAlert size={16} /> 复核、举报与申诉</strong><button className="icon-button" title="刷新工单" disabled={busy} onClick={() => run(load)}><RefreshCw size={16} /></button></header>
+  return <section className={embedded ? 'review-queue review-queue-embedded' : 'review-queue'}>
+    {!embedded && <header className="nm-manager-toolbar"><strong><ShieldAlert size={16} /> 复核、举报与申诉</strong><button className="icon-button" title="刷新工单" disabled={busy} onClick={() => run(load)}><RefreshCw size={16} /></button></header>}
     <nav className="dashboard-section-tabs" aria-label="工单状态">{states.map(([key, label]) => <button type="button" key={key} className={status === key ? 'active' : ''} onClick={() => { if (!editor) { setStatus(key); setPage(1) } }} disabled={busy || !!editor}>{label}</button>)}</nav>
     {error && <p className="error-text">{error}</p>}
     {loading && <p className="muted" role="status">正在加载…</p>}

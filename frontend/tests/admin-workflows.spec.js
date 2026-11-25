@@ -126,11 +126,13 @@ test('message control tolerates missing deletion types without inventing a confi
 
 test('dashboard statistics description and both tab groups fit and remain centered', async ({ page }) => {
   const reviewStatuses = []
+  let failedTaskLoads = 0
   await adminFixture(page, async (route, url) => {
     if (url.pathname.endsWith('/stats')) {
       await route.fulfill({ json: { date_from: '2026-10-04T00:00:00Z', date_to: '2026-10-11T00:00:00Z', totals: {}, moderation: {}, ai_review: {} } }); return true
     }
     if (url.pathname.endsWith('/reviews')) reviewStatuses.push(url.searchParams.get('status'))
+    if (url.pathname.endsWith('/failed-tasks')) failedTaskLoads++
     return false
   })
   await page.getByRole('button', { name: /数据 查看审核状态/ }).click()
@@ -140,9 +142,10 @@ test('dashboard statistics description and both tab groups fit and remain center
   await expect(description).toHaveCSS('border-inline-start-width', '3px')
   const states = page.getByRole('navigation', { name: '工单状态' })
   const categories = page.getByRole('navigation', { name: '数据分类' })
-  await expect(states.getByRole('button')).toHaveCount(4)
-  await expect(categories.getByRole('button')).toHaveCount(3)
-  for (const nav of [states, categories]) {
+  await expect(states).toHaveCount(0)
+  await expect(categories.getByRole('button')).toHaveCount(5)
+  await expect(categories.locator('small')).toHaveCount(0)
+  async function assertTabsFit(nav) {
     const measurements = await nav.locator('button').evaluateAll(buttons => buttons.map(button => {
       const rect = button.getBoundingClientRect(), style = getComputedStyle(button)
       return { top: rect.top, width: rect.width, fits: button.scrollWidth <= button.clientWidth, center: style.justifyContent, align: style.textAlign, whiteSpace: style.whiteSpace }
@@ -150,12 +153,24 @@ test('dashboard statistics description and both tab groups fit and remain center
     expect(new Set(measurements.map(item => Math.round(item.top))).size).toBe(1)
     for (const item of measurements) expect(item).toMatchObject({ fits: true, center: 'center', align: 'center', whiteSpace: 'nowrap' })
   }
-  await states.getByRole('button', { name: '已驳回', exact: true }).click()
-  await expect.poll(() => reviewStatuses.includes('rejected')).toBe(true)
+  await assertTabsFit(categories)
   await categories.getByRole('button', { name: /群管数据/ }).click()
   await expect(page.getByRole('heading', { name: '最近已封禁记录' })).toBeVisible()
   await categories.getByRole('button', { name: /AI 审查/ }).click()
   await expect(page.getByRole('heading', { name: '最近违规记录' })).toBeVisible()
+  expect(reviewStatuses).toEqual([])
+  expect(failedTaskLoads).toBe(0)
+  await categories.getByRole('button', { name: '复核申诉', exact: true }).click()
+  await expect(states.getByRole('button')).toHaveCount(4)
+  await assertTabsFit(states)
+  await states.getByRole('button', { name: '已驳回', exact: true }).click()
+  await expect.poll(() => reviewStatuses.includes('rejected')).toBe(true)
+  await categories.getByRole('button', { name: '失败任务', exact: true }).click()
+  await expect(page.locator('.review-queue > .muted', { hasText: '暂无失败任务' })).toBeVisible()
+  const afterOpenLoads = failedTaskLoads
+  expect(afterOpenLoads).toBeGreaterThan(0)
+  await page.getByRole('button', { name: '刷新失败任务' }).click()
+  await expect.poll(() => failedTaskLoads).toBeGreaterThan(afterOpenLoads)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: test.info().outputPath('dashboard-layout.png'), fullPage: true })
 })
@@ -281,6 +296,7 @@ test('review claim cancellation releases the persisted claim', async ({ page }) 
     return false
   })
   await page.getByRole('button', { name: /数据 查看审核状态/ }).click()
+  await page.getByRole('navigation', { name: '数据分类' }).getByRole('button', { name: /复核、举报与申诉|复核申诉/ }).click()
   await page.getByRole('button', { name: '认领处理', exact: true }).click()
   await expect(page.locator('form').getByText('工单 #21')).toBeVisible()
   await page.locator('form').getByRole('button', { name: '取消', exact: true }).click()
@@ -391,6 +407,8 @@ test('review queue empty state and tickets render on rounded cards', async ({ pa
   })
   await page.getByRole('button', { name: /数据 查看审核状态/ }).click()
   const empty = page.locator('.review-queue > .muted', { hasText: '暂无工单' })
+  await expect(empty).toHaveCount(0)
+  await page.getByRole('navigation', { name: '数据分类' }).getByRole('button', { name: /复核、举报与申诉|复核申诉/ }).click()
   await expect(empty).toHaveCSS('border-top-left-radius', '20px')
   expect(await empty.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
   filled = true

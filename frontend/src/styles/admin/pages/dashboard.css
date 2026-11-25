@@ -68,7 +68,7 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: var(--admin-space-8);
+  gap: var(--admin-space-4);
   margin: 0 8px 12px;
   padding: var(--admin-space-4);
   background: var(--nm-setting-bg, #f7f5f0);
@@ -83,8 +83,8 @@
   flex-direction: row;
   justify-content: center;
   align-items: center;
-  gap: var(--admin-space-8);
-  padding: 8px 12px;
+  gap: 5px;
+  padding: 8px 4px;
   color: var(--nm-setting-value, #5a4f3d);
   text-align: center;
   white-space: nowrap;
@@ -97,6 +97,8 @@
 }
 
 .tri-pane-shell .dashboard-section-tabs > button > svg {
+  width: 15px;
+  height: 15px;
   flex-shrink: 0;
 }
 
@@ -119,32 +121,18 @@
   background: var(--nm-link, #e8b923);
 }
 
-.tri-pane-shell .dashboard-section-tabs span {
+.tri-pane-shell .dashboard-section-tabs strong {
   min-width: 0;
-  display: grid;
-  gap: var(--admin-space-2);
-}
-
-.tri-pane-shell .dashboard-section-tabs strong,
-.tri-pane-shell .dashboard-section-tabs small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.tri-pane-shell .dashboard-section-tabs strong {
   color: inherit;
   font-size: var(--admin-font-14);
   font-weight: 500;
 }
 
-.tri-pane-shell .dashboard-section-tabs small {
-  color: inherit;
-  font-size: var(--admin-font-11-5);
-  opacity: 0.68;
-}
-
-.tri-pane-shell .dashboard-panel-view {
+.tri-pane-shell .dashboard-panel-view,
+.tri-pane-shell .dashboard-page > .review-queue-embedded {
   animation: nm-content-rise 0.24s cubic-bezier(0.17, 0.84, 0.44, 1) both;
 }
 
@@ -243,14 +231,28 @@
   opacity: 0.68;
 }
 
-@media (max-width: 520px) {
-  .tri-pane-shell .dashboard-section-tabs small {
+@media (min-width: 901px) and (max-width: 1080px) {
+  .tri-pane-shell .dashboard-section-tabs > button > svg {
     display: none;
+  }
+
+  .tri-pane-shell .dashboard-section-tabs strong {
+    font-size: var(--admin-font-13);
+  }
+}
+
+@media (max-width: 600px) {
+  .tri-pane-shell .dashboard-section-tabs {
+    gap: var(--admin-space-2);
   }
 
   .tri-pane-shell .dashboard-section-tabs > button {
     gap: var(--admin-space-4);
-    padding: var(--admin-space-8);
+    padding: 8px 2px;
+  }
+
+  .tri-pane-shell .dashboard-section-tabs > button > svg {
+    display: none;
   }
 
   .tri-pane-shell .dashboard-section-tabs strong {
@@ -267,14 +269,16 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tri-pane-shell .dashboard-panel-view {
+  .tri-pane-shell .dashboard-panel-view,
+  .tri-pane-shell .dashboard-page > .review-queue-embedded {
     animation: none;
   }
 }
 
 @media (max-width: 900px) and (prefers-reduced-motion: reduce) {
 
-  .tri-pane-shell .dashboard-panel-view {
+  .tri-pane-shell .dashboard-panel-view,
+  .tri-pane-shell .dashboard-page > .review-queue-embedded {
     animation: none;
   }
 }
@@ -309,12 +313,28 @@
   border-radius: var(--admin-radius-20);
 }
 
+.admin-shell.tri-pane-shell .dashboard-page .review-queue > article.nm-question-item {
+  margin-inline: 8px;
+}
+
+.admin-shell.tri-pane-shell .dashboard-page .review-queue > form.nm-form-list {
+  margin: 0 8px 12px;
+  padding: var(--admin-space-16);
+  gap: var(--admin-space-12);
+}
+
+.admin-shell.tri-pane-shell .dashboard-page .review-queue > footer.button-row,
+.admin-shell.tri-pane-shell .dashboard-page .review-queue > .error-text {
+  margin: 0 8px 12px;
+}
+
 .admin-shell.tri-pane-shell .review-queue > article.nm-question-item:first-of-type {
   border-top-left-radius: var(--admin-radius-20);
   border-top-right-radius: var(--admin-radius-20);
 }
 
 .admin-shell.tri-pane-shell .review-queue > article.nm-question-item:last-of-type {
+  margin-bottom: 12px;
   border-bottom: 0;
   border-bottom-right-radius: var(--admin-radius-20);
   border-bottom-left-radius: var(--admin-radius-20);

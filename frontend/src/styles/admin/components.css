@@ -2780,7 +2780,7 @@
   --admin-muted: var(--admin-secondary-text);
   --nm-setting-value: var(--admin-secondary-text);
 }
-.admin-shell.tri-pane-shell :is(.muted, .admin-brand small, .group-link small, .pane-header p, .nm-feature-text p, .setting-copy small, .setting-value, .nm-form-item small, .nm-empty-state p, .nm-setting-sheet-header p, .setting-sheet header p, .dashboard-section-tabs small, .log-detail-pill strong),
+.admin-shell.tri-pane-shell :is(.muted, .admin-brand small, .group-link small, .pane-header p, .nm-feature-text p, .setting-copy small, .setting-value, .nm-form-item small, .nm-empty-state p, .nm-setting-sheet-header p, .setting-sheet header p, .log-detail-pill strong),
 .admin-auth-shell.verify-shell :is(.muted, .setup-header p, .setup-section-title small, .setup-field small, .setup-note, .setup-provider-copy small) {
   color: var(--admin-secondary-text);
   opacity: 1;

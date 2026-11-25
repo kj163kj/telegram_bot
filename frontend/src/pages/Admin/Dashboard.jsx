@@ -10,6 +10,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   TimerOff,
+  TriangleAlert,
   UserRoundX,
   VolumeX,
   X
@@ -36,6 +37,10 @@ export default function Dashboard({ chatId = 0, group, currentUser }) {
   const [section, setSection] = useState('verification')
   const [selectedMetric, setSelectedMetric] = useState('banned')
   const [selectedAiStatus, setSelectedAiStatus] = useState('violation')
+  const [reviewRefreshNonce, setReviewRefreshNonce] = useState(0)
+  const [reviewLocked, setReviewLocked] = useState(false)
+  const [taskRefreshNonce, setTaskRefreshNonce] = useState(0)
+  const [taskLocked, setTaskLocked] = useState(false)
   const [stats, setStats] = useState(null)
   const [pending, setPending] = useState([])
   const [busy, setBusy] = useState(false)
@@ -85,12 +90,11 @@ export default function Dashboard({ chatId = 0, group, currentUser }) {
   const aiReview = stats?.ai_review || {}
   const aiRecent = aiReview.recent?.[selectedAiStatus] || []
   const selectedAiMeta = aiReviewMetrics.find((item) => item.key === selectedAiStatus) || aiReviewMetrics[1]
+  const sectionLocked = (section === 'reviews' && reviewLocked) || (section === 'failed_tasks' && taskLocked)
 
   return (
     <div className="admin-page dashboard-page">
       <p className="nm-section-description">统计范围：{stats?.date_from ? new Date(stats.date_from).toLocaleDateString('zh-CN') : '最近 7 天'} 至 {stats?.date_to ? new Date(stats.date_to).toLocaleDateString('zh-CN') : '现在'}</p>
-      <ReviewQueue key={`reviews:${chatId}`} chatId={chatId} currentUser={currentUser} />
-      <FailedTasks key={`tasks:${chatId}`} chatId={chatId} />
       <header className="nm-manager-toolbar">
         <div className="nm-manager-title">
           <span className="nm-manager-mini-icon"><BarChart3 size={16} /></span>
@@ -99,22 +103,41 @@ export default function Dashboard({ chatId = 0, group, currentUser }) {
             <small>{group?.title || '全部群组'} · {sectionLabel(section)}</small>
           </span>
         </div>
-        <button className="icon-button nm-toolbar-icon-button" onClick={load} title="刷新"><RefreshCw size={18} /></button>
+        <button
+          className="icon-button nm-toolbar-icon-button"
+          disabled={sectionLocked}
+          onClick={() => {
+            if (section === 'reviews') setReviewRefreshNonce((value) => value + 1)
+            else if (section === 'failed_tasks') setTaskRefreshNonce((value) => value + 1)
+            else load()
+          }}
+          title={section === 'reviews' ? '刷新工单' : section === 'failed_tasks' ? '刷新失败任务' : '刷新'}
+        >
+          <RefreshCw size={18} />
+        </button>
       </header>
       {error && <p className="error-text">{error}</p>}
 
       <nav className="dashboard-section-tabs" aria-label="数据分类">
-        <button className={section === 'verification' ? 'active' : ''} type="button" onClick={() => setSection('verification')}>
+        <button className={section === 'verification' ? 'active' : ''} type="button" disabled={sectionLocked && section !== 'verification'} onClick={() => setSection('verification')}>
           <ShieldCheck size={17} />
-          <span><strong>入群验证</strong><small>申请、通过与失败</small></span>
+          <strong>入群验证</strong>
         </button>
-        <button className={section === 'moderation' ? 'active' : ''} type="button" onClick={() => setSection('moderation')}>
+        <button className={section === 'moderation' ? 'active' : ''} type="button" disabled={sectionLocked && section !== 'moderation'} onClick={() => setSection('moderation')}>
           <Ban size={17} />
-          <span><strong>群管数据</strong><small>封禁、踢出与禁言</small></span>
+          <strong>群管数据</strong>
         </button>
-        <button className={section === 'ai_review' ? 'active' : ''} type="button" onClick={() => setSection('ai_review')}>
+        <button className={section === 'ai_review' ? 'active' : ''} type="button" disabled={sectionLocked && section !== 'ai_review'} onClick={() => setSection('ai_review')}>
           <BrainCircuit size={17} />
-          <span><strong>AI 审查</strong><small>识别、置信度与处置</small></span>
+          <strong>AI 审查</strong>
+        </button>
+        <button className={section === 'reviews' ? 'active' : ''} type="button" disabled={sectionLocked && section !== 'reviews'} onClick={() => setSection('reviews')}>
+          <ShieldAlert size={17} />
+          <strong>复核申诉</strong>
+        </button>
+        <button className={section === 'failed_tasks' ? 'active' : ''} type="button" disabled={sectionLocked && section !== 'failed_tasks'} onClick={() => setSection('failed_tasks')}>
+          <TriangleAlert size={17} />
+          <strong>失败任务</strong>
         </button>
       </nav>
 
@@ -134,13 +157,30 @@ export default function Dashboard({ chatId = 0, group, currentUser }) {
           selectedMeta={selectedMetricMeta}
           onSelect={setSelectedMetric}
         />
-      ) : (
+      ) : section === 'ai_review' ? (
         <AiReviewPanel
           data={aiReview}
           recent={aiRecent}
           selected={selectedAiStatus}
           selectedMeta={selectedAiMeta}
           onSelect={setSelectedAiStatus}
+        />
+      ) : section === 'reviews' ? (
+        <ReviewQueue
+          key={`reviews:${chatId}`}
+          chatId={chatId}
+          currentUser={currentUser}
+          embedded
+          refreshNonce={reviewRefreshNonce}
+          onEditingChange={setReviewLocked}
+        />
+      ) : (
+        <FailedTasks
+          key={`tasks:${chatId}`}
+          chatId={chatId}
+          embedded
+          refreshNonce={taskRefreshNonce}
+          onBusyChange={setTaskLocked}
         />
       )}
     </div>
@@ -350,7 +390,9 @@ function sectionLabel(section) {
   return {
     verification: '入群验证',
     moderation: '群管数据',
-    ai_review: 'AI 审查'
+    ai_review: 'AI 审查',
+    reviews: '复核、举报与申诉',
+    failed_tasks: '失败与待核对任务'
   }[section] || '数据统计'
 }
 

@@ -366,8 +366,7 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 		return nil
 	}
 	groupText := render(firstNonEmpty(settings["group_welcome_message"], "你好 {username} 欢迎进入 {group_name}，请在 {token_expires} 内点击下方按钮在私聊中完成身份验证，否则您将被封禁 {cooldown}。"), templateValues(event.From, event.Chat.Title, map[string]any{"token_expires": fmt.Sprintf("%d 分钟", expires), "cooldown": fmt.Sprintf("%d 分钟", cooldownMinutes)}))
-	me, _ := r.tg.GetMe(ctx)
-	username := stringValue(me["username"])
+	username, _ := r.botUsername(ctx)
 	markup := groupVerificationMarkup(username, token, event.From.ID, event.Chat.ID)
 	sent, sendErr := r.tg.SendMessage(ctx, event.Chat.ID, groupText, map[string]any{"parse_mode": "HTML", "reply_markup": markup})
 	if sendErr == nil {
@@ -593,8 +592,8 @@ func (r *Runtime) handleCommand(ctx context.Context, message *Message) error {
 		return nil
 	}
 	if target != "" {
-		me, _ := r.tg.GetMe(ctx)
-		if !strings.EqualFold(target, stringValue(me["username"])) {
+		username, _ := r.botUsername(ctx)
+		if !strings.EqualFold(target, username) {
 			return nil
 		}
 	}
@@ -615,8 +614,8 @@ func (r *Runtime) recognizesCommand(ctx context.Context, text string) bool {
 	if target == "" {
 		return true
 	}
-	me, err := r.tg.GetMe(ctx)
-	return err == nil && strings.EqualFold(target, stringValue(me["username"]))
+	username, err := r.botUsername(ctx)
+	return err == nil && strings.EqualFold(target, username)
 }
 
 func parseCommand(text string) (string, string) {

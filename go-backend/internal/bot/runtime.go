@@ -48,6 +48,7 @@ type Runtime struct {
 	configuredSite      string
 	groupTouchMu        sync.Mutex
 	groupTouches        map[int64]time.Time
+	identity            botIdentity
 }
 
 func NewRuntime(cfg config.Config, db *database.DB, data *store.Store) *Runtime {
@@ -300,6 +301,8 @@ func (r *Runtime) configureTelegram(ctx context.Context) error {
 	r.configuredToken = token
 	r.configuredSite = site
 	r.configMu.Unlock()
+	// A new token can belong to a different Bot; resolve the username again.
+	r.forgetBotIdentity()
 	return nil
 }
 

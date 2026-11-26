@@ -32,6 +32,7 @@ export default function SpamFilterManager({ chatId = 0, group }) {
     keyword_gate_keywords: ''
   })
   const [rules, setRules] = useState([])
+  const [outage, setOutage] = useState(null)
   const [editor, setEditor] = useState(null)
   const [settingEditor, setSettingEditor] = useState(null)
   const [error, setError] = useState('')
@@ -40,6 +41,7 @@ export default function SpamFilterManager({ chatId = 0, group }) {
     const data = await adminApi.spamFilter(chatId)
     setSettings(data.settings || {})
     setRules(data.rules || [])
+    setOutage(data.ai_outage || null)
   }
 
   useEffect(() => {
@@ -100,6 +102,7 @@ export default function SpamFilterManager({ chatId = 0, group }) {
         <span className={settings.enabled ? 'badge pass' : 'badge fail'}>{settings.enabled ? '已启用' : '已停用'}</span>
       </header>
       {error && <p className="error-text">{error}</p>}
+      {outage && <p className="error-text" role="status">AI 不可用：自 {formatOutageTime(outage.started_at)} 起已有 {outage.failed_checks} 次检查未经 AI 审核，消息直接放行。最近错误：{outage.last_error}</p>}
       <section className="settings-list spam-setting-list">
         <SettingRow icon={Power} title="识别开关" description="开启后 Bot 会使用当前启用 AI 模型检测消息" value={settings.enabled ? '已启用' : '已停用'} toggle active={!!settings.enabled} onClick={() => toggleSetting('enabled')} />
         <SettingRow icon={Bot} title="识别机器人发言" description="开启后，机器人发送的文字消息也会进入 AI 审查" value={settings.include_bots ? '已开启' : '已关闭'} toggle active={!!settings.include_bots} onClick={() => toggleSetting('include_bots')} />
@@ -251,4 +254,11 @@ function keywordGateModeLabel(value) {
 function keywordSummary(value) {
   const count = String(value || '').split(/[\r\n,，;；]+/).map((item) => item.trim()).filter(Boolean).length
   return count ? `${count} 个关键词` : '未设置'
+}
+
+function formatOutageTime(value) {
+  if (!value) return ''
+  const text = String(value)
+  const parsed = new Date(text.includes('T') ? text : text.replace(' ', 'T') + 'Z')
+  return Number.isNaN(parsed.getTime()) ? text : parsed.toLocaleString('zh-CN', { hour12: false })
 }

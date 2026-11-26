@@ -39,7 +39,7 @@ const aiResultOptions = [
   ['clean', '正常'],
   ['violation', '违规'],
   ['uncertain', '待复核'],
-  ['error', '错误']
+  ['error', 'AI 不可用']
 ]
 const aiTypeOptions = [
   ['aff', 'AFF'],

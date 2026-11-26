@@ -111,7 +111,16 @@ func (s *Server) getSpamFilter(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	webutil.JSON(w, http.StatusOK, map[string]any{"settings": settings, "rules": rules, "admins": admins})
+	outages, err := s.store.QueryMaps(r.Context(), "SELECT id,chat_id,started_at,last_failed_at,failed_checks,last_error FROM ai_review_outages WHERE open_chat_id=?", chatID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	var outage any
+	if len(outages) > 0 {
+		outage = outages[0]
+	}
+	webutil.JSON(w, http.StatusOK, map[string]any{"settings": settings, "rules": rules, "admins": admins, "ai_outage": outage})
 }
 
 func (s *Server) saveSpamFilterSettings(w http.ResponseWriter, r *http.Request) {

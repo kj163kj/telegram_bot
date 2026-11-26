@@ -76,7 +76,13 @@ func (s *Server) listReviews(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	webutil.JSON(w, 200, map[string]any{"items": items, "total": total, "page": page, "page_size": pageSize, "pages": maxInt((total+pageSize-1)/pageSize, 1)})
+	// Open AI outages are shown beside the queue, never as review items.
+	outages, err := s.store.QueryMaps(r.Context(), "SELECT id,chat_id,started_at,last_failed_at,failed_checks,last_error FROM ai_review_outages WHERE resolved_at IS NULL"+scope+" ORDER BY started_at DESC LIMIT 50", args...)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	webutil.JSON(w, 200, map[string]any{"items": items, "total": total, "page": page, "page_size": pageSize, "pages": maxInt((total+pageSize-1)/pageSize, 1), "ai_outages": outages})
 }
 
 // A failed decision with no completed or unknown external steps may be revised.

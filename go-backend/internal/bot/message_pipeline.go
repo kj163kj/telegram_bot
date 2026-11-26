@@ -2,6 +2,7 @@ package bot
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -646,10 +648,12 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 	}
 	result, err := r.callAI(ctx, text, aiInput)
 	if err != nil {
-		_ = r.logAI(ctx, message, text, map[string]any{"status": "error", "error": err.Error()})
-		_ = r.createSafetyReview(ctx, fmt.Sprintf("ai-error:%d:%d", message.Chat.ID, time.Now().Unix()/300), message.Chat.ID, 0, 0, "system", "AI 审核暂不可用："+err.Error(), "")
+		// The message passes unreviewed. Record an outage, not a manual review.
+		_ = r.logAI(ctx, message, text, map[string]any{"status": "error", "ai_unavailable": true, "error": err.Error()})
+		r.noteAIUnavailable(ctx, message.Chat.ID, err)
 		return false, nil
 	}
+	r.noteAIAvailable(ctx, message.Chat.ID)
 	status := stringValue(result["status"])
 	if err := r.checkMessageCurrent(ctx); err != nil {
 		return true, err
@@ -663,6 +667,7 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 	if !valid || math.IsNaN(confidence) || confidence < 0 || confidence > 1 || (status != "violation" && status != "uncertain") {
 		result["status"] = "uncertain"
 		result["reason"] = "invalid model result"
+		result["review_reason"] = reviewInvalidResult
 		return true, r.createAIReview(ctx, message, text, result)
 	}
 	if status == "violation" && rule != nil && confidence >= 0.90 {
@@ -679,12 +684,14 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 		freshRules = topicRules(freshRules, message.MessageThreadID)
 		if mustJSON(freshSettings) != mustJSON(settings) || mustJSON(freshRules) != mustJSON(bundle) {
 			result["reason"] = "审核期间策略已变化"
+			result["review_reason"] = reviewPolicyChanged
 			return true, r.createAIReview(ctx, message, text, result)
 		}
 		if enabled, err := r.groupEnabled(ctx, message.Chat.ID); err != nil || !enabled {
 			return true, err
 		}
 		if !r.mayPunish(ctx, message.Chat.ID, message.From.ID) {
+			result["review_reason"] = reviewProtectedSender
 			return true, r.createAIReview(ctx, message, text, result)
 		}
 		deleted, deleteErr := r.deleteModeratedMessage(ctx, message.Chat.ID, message.MessageID)
@@ -700,6 +707,14 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 		r.sendAIReply(ctx, message, settings, rule, result)
 		_ = r.logAI(ctx, message, text, map[string]any{"status": status, "message_deleted": deleted, "action": rule["action"], "type_key": result["type_key"], "confidence": result["confidence"]})
 		return true, nil
+	}
+	switch {
+	case status == "uncertain":
+		result["review_reason"] = reviewUncertain
+	case rule == nil:
+		result["review_reason"] = reviewUnknownType
+	default:
+		result["review_reason"] = reviewLowConfidence
 	}
 	return true, r.createAIReview(ctx, message, text, result)
 }
@@ -728,9 +743,11 @@ func (r *Runtime) spamRules(ctx context.Context, chatID int64) ([]map[string]any
 func (r *Runtime) aiMatch(ctx context.Context, message *Message, text string, row map[string]any) (bool, error) {
 	result, err := r.callAI(ctx, text, []map[string]any{row})
 	if err != nil {
-		_ = r.logAI(ctx, message, text, map[string]any{"status": "error", "error": err.Error()})
+		_ = r.logAI(ctx, message, text, map[string]any{"status": "error", "ai_unavailable": true, "error": err.Error()})
+		r.noteAIUnavailable(ctx, message.Chat.ID, err)
 		return false, nil
 	}
+	r.noteAIAvailable(ctx, message.Chat.ID)
 	if err := r.checkMessageCurrent(ctx); err != nil {
 		return false, err
 	}
@@ -738,6 +755,10 @@ func (r *Runtime) aiMatch(ctx context.Context, message *Message, text string, ro
 	confidence, confident := result["confidence"].(float64)
 	if !valid || matched && (!confident || math.IsNaN(confidence) || confidence < 0.90 || confidence > 1) {
 		result["status"] = "uncertain"
+		result["review_reason"] = reviewInvalidResult
+		if valid && confident && !math.IsNaN(confidence) && confidence >= 0 && confidence < 0.90 {
+			result["review_reason"] = reviewLowConfidence
+		}
 		return false, r.createAIReview(ctx, message, text, result)
 	}
 	return matched, nil
@@ -821,31 +842,90 @@ func (r *Runtime) performAI(ctx context.Context, text string, rules any, item ma
 		return nil, err
 	}
 	defer resp.Body.Close()
+	raw, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// Relays usually explain an error in the body; keep a redacted excerpt.
+		body := string(raw)
+		if key := stringValue(item["api_key"]); key != "" {
+			body = strings.ReplaceAll(body, key, "[redacted]")
+		}
+		if detail := aiSnippet(body, 300); detail != "" {
+			return nil, fmt.Errorf("AI returned %s: %s", resp.Status, detail)
+		}
 		return nil, fmt.Errorf("AI returned %s", resp.Status)
 	}
-	content := ""
-	if stream {
-		content, err = parseAIStream(resp.Body)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-		if readErr != nil {
-			return nil, readErr
-		}
-		content, err = parseAIEnvelope(raw)
-		if err != nil {
-			return nil, err
-		}
+	if readErr != nil {
+		return nil, readErr
 	}
-	content = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(content), "```json"), "```"))
-	var result map[string]any
-	if err := json.Unmarshal([]byte(content), &result); err != nil {
+	content, err := aiReplyContent(raw, stream)
+	if err != nil {
 		return nil, err
 	}
-	return result, nil
+	required := "status"
+	if matcher {
+		required = "match"
+	}
+	return extractAIJSON(content, required)
+}
+
+// aiReplyContent reads the model text from an SSE stream or a JSON envelope.
+// Some relays ignore the requested mode, so either form is accepted.
+func aiReplyContent(raw []byte, stream bool) (string, error) {
+	sse := bytes.Contains(raw, []byte("data:"))
+	if stream && sse {
+		if content, err := parseAIStream(bytes.NewReader(raw)); err != nil || strings.TrimSpace(content) != "" {
+			return content, err
+		}
+	}
+	if content, err := parseAIEnvelope(raw); err == nil && strings.TrimSpace(content) != "" {
+		return content, nil
+	}
+	if !stream && sse {
+		if content, err := parseAIStream(bytes.NewReader(raw)); err == nil && strings.TrimSpace(content) != "" {
+			return content, nil
+		}
+	}
+	if detail := aiSnippet(string(raw), 200); detail != "" {
+		return "", fmt.Errorf("AI 回复中没有可读内容：%s", detail)
+	}
+	return "", fmt.Errorf("AI 回复为空")
+}
+
+var aiThinkingRE = regexp.MustCompile(`(?is)<think(?:ing)?>.*?</think(?:ing)?>`)
+
+// extractAIJSON returns the model's JSON object even when it is wrapped in
+// prose, reasoning tags or code fences. The last object carrying the required
+// key is the answer; earlier ones may be quoted examples.
+func extractAIJSON(content, required string) (map[string]any, error) {
+	text := strings.TrimSpace(aiThinkingRE.ReplaceAllString(content, ""))
+	text = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(text, "```json"), "```"))
+	var result map[string]any
+	if json.Unmarshal([]byte(text), &result) == nil && result != nil {
+		if _, ok := result[required]; ok {
+			return result, nil
+		}
+	}
+	for end := len(text); end > 0; {
+		start := strings.LastIndex(text[:end], "{")
+		if start < 0 {
+			break
+		}
+		var candidate map[string]any
+		if json.NewDecoder(strings.NewReader(text[start:])).Decode(&candidate) == nil {
+			if _, ok := candidate[required]; ok {
+				return candidate, nil
+			}
+		}
+		end = start
+	}
+	if detail := aiSnippet(content, 200); detail != "" {
+		return nil, fmt.Errorf("AI 回复不是有效 JSON：%s", detail)
+	}
+	return nil, fmt.Errorf("AI 回复为空")
+}
+
+func aiSnippet(value string, limit int) string {
+	return truncate(strings.Join(strings.Fields(value), " "), limit)
 }
 
 func parseAIEnvelope(raw []byte) (string, error) {

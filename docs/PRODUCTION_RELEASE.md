@@ -1,6 +1,66 @@
-# Production Release: 2026-11-07
+# Production Release: 2026-11-26
 
-## Latest Release: CR-001–CR-022 Review Fixes
+## Latest Release: Command Response Latency
+
+Application revision: `3f9d843ab9d7517b203f3f93f615f09b1136a5eb`.
+Cutover at `2026-11-26T15:11:05Z` (23:11:05 Asia/Shanghai) on
+`vps-hk-vpstown.091014.xyz:22` at `/opt/1panel/docker/compose/telegram_bot`,
+at the owner's request. The previous running revision was `6c17c98`
+(released 2026-11-25, migration 040; backup `backups/release-20261125-6c17c98`).
+
+Included since `6c17c98`: the reply-only `/dban` fixes (`d818567`, `3c3df79`,
+`69e97a0`) and the command latency work (`79ba0f5`, `9728f57`, `3bf97cf`,
+`3f9d843`): immediate queue dispatch, a cached Bot username, and fewer
+sequential member lookups before command replies. Locked rechecks before
+Telegram mutations are unchanged. No migration, Compose, Dockerfile or
+environment change; schema stays at 40.
+
+Running images:
+
+- API and Bot: `nmverify-go:release-20261126-3f9d843`,
+  `sha256:1aa7d3a3b292476b2daf659046820dd2c83e86d546191bfe3d6e554610f20d9b`.
+- Frontend: `nmverify-frontend:release-20261126-3f9d843`,
+  `sha256:a599c8665912ccaf2076627c5878d0af67347bb58a01075eda8e17090c487613`.
+- Compose aliases point to these images; all three containers carry
+  `org.opencontainers.image.revision=3f9d843ab9d7517b203f3f93f615f09b1136a5eb`.
+
+The production source tree uses CRLF line endings. The release and baseline
+archives were generated with `core.autocrlf=true`, so all 20 release files
+matched the deployed baseline byte for byte before they were promoted.
+
+Backups and evidence (root-only):
+`/opt/1panel/docker/compose/telegram_bot/backups/release-20261126-3f9d843`.
+It holds a single-transaction SQL dump (60 tables, 7 triggers, matching the live
+schema), source and environment backups, uploads, the three previous images
+(`nmverify-rollback-*:20261126-6c17c98` and `previous-images.tar.gz`), checksum
+manifests, cutover state, readiness and metrics snapshots, and
+`release-verification.json`.
+
+Validation:
+
+- CI for `3f9d843` passed Go/MySQL tests, race, vet, frontend build and all 84
+  browser checks (one flaky `CR021` Escape-dialog check passed on rerun):
+  https://github.com/kj163kj/telegram_bot/actions/runs/45832911155 .
+- Both images built on the server; the Go image ran its test suite.
+- Cutover took 14 seconds. API, Bot and frontend became healthy with zero
+  restarts; API and Bot readiness reported the database ready; no ERROR-level
+  entries or panics. Existing historical verification-expiry retry warnings
+  continue, as after the previous release.
+- Public frontend and `/api/health` returned 200; anonymous admin access and an
+  unsigned webhook returned 401; four public JS/CSS assets matched the new
+  frontend container.
+- Real updates (a group message and a join request) were processed after the
+  cutover. Failed updates (36), unknown external actions (228) and failed
+  deletions (10) were unchanged and were not retried or cleared.
+- No Telegram test messages or acceptance punishments were performed.
+
+Application-image rollback (no schema change to reverse):
+
+```sh
+bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261126-3f9d843/rollback.sh
+```
+
+## Previous Release: CR-001–CR-022 Review Fixes
 
 Application revision: `7a77056df542b248aff4582817cf4316d0b9474e`.
 Released at `2026-11-07T06:09:20Z` (14:09:20 Asia/Shanghai).

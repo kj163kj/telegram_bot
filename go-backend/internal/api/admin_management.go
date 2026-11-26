@@ -96,7 +96,7 @@ func (s *Server) getSpamFilter(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	settings, err := s.store.QueryMap(r.Context(), "SELECT version,chat_id, enabled, use_context, context_length, reply_text, include_bots, keyword_gate_mode, keyword_gate_keywords FROM spam_filter_settings WHERE chat_id = ?", chatID)
+	settings, err := s.store.QueryMap(r.Context(), "SELECT version,chat_id, enabled, use_context, context_length, reply_text, include_bots, skip_admins, keyword_gate_mode, keyword_gate_keywords FROM spam_filter_settings WHERE chat_id = ?", chatID)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -143,8 +143,8 @@ func (s *Server) saveSpamFilterSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	_, err = s.rowExec(r, "spam_filter_settings", "chat_id", chatID, `
-UPDATE spam_filter_settings SET enabled=?, use_context=?, context_length=?, reply_text=?, include_bots=?, keyword_gate_mode=?, keyword_gate_keywords=? WHERE chat_id=?`,
-		boolAny(payload["enabled"]), boolDefault(payload["use_context"], true), boundedAny(payload["context_length"], 5, 0, 30), truncate(stringValue(payload["reply_text"]), 4096), boolAny(payload["include_bots"]), mode, truncate(stringValue(payload["keyword_gate_keywords"]), 4096), chatID)
+UPDATE spam_filter_settings SET enabled=?, use_context=?, context_length=?, reply_text=?, include_bots=?, skip_admins=?, keyword_gate_mode=?, keyword_gate_keywords=? WHERE chat_id=?`,
+		boolAny(payload["enabled"]), boolDefault(payload["use_context"], true), boundedAny(payload["context_length"], 5, 0, 30), truncate(stringValue(payload["reply_text"]), 4096), boolAny(payload["include_bots"]), boolDefault(payload["skip_admins"], true), mode, truncate(stringValue(payload["keyword_gate_keywords"]), 4096), chatID)
 	if err != nil {
 		configurationError(w, err)
 		return

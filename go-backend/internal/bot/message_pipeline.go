@@ -610,7 +610,10 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 	if gate == "blacklist" && !matched {
 		return false, nil
 	}
-	if !message.From.IsBot && isChatAdmin(ctx, r.tg, message.Chat.ID, message.From.ID) {
+	// Group admins are skipped unless the group opts in. A reviewed admin is
+	// still never punished automatically: mayPunish below routes a violation to
+	// manual review instead.
+	if skipAdminsInAIReview(settings) && !message.From.IsBot && isChatAdmin(ctx, r.tg, message.Chat.ID, message.From.ID) {
 		return false, nil
 	}
 	bundle, err := r.spamRules(ctx, message.Chat.ID)
@@ -1034,4 +1037,11 @@ func jsonSettingBool(value, key string) bool {
 		return false
 	}
 	return boolValue(data[key])
+}
+
+// skipAdminsInAIReview reports whether group admins bypass AI review. Missing
+// values keep the historical default of skipping them.
+func skipAdminsInAIReview(settings map[string]string) bool {
+	value, ok := settings["skip_admins"]
+	return !ok || strings.TrimSpace(value) == "" || truthy(value)
 }

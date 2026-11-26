@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Bot, BrainCircuit, Clock3, ListFilter, MessageSquareReply, Power, ShieldAlert, Tags, X } from 'lucide-react'
+import { Bot, BrainCircuit, Clock3, ListFilter, MessageSquareReply, Power, ShieldAlert, ShieldCheck, Tags, X } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 
@@ -27,6 +27,7 @@ export default function SpamFilterManager({ chatId = 0, group }) {
     context_length: 5,
     reply_text: '',
     include_bots: 0,
+    skip_admins: 1,
     keyword_gate_mode: 'off',
     keyword_gate_keywords: ''
   })
@@ -102,6 +103,7 @@ export default function SpamFilterManager({ chatId = 0, group }) {
       <section className="settings-list spam-setting-list">
         <SettingRow icon={Power} title="识别开关" description="开启后 Bot 会使用当前启用 AI 模型检测消息" value={settings.enabled ? '已启用' : '已停用'} toggle active={!!settings.enabled} onClick={() => toggleSetting('enabled')} />
         <SettingRow icon={Bot} title="识别机器人发言" description="开启后，机器人发送的文字消息也会进入 AI 审查" value={settings.include_bots ? '已开启' : '已关闭'} toggle active={!!settings.include_bots} onClick={() => toggleSetting('include_bots')} />
+        <SettingRow icon={ShieldCheck} title="跳过管理员发言" description="开启时群管理员和群主的消息不进入 AI 审查；关闭后也会送审，命中违规转入人工复核，不会自动处罚管理员" value={settings.skip_admins ? '已开启' : '已关闭'} toggle active={!!settings.skip_admins} onClick={() => toggleSetting('skip_admins')} />
         <SettingRow icon={BrainCircuit} title="使用上下文" description="把最近消息一起交给 AI 提高准确性" value={settings.use_context ? '已开启' : '已关闭'} toggle active={!!settings.use_context} onClick={() => toggleSetting('use_context')} />
         <SettingRow icon={Clock3} title="上下文长度" description="最多读取最近多少条消息，范围 0-30" value={`${settings.context_length || 0} 条`} onClick={() => setSettingEditor({ key: 'context_length', title: '上下文长度', type: 'number' })} />
         <SettingRow

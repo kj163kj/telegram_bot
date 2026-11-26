@@ -1,6 +1,38 @@
 # Production Release: 2026-11-26
 
-## Latest Release: Command Response Latency
+## Latest Release: AI Review Admin Bypass Switch
+
+Application revision: `d85af9228f0c18eb40c4045344523bfd22d5abe7`.
+Cutover at `2026-11-26T16:20:19Z` (2026-11-27 00:20:19 Asia/Shanghai) at the
+owner's request; previous revision `3f9d843`.
+
+Adds the per-group "跳过管理员发言" switch to AI review settings. Migration 041
+adds `spam_filter_settings.skip_admins TINYINT NOT NULL DEFAULT 1`, so every
+group keeps skipping admins until the switch is turned off. Reviewed admins are
+never punished automatically; violations go to manual review.
+
+- Images: `nmverify-go:release-20261126-d85af92`
+  (`sha256:794b59c56cc35d0b00ab36553f0789df36d7e80b5f4926b1b4d706c1aa004a40`) and
+  `nmverify-frontend:release-20261126-d85af92`
+  (`sha256:a72593af87a95660fcfb1f848cb96d80fe50388f83ad2e6ef850ccdc2a3618fc`).
+- Rehearsal: the fresh dump was restored into a disposable MySQL 8.4.6 on an
+  internal-only network with the production application grants; the new API
+  applied 041, all 6 settings rows read `skip_admins=1`, table count stayed 60.
+  The disposable containers and network were removed.
+- Cutover took 15 seconds; schema is at 41 and the live column matches the
+  rehearsal. All services healthy with zero restarts and no ERROR entries;
+  readiness passed; failed updates (36), unknown actions (228) and failed
+  deletions (10) unchanged. Public checks: frontend and `/api/health` 200,
+  anonymous admin and unsigned webhook 401, four assets match the container and
+  the served bundle contains the new switch.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/45856262257 .
+- Backups (SQL dump, source, environment, uploads, rollback images
+  `nmverify-rollback-*:20261126-3f9d843`):
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261126-d85af92`.
+- Rollback (041 is additive and ignored by the previous code):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261126-d85af92/rollback.sh`.
+
+## Previous Release: Command Response Latency
 
 Application revision: `3f9d843ab9d7517b203f3f93f615f09b1136a5eb`.
 Cutover at `2026-11-26T15:11:05Z` (23:11:05 Asia/Shanghai) on

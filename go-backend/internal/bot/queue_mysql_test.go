@@ -99,3 +99,55 @@ func TestMySQLQueueFairnessAndGroupOrder(t *testing.T) {
 		t.Fatal(fmt.Errorf("fixture cleanup: %w", err))
 	}
 }
+
+func TestMySQLQueueDispatchesWithoutPollDelay(t *testing.T) {
+	if os.Getenv("NMVERIFY_RUN_MYSQL_TESTS") != "1" {
+		t.Skip("requires isolated MySQL")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := database.Open(ctx, config.Load())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := migrate.Run(ctx, db.DB); err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().UnixMilli()
+	group := -base
+	t.Cleanup(func() {
+		for _, table := range []string{"telegram_update_queue", "telegram_queue_group_order"} {
+			_, _ = db.ExecContext(context.Background(), "DELETE FROM "+table+" WHERE group_id=?", group)
+		}
+	})
+	handled := make(chan int64, 2)
+	queue := NewQueue(db.DB, nil, HandlerFunc(func(_ context.Context, update Update) error {
+		if update.Message != nil && update.Message.Chat.ID == group {
+			handled <- update.ID
+		}
+		return nil
+	}), QueueConfig{ShardCount: 2, PollInterval: time.Hour, HandlerTimeout: 15 * time.Second, ShutdownTimeout: time.Second})
+	done := make(chan struct{})
+	go func() { queue.Run(ctx); close(done) }()
+	// The poll ticker never fires during this test: the first update must be
+	// claimed on enqueue and the second, same-group update when the first ends.
+	for i := int64(0); i < 2; i++ {
+		raw, _ := json.Marshal(Update{ID: base + i, Message: &Message{Chat: Chat{ID: group}}})
+		if err := queue.Enqueue(ctx, base+i, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := int64(0); i < 2; i++ {
+		select {
+		case id := <-handled:
+			if id != base+i {
+				t.Fatalf("handled %d, want %d", id, base+i)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("update %d waited for the poll interval", base+i)
+		}
+	}
+	cancel()
+	<-done
+}

@@ -44,6 +44,9 @@ type Queue struct {
 	rand    *rand.Rand
 	busy    []bool
 	owner   string
+	// wake carries coalesced dispatch requests from Enqueue and finished
+	// shards, so ready work does not wait for the next poll tick.
+	wake chan struct{}
 }
 
 type queuedUpdate struct {
@@ -97,7 +100,7 @@ func NewQueue(db *sql.DB, tg *telegram.Client, handler Handler, cfg QueueConfig)
 	if err != nil {
 		panic(err)
 	}
-	return &Queue{db: db, tg: tg, handler: handler, shards: shards, cfg: cfg, rand: rand.New(rand.NewSource(time.Now().UnixNano())), owner: owner, busy: make([]bool, cfg.ShardCount)}
+	return &Queue{db: db, tg: tg, handler: handler, shards: shards, cfg: cfg, rand: rand.New(rand.NewSource(time.Now().UnixNano())), owner: owner, busy: make([]bool, cfg.ShardCount), wake: make(chan struct{}, 1)}
 }
 
 func (q *Queue) Enqueue(ctx context.Context, updateID int64, payload []byte) error {
@@ -138,6 +141,7 @@ VALUES (?, ?, ?,?, 'pending', UTC_TIMESTAMP())`, updateID, shard, groupID, paylo
 			_ = tx.Rollback()
 		}
 		if err == nil {
+			q.notify()
 			return nil
 		}
 		if !queueInsertRetryable(err) || attempt == maxAttempts {
@@ -178,6 +182,7 @@ func (q *Queue) Run(ctx context.Context) {
 	cleanupTicker := time.NewTicker(10 * time.Minute)
 	defer pollTicker.Stop()
 	defer cleanupTicker.Stop()
+	q.notify()
 	for {
 		select {
 		case <-ctx.Done():
@@ -200,16 +205,40 @@ func (q *Queue) Run(ctx context.Context) {
 			return
 		case <-pollTicker.C:
 			q.dispatch(ctx)
+		case <-q.wake:
+			q.claimReady(ctx)
 		case <-cleanupTicker.C:
 			q.cleanup(ctx)
 		}
 	}
 }
 
+// notify requests an immediate claim. Requests coalesce; the poll ticker still
+// covers delayed retries, expired leases and rows written by other processes.
+func (q *Queue) notify() {
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
+}
+
+// dispatch recovers expired leases and claims ready updates. It runs on the
+// poll interval, which bounds how often lease recovery touches the queue.
 func (q *Queue) dispatch(ctx context.Context) {
 	q.claimMu.Lock()
 	defer q.claimMu.Unlock()
 	_, _ = q.db.ExecContext(ctx, "UPDATE telegram_update_queue SET status='pending',lease_owner=NULL,lease_until=NULL WHERE status='processing' AND (lease_until IS NULL OR lease_until<UTC_TIMESTAMP())")
+	q.claimLocked(ctx)
+}
+
+// claimReady claims ready updates as soon as one is enqueued or a shard frees.
+func (q *Queue) claimReady(ctx context.Context) {
+	q.claimMu.Lock()
+	defer q.claimMu.Unlock()
+	q.claimLocked(ctx)
+}
+
+func (q *Queue) claimLocked(ctx context.Context) {
 	var available []int
 	for i, busy := range q.busy {
 		if !busy {
@@ -367,7 +396,9 @@ func (q *Queue) runShard(ctx context.Context, shard int, jobs <-chan queuedUpdat
 }
 
 func (q *Queue) process(parent context.Context, shard int, item queuedUpdate) {
-	defer func() { q.claimMu.Lock(); q.busy[shard] = false; q.claimMu.Unlock() }()
+	// The outcome is persisted before the shard is released, so the group's next
+	// update is already eligible when this wake-up claims it.
+	defer func() { q.claimMu.Lock(); q.busy[shard] = false; q.claimMu.Unlock(); q.notify() }()
 	var update Update
 	if err := json.Unmarshal(item.Payload, &update); err != nil {
 		q.fail(item, 1, err, false)

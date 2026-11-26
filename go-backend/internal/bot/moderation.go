@@ -359,7 +359,10 @@ func (r *Runtime) handleCommandConfirm(ctx context.Context, callback *CallbackQu
 	if callback.Message == nil || callback.Message.Chat.ID != pending.ChatID || callback.Message.MessageID != pending.ConfirmationMessageID {
 		return r.tg.AnswerCallback(ctx, callback.ID, "无效的确认消息", true)
 	}
-	if !isChatAdmin(ctx, r.tg, pending.ChatID, callback.From.ID) {
+	// The admin gate and the operator precheck below share one lookup of the
+	// clicking user; executeModerationText authorizes it again inside the lock.
+	ctx = withPrecheckMembers(ctx)
+	if clicker, err := r.precheckMember(ctx, pending.ChatID, callback.From.ID); err != nil || !chatAdminStatus(clicker) {
 		return r.tg.AnswerCallback(ctx, callback.ID, "仅群管理员可以确认匿名管理指令", true)
 	}
 	ctx = actions.WithEvent(ctx, r.db, "confirmation:"+parts[1])
@@ -396,7 +399,7 @@ func (r *Runtime) handleCommandConfirm(ctx context.Context, callback *CallbackQu
 		return err
 	}
 	destructive := pending.Command == "ban" || pending.Command == "dban" || pending.Command == "kick" || pending.Command == "mute" || pending.Command == "warn"
-	if !enabled || !truthy(settings[pending.Command+"_enabled"]) || !roleAllowed(settings, pending.Command, r.operatorRole(ctx, pending.ChatID, message)) || destructive && !r.mayPunish(ctx, pending.ChatID, pending.TargetID) {
+	if !enabled || !truthy(settings[pending.Command+"_enabled"]) || !roleAllowed(settings, pending.Command, r.precheckOperatorRole(ctx, pending.ChatID, message)) || destructive && !r.mayPunish(ctx, pending.ChatID, pending.TargetID) {
 		return r.tg.AnswerCallback(ctx, callback.ID, "当前策略或目标权限已变化，操作暂停", true)
 	}
 	if _, err := r.db.ExecContext(ctx, "UPDATE command_confirmations SET status='running' WHERE token=?", parts[1]); err != nil {

@@ -382,3 +382,66 @@ func TestMySQLProtectedCommandTargetIsRefusedWithoutMutation(t *testing.T) {
 		})
 	}
 }
+
+// An anonymous admin's command waits for a confirmation click. The clicker is
+// looked up once for the admin gate and operator precheck, and again inside
+// the member lock before the mutation.
+func TestMySQLAnonymousConfirmationLooksUpClickerOncePerCheck(t *testing.T) {
+	f := newCommandPathFixture(t, 0)
+	f.reset(t)
+	anonymous := &Chat{ID: latencyChatID, Type: "supergroup"}
+	const updateID, messageID = int64(9372001), int64(7001)
+	if err := f.runtime.handle(f.ctx, f.command(updateID, messageID, "/ban spam", &User{ID: 1087968824, IsBot: true, FirstName: "Group"}, anonymous, latencyTargetID)); err != nil {
+		t.Fatalf("anonymous command: %v", err)
+	}
+	var token string
+	var confirmationID int64
+	if err := f.db.QueryRowContext(f.ctx, "SELECT token,message_id FROM command_confirmations WHERE JSON_EXTRACT(payload_json,'$.ChatID')=?", latencyChatID).Scan(&token, &confirmationID); err != nil {
+		t.Fatalf("confirmation not stored: %v", err)
+	}
+	click := func(id int64, from int64) []latencyCall {
+		t.Helper()
+		started := time.Now()
+		update := Update{ID: id, CallbackQuery: &CallbackQuery{ID: fmt.Sprintf("callback-%d", id), From: User{ID: from, FirstName: "Clicker"},
+			Message: &Message{MessageID: confirmationID, Chat: Chat{ID: latencyChatID, Type: "supergroup"}}, Data: "mc:" + token + ":confirm"}}
+		if err := f.runtime.handle(f.ctx, update); err != nil {
+			t.Fatalf("confirmation click: %v", err)
+		}
+		return f.fake.callsSince(started)
+	}
+	count := func(calls []latencyCall, method string, userID int64) int {
+		total := 0
+		for _, call := range calls {
+			if call.Method == method && (userID == 0 || int64(call.Payload["user_id"].(float64)) == userID) {
+				total++
+			}
+		}
+		return total
+	}
+
+	calls := click(updateID+1, latencyTargetID)
+	if count(calls, "banChatMember", 0) != 0 {
+		t.Fatal("a member's click executed the command")
+	}
+	refused := false
+	for _, call := range calls {
+		if text, _ := call.Payload["text"].(string); call.Method == "answerCallbackQuery" && text == "仅群管理员可以确认匿名管理指令" {
+			refused = true
+		}
+	}
+	if !refused {
+		t.Fatal("a member's click was not refused")
+	}
+
+	calls = click(updateID+2, latencyActorID)
+	if count(calls, "banChatMember", latencyTargetID) != 1 {
+		t.Fatalf("admin confirmation did not ban the target once: %v", calls)
+	}
+	if got := count(calls, "getChatMember", latencyActorID); got != 2 {
+		t.Fatalf("clicker lookups=%d, want 2 (shared precheck, locked recheck)", got)
+	}
+	var status string
+	if err := f.db.QueryRowContext(f.ctx, "SELECT status FROM command_confirmations WHERE token=?", token).Scan(&status); err != nil || status != "done" {
+		t.Fatalf("confirmation status=%q err=%v", status, err)
+	}
+}

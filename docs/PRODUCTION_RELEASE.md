@@ -1,6 +1,36 @@
 # Production Release: 2026-11-26
 
-## Latest Release: AI Review Admin Bypass Switch
+## Latest Release: AI Outage Labels and Review Prompts
+
+Application revision: `2687fa90e241fdc351809404aa539b6d90ea4409`.
+Cutover at `2026-11-26T17:34:53Z` (2026-11-27 01:34:53 Asia/Shanghai) at the
+owner's request; previous revision `d85af92`.
+
+- AI service failures are recorded as "AI 不可用" outages (one per group,
+  opening and recovery notices) instead of manual reviews; AI reviews carry a
+  review reason and show the AI verdict. Replies are parsed from SSE or JSON
+  and from prose-wrapped answers; upstream errors keep a redacted excerpt.
+- New review and matcher prompts; Chinese default rule definitions.
+- Migration 042 created `ai_review_outages` and relabelled the 75 open
+  AI-error reviews as `ai_unavailable`, archiving them. Migration 043 updated
+  the 41 rules still holding an old default definition; the one edited rule
+  kept its text. Open reviews dropped from 85 to 10 (7 AI, 3 reports).
+- First attempt `release-20261126-57b7985` stopped at the image build: a new
+  test compared migration text with LF line endings and failed on the CRLF
+  release archive. Nothing was switched; fixed in `2687fa9`.
+- Rehearsal on the fresh dump (internal network, production grants) and the
+  live cutover produced identical counts. Cutover took 15 seconds; services
+  healthy, zero restarts, no ERROR entries; failed updates (36), unknown
+  actions (228) and failed deletions (10) unchanged. Public checks: frontend
+  and `/api/health` 200, anonymous admin and unsigned webhook 401; the served
+  bundle contains the new labels.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/45867795114 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261126-2687fa9`.
+- Rollback (042/043 data stays; the previous code ignores the new table):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261126-2687fa9/rollback.sh`.
+
+## Previous Release: AI Review Admin Bypass Switch
 
 Application revision: `d85af9228f0c18eb40c4045344523bfd22d5abe7`.
 Cutover at `2026-11-26T16:20:19Z` (2026-11-27 00:20:19 Asia/Shanghai) at the

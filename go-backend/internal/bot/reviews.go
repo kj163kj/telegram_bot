@@ -36,6 +36,12 @@ func (r *Runtime) createAIReview(ctx context.Context, message *Message, text str
 // Destructive actions always require a fresh, unambiguous member lookup.
 func (r *Runtime) mayPunish(ctx context.Context, chatID, userID int64) bool {
 	member, err := r.tg.GetChatMember(ctx, chatID, userID)
+	return r.punishableMember(ctx, chatID, userID, member, err)
+}
+
+// punishableMember applies the destructive-action rule to a member lookup the
+// caller has just made.
+func (r *Runtime) punishableMember(ctx context.Context, chatID, userID int64, member map[string]any, err error) bool {
 	if err != nil {
 		return false
 	}

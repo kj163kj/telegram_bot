@@ -45,7 +45,7 @@ func (r *Runtime) handleModerationCommand(ctx context.Context, message *Message,
 	}
 	role := "admin"
 	if !anonymousAdmin(message) {
-		role = r.operatorRole(ctx, message.Chat.ID, message)
+		role = r.precheckOperatorRole(ctx, message.Chat.ID, message)
 	}
 	if !roleAllowed(settings, command, role) {
 		return r.commandReply(ctx, message, fmt.Sprintf("您暂无使用 /%s的权限", command))
@@ -60,9 +60,6 @@ func (r *Runtime) handleModerationCommand(ctx context.Context, message *Message,
 	if parseErr != "" {
 		return r.commandReply(ctx, message, parseErr)
 	}
-	if (command == "ban" || command == "dban" || command == "kick" || command == "mute" || command == "warn") && !r.mayPunish(ctx, message.Chat.ID, targetID) {
-		return r.commandReply(ctx, message, "目标权限无法确认或目标是管理员，已暂停操作")
-	}
 	pending := pendingCommand{
 		Command: command, ChatID: message.Chat.ID, TargetID: targetID, TargetName: targetName,
 		Reason: reason, DurationSeconds: duration, CreatedAt: time.Now(),
@@ -71,13 +68,35 @@ func (r *Runtime) handleModerationCommand(ctx context.Context, message *Message,
 		pending.ReplyMessageID = message.ReplyToMessage.MessageID
 	}
 	if anonymousAdmin(message) {
+		if destructiveCommand(command) && !r.mayPunish(ctx, message.Chat.ID, targetID) {
+			return r.commandReply(ctx, message, protectedTargetReply)
+		}
 		return r.confirmCommand(ctx, pending)
 	}
+	// The target is checked once, afresh, inside the member lock.
 	text, err := r.executeModerationText(ctx, message, pending)
+	if errors.Is(err, errProtectedTarget) {
+		return r.commandReply(ctx, message, protectedTargetReply)
+	}
 	if err != nil {
 		return err
 	}
 	return r.commandReply(ctx, message, text)
+}
+
+const protectedTargetReply = "目标权限无法确认或目标是管理员，已暂停操作"
+
+// errProtectedTarget reports a failed locked target check; the command was not
+// executed. Other callers keep treating it as a retryable error.
+var errProtectedTarget = errors.New("target permissions unknown or protected")
+
+func destructiveCommand(command string) bool {
+	switch command {
+	case "ban", "dban", "kick", "mute", "warn":
+		return true
+	default:
+		return false
+	}
 }
 
 func (r *Runtime) confirmCommand(ctx context.Context, pending pendingCommand) error {
@@ -145,11 +164,23 @@ func (r *Runtime) executeModerationText(ctx context.Context, message *Message, p
 	if err != nil {
 		return "", err
 	}
-	if !truthy(settings[command+"_enabled"]) || !roleAllowed(settings, command, r.operatorRole(ctx, message.Chat.ID, message)) {
+	if !truthy(settings[command+"_enabled"]) {
 		return "", fmt.Errorf("command policy or operator authorization changed")
 	}
-	if (command == "ban" || command == "dban" || command == "kick" || command == "mute" || command == "warn") && !r.mayPunish(ctx, message.Chat.ID, targetID) {
-		return "", fmt.Errorf("target permissions unknown or protected")
+	// Both rechecks query Telegram afresh inside the member lock. They are
+	// independent reads, so they run together instead of back to back.
+	var role string
+	targetAllowed := true
+	recheck := []func(){func() { role = r.operatorRole(ctx, message.Chat.ID, message) }}
+	if destructiveCommand(command) {
+		recheck = append(recheck, func() { targetAllowed = r.mayPunish(ctx, message.Chat.ID, targetID) })
+	}
+	concurrently(recheck...)
+	if !roleAllowed(settings, command, role) {
+		return "", fmt.Errorf("command policy or operator authorization changed")
+	}
+	if !targetAllowed {
+		return "", errProtectedTarget
 	}
 	if command == "dban" {
 		if err := r.checkMessageCurrent(ctx); err != nil {
@@ -428,6 +459,17 @@ VALUES (?)`, chatID)
 	})
 }
 func (r *Runtime) operatorRole(ctx context.Context, chatID int64, message *Message) string {
+	return r.resolveOperatorRole(ctx, chatID, message, r.freshMember)
+}
+
+// precheckOperatorRole decides whether to start a command before any lock is
+// taken. It may reuse this update's earlier lookup of the operator; the
+// command is authorized again with operatorRole inside the member lock.
+func (r *Runtime) precheckOperatorRole(ctx context.Context, chatID int64, message *Message) string {
+	return r.resolveOperatorRole(ctx, chatID, message, r.precheckMember)
+}
+
+func (r *Runtime) resolveOperatorRole(ctx context.Context, chatID int64, message *Message, lookup func(context.Context, int64, int64) (map[string]any, error)) string {
 	if message.From == nil {
 		return "member"
 	}
@@ -448,11 +490,11 @@ func (r *Runtime) operatorRole(ctx context.Context, chatID int64, message *Messa
 	if count > 0 {
 		return "admin"
 	}
-	member, err := r.tg.GetChatMember(ctx, chatID, message.From.ID)
+	member, err := lookup(ctx, chatID, message.From.ID)
 	if err != nil {
 		return "unknown"
 	}
-	if status := stringValue(member["status"]); status == "creator" || status == "administrator" {
+	if chatAdminStatus(member) {
 		return "admin"
 	}
 	return "member"
@@ -810,19 +852,23 @@ func (r *Runtime) restrict(ctx context.Context, chatID, userID int64, until *tim
 		return err
 	}
 	defer release()
-	if !r.mayPunish(ctx, chatID, userID) {
+	// One fresh lookup inside the restriction lock serves both the
+	// destructive-action check and the snapshot of prior permissions. The
+	// group defaults are an independent read, so they are fetched alongside.
+	var member, chat map[string]any
+	var memberErr, chatErr error
+	concurrently(
+		func() { member, memberErr = r.tg.GetChatMember(ctx, chatID, userID) },
+		func() { chat, chatErr = r.tg.GetChat(ctx, chatID) },
+	)
+	if !r.punishableMember(ctx, chatID, userID, member, memberErr) {
 		return fmt.Errorf("target permissions unknown or protected")
 	}
 	if until != nil && (time.Until(*until) < 59*time.Second || time.Until(*until) > 30*24*time.Hour) {
 		return fmt.Errorf("temporary restriction must last 60 seconds to 30 days")
 	}
-	member, err := r.tg.GetChatMember(ctx, chatID, userID)
-	if err != nil {
-		return err
-	}
-	chat, err := r.tg.GetChat(ctx, chatID)
-	if err != nil {
-		return err
+	if chatErr != nil {
+		return chatErr
 	}
 	prior, ok := chat["permissions"].(map[string]any)
 	if !ok {
@@ -854,9 +900,15 @@ func (r *Runtime) unrestrict(ctx context.Context, chatID, userID int64) error {
 		return err
 	}
 	defer release()
-	member, err := r.tg.GetChatMember(ctx, chatID, userID)
-	if err != nil {
-		return err
+	// The member and group defaults are independent fresh reads.
+	var member, chat map[string]any
+	var memberErr, chatErr error
+	concurrently(
+		func() { member, memberErr = r.tg.GetChatMember(ctx, chatID, userID) },
+		func() { chat, chatErr = r.tg.GetChat(ctx, chatID) },
+	)
+	if memberErr != nil {
+		return memberErr
 	}
 	if stringValue(member["status"]) != "restricted" {
 		if stringValue(member["status"]) == "member" || stringValue(member["status"]) == "left" {
@@ -870,9 +922,8 @@ func (r *Runtime) unrestrict(ctx context.Context, chatID, userID int64) error {
 	if err := r.db.QueryRowContext(ctx, "SELECT permissions_json,applied_permissions_json,prior_until FROM member_restriction_snapshots WHERE chat_id=? AND user_id=?", chatID, userID).Scan(&raw, &appliedRaw, &priorUntil); err != nil {
 		return fmt.Errorf("restriction snapshot unavailable: %w", err)
 	}
-	chat, err := r.tg.GetChat(ctx, chatID)
-	if err != nil {
-		return err
+	if chatErr != nil {
+		return chatErr
 	}
 	baseline, ok := chat["permissions"].(map[string]any)
 	if !ok {

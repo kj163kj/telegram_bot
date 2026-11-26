@@ -110,6 +110,7 @@ func (r *Runtime) handleMessageVersion(ctx context.Context, message *Message) er
 	if enabled, err := r.groupEnabled(ctx, message.Chat.ID); err != nil || !enabled {
 		return err
 	}
+	ctx = withPrecheckMembers(ctx)
 	for _, user := range message.NewChatMembers {
 		if !user.IsBot {
 			if err := r.noteJoined(ctx, message.Chat.ID, user.ID, message.Date); err != nil {

@@ -241,8 +241,16 @@ func (r *Runtime) messageControl(ctx context.Context, message *Message) (bool, e
 		return false, nil
 	}
 	settings := rows[0]
-	if message.From != nil && !r.mayPunish(ctx, message.Chat.ID, message.From.ID) {
-		return false, nil
+	// This gate only decides whether message control applies; its punishments
+	// recheck the sender afresh inside their locks. The lookup is shared with
+	// the command precheck of the same update.
+	var sender map[string]any
+	if message.From != nil {
+		member, err := r.precheckMember(ctx, message.Chat.ID, message.From.ID)
+		if !r.punishableMember(ctx, message.Chat.ID, message.From.ID, member, err) {
+			return false, nil
+		}
+		sender = member
 	}
 	var enabledTypes map[string]bool
 	_ = json.Unmarshal([]byte(stringValue(settings["auto_delete_types_json"])), &enabledTypes)
@@ -253,7 +261,7 @@ func (r *Runtime) messageControl(ctx context.Context, message *Message) (bool, e
 		}
 		return r.handleLongTextLimit(ctx, message, settings)
 	}
-	if message.EditDate == 0 && boolValue(settings["rate_limit_enabled"]) && message.From != nil && !message.From.IsBot && !isChatAdmin(ctx, r.tg, message.Chat.ID, message.From.ID) {
+	if message.EditDate == 0 && boolValue(settings["rate_limit_enabled"]) && message.From != nil && !message.From.IsBot && !chatAdminStatus(sender) {
 		return r.applyRateLimit(ctx, message, settings)
 	}
 	return false, nil
@@ -296,7 +304,9 @@ func (r *Runtime) deleteCommandMessage(ctx context.Context, message *Message) {
 	if command == "dban" {
 		return
 	}
-	rows, err := r.queryMaps(ctx, "SELECT command_delete_mode FROM message_control_settings WHERE chat_id=?", message.Chat.ID)
+	rows, err := r.messageControlCache.Load(message.Chat.ID, func() ([]map[string]any, error) {
+		return r.queryMaps(ctx, "SELECT * FROM message_control_settings WHERE chat_id=?", message.Chat.ID)
+	})
 	if err != nil || len(rows) == 0 {
 		return
 	}

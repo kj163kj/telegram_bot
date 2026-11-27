@@ -1,6 +1,38 @@
-# Production Release: 2026-11-26
+# Production Release: 2026-11-27
 
-## Latest Release: AI Outage Labels and Review Prompts
+## Latest Release: Frontend Motion and Interaction Details
+
+Frontend revision: `ed5acbdaa791c55d695a745b2967641b2d49b669`. API and bot stay
+at `2687fa9`; their containers were not recreated. Cutover at
+`2026-11-27T16:36:46Z` (2026-11-28 00:36:46 Asia/Shanghai) at the owner's
+request; previous frontend revision `2687fa9`.
+
+- Motion plan phases 1–5 (`docs/FRONTEND_MOTION_PLAN.md`): one set of motion
+  tokens; full reduced-motion coverage; hover styles only on hover-capable
+  pointers; press feedback by input type; no right-pane replay when a sheet
+  closes; four duration tiers and three curves; a lighter entry cascade;
+  dialogs animate out, take focus and return it to their opener; busy controls
+  dim only after 150 ms and requests over 300 ms show a progress bar; smoother
+  selected states and fade-in for error and empty messages.
+- No database change; schema stays at 43. Preflight: the 37 changed files
+  matched the deployed baseline; backups taken (SQL dump, source, environment,
+  uploads, rollback image `nmverify-rollback-frontend:20261127-2687fa9`).
+- Image `nmverify-frontend:release-20261127-ed5acbd`
+  (`sha256:df4a229e64bde65e335a77fd622cfaf43abbb6c4b3676818b0794f9689033e5d`).
+  Cutover (`docker compose up --no-deps frontend`) took 7 seconds. API and bot
+  kept their containers, images and restart counts; all services healthy with
+  zero restarts and no error entries.
+- Public checks: frontend and `/api/health` 200, anonymous admin and unsigned
+  webhook 401; the four served JS/CSS assets match the container and the CSS
+  carries the new styles.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/46032629431 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261127-ed5acbd`.
+- Rollback (frontend image, changed source files and frontend marker):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261127-ed5acbd/rollback.sh`.
+
+
+## Previous Release: AI Outage Labels and Review Prompts
 
 Application revision: `2687fa90e241fdc351809404aa539b6d90ea4409`.
 Cutover at `2026-11-26T17:34:53Z` (2026-11-27 01:34:53 Asia/Shanghai) at the

@@ -80,6 +80,7 @@
   --motion-duration-dialog-mobile: var(--motion-duration-s);
   --motion-duration-sheet: var(--motion-duration-l);
   --motion-duration-menu: var(--motion-duration-m);
+  --motion-duration-message: var(--motion-duration-s);
   --motion-duration-spin: 1s;
   --motion-duration-spin-verify: 0.8s;
   --motion-duration-press: var(--motion-duration-xs);

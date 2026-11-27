@@ -78,7 +78,12 @@
   --motion-from-x: 0px;
   --motion-from-y: 0px;
   --motion-from-scale: 1;
-  animation: nm-enter var(--motion-duration-s) var(--motion-ease-standard) backwards;
+  animation: nm-enter var(--motion-duration-message) var(--motion-ease-standard) backwards;
+}
+
+/* A dashboard tab fades in as a whole; its notes do not fade a second time. */
+.admin-shell.tri-pane-shell :is(.dashboard-panel-view, .review-queue-embedded) .muted {
+  animation: none;
 }
 
 /* Request feedback. While a request runs, the workspace fieldsets are
@@ -138,6 +143,7 @@
     --motion-duration-dialog-mobile: 0.12s;
     --motion-duration-sheet: 0.12s;
     --motion-duration-menu: 0.12s;
+    --motion-duration-message: 0.12s;
     --motion-duration-spin: 1.6s;
     --motion-duration-spin-verify: 1.6s;
     --motion-stagger: 0ms;

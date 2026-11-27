@@ -56,6 +56,26 @@
   --safe-area-left: env(safe-area-inset-left, 0px);
   --safe-area-right: env(safe-area-inset-right, 0px);
   --mobile-tap-min: 44px;
+
+  /* Motion. Phase 1 keeps every current value; durations are named by role. */
+  --motion-ease-standard: cubic-bezier(0.17, 0.84, 0.44, 1);
+  --motion-ease-soft-overshoot: cubic-bezier(0.175, 0.885, 0.32, 1.12);
+  --motion-ease-strong-overshoot: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  --motion-ease-pop: cubic-bezier(0, 0.76, 0.28, 0.99);
+  --motion-ease-page-mobile: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --motion-duration-pane: 0.34s;
+  --motion-duration-pane-mobile: 0.24s;
+  --motion-duration-content: 0.28s;
+  --motion-duration-content-quick: 0.24s;
+  --motion-duration-list: 0.34s;
+  --motion-duration-list-nav: 0.38s;
+  --motion-duration-group: 0.4s;
+  --motion-duration-dialog: 0.3s;
+  --motion-duration-dialog-mobile: 0.2s;
+  --motion-duration-sheet: 0.32s;
+  --motion-duration-menu: 0.22s;
+  --motion-duration-spin: 1s;
+  --motion-duration-spin-verify: 0.8s;
 }
 /* Approved admin size scale; verification tokens above stay independent. */
 .admin-shell, .login-panel, .setup-shell {

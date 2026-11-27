@@ -197,7 +197,11 @@
   border-radius: 24px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   scrollbar-width: none;
-  animation: nm-frame-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 10px;
+  --motion-from-scale: 0.985;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) both;
 }
 
 .verify-shell .panel::-webkit-scrollbar {
@@ -420,7 +424,11 @@
   display: grid;
   gap: 14px;
   padding: 18px;
-  animation: nm-content-rise 0.28s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 10px;
+  --motion-from-scale: 1;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) both;
 }
 
 .verify-shell .markdown-body {
@@ -512,7 +520,7 @@
 }
 
 .verify-shell .spin {
-  animation: verify-spin 0.8s linear infinite;
+  animation: nm-spin var(--motion-duration-spin-verify) linear infinite;
 }
 
 .verify-shell .captcha-step,

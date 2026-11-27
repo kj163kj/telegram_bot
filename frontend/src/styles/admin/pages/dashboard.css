@@ -56,7 +56,11 @@
   border: 0;
   border-radius: var(--admin-radius-20);
   box-shadow: none;
-  animation: nm-list-in 0.34s cubic-bezier(0.175, 0.885, 0.32, 1.12) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 18px;
+  --motion-from-scale: 1;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) both;
   min-height: 92px;
 }
 
@@ -133,7 +137,11 @@
 
 .tri-pane-shell .dashboard-panel-view,
 .tri-pane-shell .dashboard-page > .review-queue-embedded {
-  animation: nm-content-rise 0.24s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 10px;
+  --motion-from-scale: 1;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-content-quick) var(--motion-ease-standard) both;
 }
 
 .tri-pane-shell .dashboard-verification-stats {

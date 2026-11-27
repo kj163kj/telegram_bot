@@ -110,7 +110,11 @@
   border: 0;
   border-radius: var(--admin-radius-20);
   box-shadow: none;
-  animation: nm-list-in 0.34s cubic-bezier(0.175, 0.885, 0.32, 1.12) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 18px;
+  --motion-from-scale: 1;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) both;
   padding: var(--admin-space-12);
 }
 
@@ -286,7 +290,11 @@
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     border-radius: var(--admin-radius-20);
-    animation: nm-mobile-dialog-in 0.2s ease-out both !important;
+    --motion-from-x: 0px !important;
+    --motion-from-y: 0px !important;
+    --motion-from-scale: 0.97 !important;
+    --motion-to-transform: none !important;
+    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out both !important;
     transform-origin: center;
     box-sizing: border-box;
   }

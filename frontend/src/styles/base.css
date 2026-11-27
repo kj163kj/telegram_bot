@@ -179,50 +179,6 @@ textarea {
   }
 }
 
-@keyframes nm-frame-slide-in {
-  from {
-    opacity: 0;
-    transform: translateX(18px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes nm-group-enter {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes nm-content-rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes nm-select-pop {
-  0% {
-    opacity: 0;
-    transform: translateY(12px) scale(0.97);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 .brand-mark {
   width: 32px;
   height: 32px;
@@ -277,7 +233,11 @@ textarea {
   border: 0;
   border-radius: 20px;
   box-shadow: none;
-  animation: nm-list-in 0.34s cubic-bezier(0.175, 0.885, 0.32, 1.12) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 18px;
+  --motion-from-scale: 1;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) both;
   margin: 0 9px;
   padding: 14px;
 }
@@ -304,50 +264,6 @@ textarea:focus,
 select:focus {
   border-color: var(--admin-accent);
   box-shadow: 0 0 0 3px rgba(232, 185, 35, 0.24);
-}
-
-@keyframes nm-frame-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes nm-content-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes nm-list-in {
-  from {
-    opacity: 0;
-    transform: translateY(18px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes nm-pop-in {
-  0% {
-    opacity: 0;
-    transform: translateY(12px) scale(0.97);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 .app-error-panel {
@@ -378,28 +294,8 @@ select:focus {
   word-break: break-word;
 }
 
-@keyframes verify-spin {
-  to { transform: rotate(360deg); }
-}
-
 .spin {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-@keyframes nm-mobile-page-in {
-  from {
-    opacity: 0;
-    transform: translateX(18px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
+  animation: nm-spin var(--motion-duration-spin) linear infinite;
 }
 
 [data-webapp-viewport="true"] {
@@ -423,28 +319,7 @@ select:focus {
   }
 }
 
-@keyframes nm-sheet-up {
-  from {
-    opacity: 0;
-    transform: translateY(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes nm-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
 @media (max-width: 640px) {
-
-  @keyframes skeleton-shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
-  }
   input[type="text"],
   input[type="password"],
   input[type="search"],
@@ -470,14 +345,20 @@ select:focus {
   }
 }
 
-@keyframes nm-mobile-dialog-in {
+/* Shared entry animation. Each use sets where the element starts from; the
+   end transform is per use because some pages must keep a transform at rest. */
+@keyframes nm-enter {
   from {
     opacity: 0;
-    transform: scale(0.97);
+    transform: translate(var(--motion-from-x, 0px), var(--motion-from-y, 0px)) scale(var(--motion-from-scale, 1));
   }
-
   to {
     opacity: 1;
-    transform: none;
+    transform: var(--motion-to-transform, none);
   }
+}
+
+@keyframes nm-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }

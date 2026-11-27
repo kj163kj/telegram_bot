@@ -104,7 +104,11 @@
 
 .admin-shell.tri-pane-shell.has-feature-pane .feature-pane {
   display: flex;
-  animation: nm-frame-slide-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  --motion-from-x: 18px;
+  --motion-from-y: 0px;
+  --motion-from-scale: 0.985;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) both;
 }
 
 @media (max-width: 900px) {
@@ -142,7 +146,11 @@
   border-radius: var(--admin-radius-24);
   box-shadow: var(--nm-shadow);
   backdrop-filter: none;
-  animation: nm-frame-slide-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  --motion-from-x: 18px;
+  --motion-from-y: 0px;
+  --motion-from-scale: 0.985;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) both;
   flex: 1 1 auto;
   max-width: none;
   min-width: 430px;
@@ -284,7 +292,11 @@
   border-radius: var(--admin-radius-24);
   box-shadow: var(--admin-card-shadow);
   overflow: hidden;
-  animation: nm-frame-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 10px;
+  --motion-from-scale: 0.985;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) both;
   padding: 0;
   background: var(--admin-surface);
   animation-delay: 80ms;
@@ -577,7 +589,11 @@
 
   .admin-shell.tri-pane-shell.has-feature-pane .feature-pane {
     display: flex;
-    animation: nm-mobile-page-in 0.24s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+    --motion-from-x: 18px;
+    --motion-from-y: 0px;
+    --motion-from-scale: 1;
+    --motion-to-transform: translateX(0);
+    animation: nm-enter var(--motion-duration-pane-mobile) var(--motion-ease-page-mobile) both;
   }
 
   .tri-pane-shell .pane-header {

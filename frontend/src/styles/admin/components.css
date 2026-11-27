@@ -511,7 +511,11 @@
   min-height: 100%;
   align-content: start;
   grid-auto-rows: max-content;
-  animation: nm-content-rise 0.28s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 10px;
+  --motion-from-scale: 1;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) both;
 }
 
 .tri-pane-shell .settings-list {
@@ -726,7 +730,11 @@
   border-radius: var(--admin-radius-16);
   box-shadow: var(--nm-pop-shadow);
   backdrop-filter: blur(10px) saturate(180%);
-  animation: nm-select-pop 0.3s cubic-bezier(0, 0.76, 0.28, 0.99) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 12px;
+  --motion-from-scale: 0.97;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-dialog) var(--motion-ease-pop) both;
 }
 
 .tri-pane-shell .setting-sheet::-webkit-scrollbar {
@@ -898,7 +906,11 @@
 
 .admin-page {
   gap: var(--admin-space-8);
-  animation: nm-content-in 0.28s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 14px;
+  --motion-from-scale: 1;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) both;
 }
 
 .manager-layout {
@@ -985,7 +997,11 @@
   border: 0;
   border-radius: var(--admin-radius-20);
   box-shadow: none;
-  animation: nm-list-in 0.34s cubic-bezier(0.175, 0.885, 0.32, 1.12) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 18px;
+  --motion-from-scale: 1;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) both;
 }
 
 .badge.pass,
@@ -1011,7 +1027,11 @@
   border: 0;
   border-radius: var(--admin-radius-16);
   box-shadow: var(--admin-pop-shadow);
-  animation: nm-pop-in 0.3s cubic-bezier(0, 0.76, 0.28, 0.99) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 12px;
+  --motion-from-scale: 0.97;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-dialog) var(--motion-ease-pop) both;
 }
 
 .setting-sheet header {
@@ -1077,7 +1097,11 @@
   text-align: center;
   background: var(--nm-setting-bg, #f7f5f0);
   border-radius: var(--admin-radius-20);
-  animation: nm-content-rise 0.28s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 10px;
+  --motion-from-scale: 1;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) both;
 }
 
 .tri-pane-shell .nm-empty-icon {
@@ -2330,7 +2354,11 @@
     max-height: 82svh;
     border-radius: 16px 16px 0 0;
     padding: 16px 14px calc(16px + var(--safe-area-bottom));
-    animation: nm-sheet-up 0.32s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+    --motion-from-x: 0px;
+    --motion-from-y: 100%;
+    --motion-from-scale: 1;
+    --motion-to-transform: translateY(0);
+    animation: nm-enter var(--motion-duration-sheet) var(--motion-ease-standard) both;
   }
   .tri-pane-shell .table-row {
     grid-template-columns: 1fr;
@@ -2499,7 +2527,11 @@
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     border-radius: var(--admin-radius-20);
-    animation: nm-mobile-dialog-in 0.2s ease-out both !important;
+    --motion-from-x: 0px !important;
+    --motion-from-y: 0px !important;
+    --motion-from-scale: 0.97 !important;
+    --motion-to-transform: none !important;
+    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out both !important;
     transform-origin: center;
     box-sizing: border-box;
   }

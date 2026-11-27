@@ -438,7 +438,11 @@
   border-radius: var(--admin-radius-24);
   box-shadow: var(--nm-shadow);
   backdrop-filter: none;
-  animation: nm-frame-slide-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  --motion-from-x: 18px;
+  --motion-from-y: 0px;
+  --motion-from-scale: 0.985;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) both;
   flex: 0 0 clamp(350px, 28vw, 430px);
   display: flex;
   flex-direction: column;
@@ -525,7 +529,11 @@
   margin: var(--admin-space-8);
   border-radius: var(--admin-radius-20);
   overflow: hidden;
-  animation: nm-content-rise 0.28s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 10px;
+  --motion-from-scale: 1;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) both;
 }
 
 .tri-pane-shell .object-feature-button {
@@ -591,7 +599,11 @@
   border-radius: 24px 20px 20px 24px;
   box-shadow: none;
   transition: background-color 0.2s, transform 0.16s;
-  animation: nm-group-enter 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 20px;
+  --motion-from-scale: 1;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-group) var(--motion-ease-strong-overshoot) both;
 }
 
 .tri-pane-shell .group-link:hover,
@@ -730,7 +742,11 @@
   border-radius: var(--admin-radius-24);
   box-shadow: var(--admin-card-shadow);
   overflow: hidden;
-  animation: nm-frame-in 0.34s cubic-bezier(0.17, 0.84, 0.44, 1) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 10px;
+  --motion-from-scale: 0.985;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) both;
 }
 
 .root-pane {
@@ -807,7 +823,11 @@
   background: var(--admin-color-transparent);
   box-shadow: none;
   transition: background-color 0.28s, transform 0.18s;
-  animation: nm-list-in 0.38s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+  --motion-from-x: 0px;
+  --motion-from-y: 18px;
+  --motion-from-scale: 1;
+  --motion-to-transform: none;
+  animation: nm-enter var(--motion-duration-list-nav) var(--motion-ease-strong-overshoot) both;
 }
 
 .group-link:hover,

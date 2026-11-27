@@ -243,7 +243,11 @@
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     border-radius: var(--admin-radius-20);
-    animation: nm-mobile-dialog-in 0.2s ease-out both !important;
+    --motion-from-x: 0px !important;
+    --motion-from-y: 0px !important;
+    --motion-from-scale: 0.97 !important;
+    --motion-to-transform: none !important;
+    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out both !important;
     transform-origin: center;
     box-sizing: border-box;
   }

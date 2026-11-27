@@ -19,6 +19,7 @@ import MessageControlManager from './MessageControlManager.jsx'
 import BulkSettings from './BulkSettings.jsx'
 import useDraftProtection from './useDraftProtection.js'
 import InitialSetup from './InitialSetup.jsx'
+import { RequestProgress, useDelayedFlag } from './RequestProgress.jsx'
 
 function navigateAdmin(path) {
   const separator = path.includes('?') ? '&' : '?'
@@ -62,6 +63,7 @@ const PINNED_GROUPS_KEY = 'admin_pinned_groups_v1'
 export default function Admin({ appearance, onAppearanceChange }) {
   useDraftProtection()
   const [pendingRequests, setPendingRequests] = useState(0)
+  const busyVisible = useDelayedFlag(pendingRequests > 0, 150)
   const [token, setToken] = useState(localStorage.getItem('admin_token'))
   const [showLogin, setShowLogin] = useState(() => (
     !localStorage.getItem('admin_token') || window.location.pathname === '/admin/login'
@@ -553,7 +555,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
         </section>
 
         <div className="feature-stage-wrap">
-          <fieldset className="admin-stage" disabled={pendingRequests > 0} style={{ border: 0, margin: 0, minWidth: 0 }} aria-busy={pendingRequests > 0}>
+          <fieldset className={busyVisible ? 'admin-stage is-busy-visible' : 'admin-stage'} disabled={pendingRequests > 0} style={{ border: 0, margin: 0, minWidth: 0 }} aria-busy={pendingRequests > 0}>
             {rootSection === 'settings' && feature === 'bulk' && <BulkSettings groups={groups} />}
             {rootSection === 'settings' && feature !== 'bulk' && <Settings key={`settings-${feature}`} section={feature} onAppearanceChange={onAppearanceChange} />}
             {rootSection === 'groups' && feature === 'dashboard' && <Dashboard key={chatId} chatId={chatId || 0} group={selectedGroup} currentUser={currentUser} />}
@@ -576,10 +578,11 @@ export default function Admin({ appearance, onAppearanceChange }) {
               />
             )}
           </fieldset>
-          <fieldset className="feature-modal-root" id="admin-feature-modal-root" disabled={pendingRequests > 0} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }} />
+          <fieldset className={busyVisible ? 'feature-modal-root is-busy-visible' : 'feature-modal-root'} id="admin-feature-modal-root" disabled={pendingRequests > 0} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }} />
         </div>
       </section>}
       {!hasFeaturePane && <div className="feature-modal-root" id="admin-feature-modal-root" />}
+      <RequestProgress active={pendingRequests > 0} />
     </main>
   )
 }

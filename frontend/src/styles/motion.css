@@ -71,6 +71,48 @@
   outline: none;
 }
 
+/* Request feedback. While a request runs, the workspace fieldsets are
+   disabled at once. Controls disabled only through them (no disabled
+   attribute of their own) keep their normal look until the request has run
+   for 150 ms, when .is-busy-visible is set; then they dim. */
+.admin-shell.tri-pane-shell :is(.admin-stage, .feature-modal-root):disabled:not(.is-busy-visible) :is(button, input, select, textarea):disabled:not([disabled]) {
+  opacity: 1;
+}
+
+.admin-shell.tri-pane-shell :is(.admin-stage, .feature-modal-root).is-busy-visible:disabled :is(button, input, select, textarea):disabled:not([disabled]) {
+  transition: opacity var(--motion-duration-s) var(--motion-ease-standard);
+}
+
+/* A 2px gold bar along the top edge once a request has run for 300 ms. It
+   eases toward 90% while the request runs, completes when it ends, and fades
+   out. */
+@keyframes nm-progress {
+  from { transform: scaleX(0.08); }
+  to { transform: scaleX(0.9); }
+}
+
+.request-progress {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  height: 2px;
+  background: var(--admin-accent);
+  transform-origin: left center;
+  pointer-events: none;
+}
+
+.request-progress.is-running {
+  animation: nm-progress 8s var(--motion-ease-standard) forwards;
+}
+
+.request-progress.is-done {
+  opacity: 0;
+  transform: scaleX(1);
+  transition: transform var(--motion-duration-s) var(--motion-ease-standard), opacity var(--motion-duration-m) var(--motion-ease-standard) var(--motion-duration-s);
+}
+
 /* Reduced motion: entries become short fades without movement, controls stop
    animating, and loading spinners keep turning, slower. */
 @media (prefers-reduced-motion: reduce) {
@@ -90,6 +132,16 @@
     --motion-duration-spin-verify: 1.6s;
     --motion-stagger: 0ms;
     --motion-duration-exit: 0s;
+  }
+
+  .request-progress.is-running,
+  .request-progress.is-done {
+    animation: none;
+    transform: none;
+  }
+
+  .request-progress.is-done {
+    transition: opacity 0.12s linear;
   }
 
   @keyframes nm-enter {

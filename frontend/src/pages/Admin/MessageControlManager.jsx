@@ -24,6 +24,7 @@ import {
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import PolicySetting from './PolicySetting.jsx'
+import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
 const commandModes = [
   { value: 'off', label: '关闭', description: '保留所有指令消息' },
@@ -458,10 +459,14 @@ function RateLimitDetail({ settings, saving, onToggle, onEdit }) {
   )
 }
 
-function MessageControlSheet({ open, title, onClose, children }) {
+function MessageControlSheet(props) {
+  return <DialogPresence open={props.open}>{props.open && <MessageControlSheetBody {...props} />}</DialogPresence>
+}
+
+function MessageControlSheetBody({ open, title, onClose, children }) {
   if (!open) return null
   return (
-    <div className="sheet-backdrop message-control-backdrop" role="presentation" onMouseDown={onClose}>
+    <DialogBackdrop className="sheet-backdrop message-control-backdrop" onMouseDown={onClose}>
       <div
         className="setting-sheet nm-setting-sheet message-control-sheet"
         role="dialog"
@@ -477,7 +482,7 @@ function MessageControlSheet({ open, title, onClose, children }) {
         </header>
         <div className="nm-setting-sheet-body message-control-sheet-body">{children}</div>
       </div>
-    </div>
+    </DialogBackdrop>
   )
 }
 

@@ -1,8 +1,13 @@
 import { CheckCircle2, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
-export default function VerificationSuccessEditor({
+export default function VerificationSuccessEditor(props) {
+  return <DialogPresence open={props.open}>{props.open && <VerificationSuccessEditorBody {...props} />}</DialogPresence>
+}
+
+function VerificationSuccessEditorBody({
   open,
   title,
   editorKey = title,
@@ -88,8 +93,8 @@ export default function VerificationSuccessEditor({
   }
 
   const content = (
-    <div className="sheet-backdrop setting-backdrop" role="presentation" onMouseDown={requestClose}>
-      <form className="setting-sheet nm-setting-sheet verification-success-sheet" data-draft-saving={saving || undefined} onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
+    <DialogBackdrop className="sheet-backdrop setting-backdrop" onMouseDown={requestClose}>
+      <form className="setting-sheet nm-setting-sheet verification-success-sheet" role="dialog" aria-modal="true" aria-label={title} data-draft-saving={saving || undefined} onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
         <header className="nm-setting-sheet-header">
           <div>
             <h2>{title}</h2>
@@ -142,7 +147,7 @@ export default function VerificationSuccessEditor({
           </button>
         </footer>
       </form>
-    </div>
+    </DialogBackdrop>
   )
 
   const modalRoot = typeof document === 'undefined' ? null : document.getElementById('admin-feature-modal-root')

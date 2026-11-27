@@ -1,6 +1,7 @@
 import { Check, ChevronRight, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
 export function ChoiceRow({ title, description, options, value, onChange }) {
   return (
@@ -60,7 +61,11 @@ export function SettingRow({ icon: Icon, title, description, value, onClick, dan
   )
 }
 
-export function SettingSheet({
+export function SettingSheet(props) {
+  return <DialogPresence open={props.open}>{props.open && <SettingSheetBody {...props} />}</DialogPresence>
+}
+
+function SettingSheetBody({
   open,
   title,
   description,
@@ -157,7 +162,7 @@ export function SettingSheet({
   )
 
   const sheet = (
-    <div className={['sheet-backdrop', 'setting-backdrop', backdropClassName].filter(Boolean).join(' ')} role="presentation" onMouseDown={requestClose}>
+    <DialogBackdrop className={['sheet-backdrop', 'setting-backdrop', backdropClassName].filter(Boolean).join(' ')} onMouseDown={requestClose}>
       <form className={[
         'setting-sheet',
         'nm-setting-sheet',
@@ -188,7 +193,7 @@ export function SettingSheet({
           <button className="primary-button" type="submit" disabled={saving}>{saving ? '保存中…' : confirmText}</button>
         </footer>
       </form>
-    </div>
+    </DialogBackdrop>
   )
 
   const modalRoot = typeof document === 'undefined' ? null : document.getElementById('admin-feature-modal-root')

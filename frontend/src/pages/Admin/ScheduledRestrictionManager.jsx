@@ -24,6 +24,7 @@ import {
   X
 } from 'lucide-react'
 import { adminApi } from '../../api.js'
+import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
 const weekdayOptions = [
   { value: 1, label: '一' },
@@ -210,7 +211,7 @@ export default function ScheduledRestrictionManager({ chatId = 0, group }) {
         ))}
       </section>
 
-      {editor && (
+      <DialogPresence open={!!editor}>{editor && (
         <TaskEditor
           task={editor}
           saving={saving}
@@ -219,15 +220,15 @@ export default function ScheduledRestrictionManager({ chatId = 0, group }) {
           onDelete={editor.id ? () => deleteTask(editor) : null}
           onSave={saveTask}
         />
-      )}
+      )}</DialogPresence>
     </div>
   )
 }
 
 function TaskEditor({ task, saving, onChange, onClose, onDelete, onSave }) {
   return (
-    <div className="sheet-backdrop keyword-backdrop restriction-backdrop" role="presentation" onMouseDown={onClose}>
-      <form className="setting-sheet question-sheet keyword-sheet restriction-sheet" onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
+    <DialogBackdrop className="sheet-backdrop keyword-backdrop restriction-backdrop" onMouseDown={onClose}>
+      <form className="setting-sheet question-sheet keyword-sheet restriction-sheet" role="dialog" aria-modal="true" aria-label={task.id ? '编辑定时限制' : '新增定时限制'} onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
         <header>
           <div>
             <h2>{task.id ? '编辑定时限制' : '新增定时限制'}</h2>
@@ -318,7 +319,7 @@ function TaskEditor({ task, saving, onChange, onClose, onDelete, onSave }) {
           </button>
         </div>
       </form>
-    </div>
+    </DialogBackdrop>
   )
 }
 

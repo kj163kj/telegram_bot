@@ -40,6 +40,37 @@
   animation-delay: calc(var(--motion-stagger) * 2);
 }
 
+/* Dialog exit. A closing dialog goes back to where it entered from, faster
+   than it came in, and its backdrop fades with it. DialogPresence unmounts it
+   after --motion-duration-exit; while closing it is inert and lets pointer
+   events through. The selector outranks the mobile dialog rules, which set
+   their entry animation with !important. */
+@keyframes nm-exit {
+  to {
+    opacity: 0;
+    transform: translate(var(--motion-from-x, 0px), var(--motion-from-y, 0px)) scale(var(--motion-from-scale, 1));
+  }
+}
+
+@keyframes nm-fade-out {
+  to { opacity: 0; }
+}
+
+:root .admin-shell .sheet-backdrop.sheet-backdrop.is-closing {
+  pointer-events: none;
+  animation: nm-fade-out var(--motion-duration-exit) var(--motion-ease-exit) forwards;
+}
+
+:root .admin-shell .sheet-backdrop.sheet-backdrop.is-closing > * {
+  animation: nm-exit var(--motion-duration-exit) var(--motion-ease-exit) forwards !important;
+}
+
+/* A dialog focused as a whole (no field to focus) shows no ring; its controls
+   keep their own focus-visible styles. */
+.sheet-backdrop [role="dialog"][tabindex="-1"]:focus {
+  outline: none;
+}
+
 /* Reduced motion: entries become short fades without movement, controls stop
    animating, and loading spinners keep turning, slower. */
 @media (prefers-reduced-motion: reduce) {
@@ -58,6 +89,7 @@
     --motion-duration-spin: 1.6s;
     --motion-duration-spin-verify: 1.6s;
     --motion-stagger: 0ms;
+    --motion-duration-exit: 0s;
   }
 
   @keyframes nm-enter {

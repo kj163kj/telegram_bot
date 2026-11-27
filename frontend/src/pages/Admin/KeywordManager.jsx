@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Ban, Clock3, Code2, Link, MessageSquareReply, Plus, Power, Regex, ShieldAlert, Trash2, UserCog, WholeWord, X } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { ChoiceRow } from './SettingSheet.jsx'
+import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
 const defaultDetectionReply = `已处理用户 {username}
 ID: {user_id}
@@ -264,7 +265,7 @@ export default function KeywordManager({ chatId = 0, group }) {
           )}
         </section>
       </div>
-      {showCreator && (
+      <DialogPresence open={showCreator}>{showCreator && (
         <KeywordEditor
           chatId={chatId}
           section={section}
@@ -278,7 +279,7 @@ export default function KeywordManager({ chatId = 0, group }) {
           onUpdateButton={updateButton}
           onRemoveButton={removeButton}
         />
-      )}
+      )}</DialogPresence>
     </div>
   )
 }
@@ -300,8 +301,8 @@ function KeywordEditor({
   const [preview, setPreview] = useState('')
   const [previewResult, setPreviewResult] = useState('')
   return (
-    <div className="sheet-backdrop keyword-backdrop" role="presentation" onMouseDown={onClose}>
-      <form className="setting-sheet question-sheet keyword-sheet" onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
+    <DialogBackdrop className="sheet-backdrop keyword-backdrop" onMouseDown={onClose}>
+      <form className="setting-sheet question-sheet keyword-sheet" role="dialog" aria-modal="true" aria-label={editing ? (replyMode ? '编辑关键词回复' : '编辑关键词规则') : (replyMode ? '新增关键词回复' : '新增关键词规则')} onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
         <header>
           <div>
             <h2>{editing ? (replyMode ? '编辑关键词回复' : '编辑关键词规则') : (replyMode ? '新增关键词回复' : '新增关键词规则')}</h2>
@@ -427,7 +428,7 @@ function KeywordEditor({
           <button className="primary-button" type="submit"><Plus size={18} />{editing ? '保存规则' : '创建规则'}</button>
         </div>
       </form>
-    </div>
+    </DialogBackdrop>
   )
 }
 

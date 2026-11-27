@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Bot, Plus, Trash2, UserCog, X } from 'lucide-react'
 import { adminApi } from '../../api.js'
+import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
 export default function GroupBotAdminsManager({ chatId = 0, group }) {
   const [admins, setAdmins] = useState([])
@@ -106,15 +107,15 @@ export default function GroupBotAdminsManager({ chatId = 0, group }) {
           ))}
         </section>
       )}
-      {editor && <AdminEditor admin={editor} saving={saving} error={error} onChange={setEditor} onClose={() => { if (!saving) setEditor(null) }} onSave={saveAdmin} />}
+      <DialogPresence open={!!editor}>{editor && <AdminEditor admin={editor} saving={saving} error={error} onChange={setEditor} onClose={() => { if (!saving) setEditor(null) }} onSave={saveAdmin} />}</DialogPresence>
     </div>
   )
 }
 
 function AdminEditor({ admin, saving, error, onChange, onClose, onSave }) {
   return (
-    <div className="sheet-backdrop keyword-backdrop" role="presentation" onMouseDown={onClose}>
-      <form className="setting-sheet question-sheet keyword-sheet" onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
+    <DialogBackdrop className="sheet-backdrop keyword-backdrop" onMouseDown={onClose}>
+      <form className="setting-sheet question-sheet keyword-sheet" role="dialog" aria-modal="true" aria-label={admin.id ? '编辑群组管理员' : '新增群组管理员'} onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
         <header>
           <div>
             <h2>{admin.id ? '编辑群组管理员' : '新增群组管理员'}</h2>
@@ -152,6 +153,6 @@ function AdminEditor({ admin, saving, error, onChange, onClose, onSave }) {
           <button className="primary-button" type="submit" disabled={saving}>{saving ? '保存中…' : '保存管理员'}</button>
         </div>
       </form>
-    </div>
+    </DialogBackdrop>
   )
 }

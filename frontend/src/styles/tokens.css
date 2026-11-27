@@ -59,13 +59,15 @@
 
   /* Motion: four duration tiers (xs press, s controls, m content, l panes and
      dialogs) and three curves (standard, soft overshoot for list entries, linear
-     for spinners). Roles map onto tiers. */
+     for spinners), plus an accelerating curve for dialogs leaving. Roles map onto tiers. */
   --motion-duration-xs: 80ms;
   --motion-duration-s: 160ms;
   --motion-duration-m: 240ms;
   --motion-duration-l: 320ms;
   --motion-ease-standard: cubic-bezier(0.17, 0.84, 0.44, 1);
   --motion-ease-soft-overshoot: cubic-bezier(0.175, 0.885, 0.32, 1.12);
+  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-duration-exit: var(--motion-duration-s);
   --motion-stagger: 30ms;
   --motion-duration-pane: var(--motion-duration-l);
   --motion-duration-pane-mobile: var(--motion-duration-m);

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Bot, BrainCircuit, Clock3, ListFilter, MessageSquareReply, Power, ShieldAlert, ShieldCheck, Tags, X } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
+import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
 const actions = [
   { value: 'temp_mute', label: '临时禁言' },
@@ -181,15 +182,15 @@ export default function SpamFilterManager({ chatId = 0, group }) {
         onClose={() => setSettingEditor(null)}
         onConfirm={saveSettingsValue}
       />
-      {editor && <RuleEditor rule={editor} onChange={setEditor} onClose={() => setEditor(null)} onSave={saveRule} />}
+      <DialogPresence open={!!editor}>{editor && <RuleEditor rule={editor} onChange={setEditor} onClose={() => setEditor(null)} onSave={saveRule} />}</DialogPresence>
     </div>
   )
 }
 
 function RuleEditor({ rule, onChange, onClose, onSave }) {
   const modal = (
-    <div className="sheet-backdrop keyword-backdrop" role="presentation" onMouseDown={onClose}>
-      <form className="setting-sheet question-sheet keyword-sheet user-sheet spam-rule-sheet" onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
+    <DialogBackdrop className="sheet-backdrop keyword-backdrop" onMouseDown={onClose}>
+      <form className="setting-sheet question-sheet keyword-sheet user-sheet spam-rule-sheet" role="dialog" aria-modal="true" aria-label={rule.label} onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
         <header>
           <div>
             <h2>{rule.label}</h2>
@@ -230,7 +231,7 @@ function RuleEditor({ rule, onChange, onClose, onSave }) {
           <button className="primary-button" type="submit">保存类型</button>
         </div>
       </form>
-    </div>
+    </DialogBackdrop>
   )
 
   const modalRoot = typeof document === 'undefined' ? null : document.getElementById('admin-feature-modal-root')

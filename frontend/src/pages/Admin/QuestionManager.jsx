@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, CheckCircle2, ChevronLeft, ChevronRight, Circle, Download, FileQuestion, ListChecks, Pencil, Plus, Power, Trash2, Upload, X } from 'lucide-react'
 import { adminApi } from '../../api.js'
+import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
 const blank = {
   content: '',
@@ -215,9 +216,9 @@ export default function QuestionManager({ chatId = 0, group }) {
           <button className="icon-button" title="下一页" disabled={page >= pages || busy} onClick={() => setPage(page + 1)}><ChevronRight size={18} /></button>
         </div>
       )}
-      {showEditor && (
-        <div className="sheet-backdrop" role="presentation" onMouseDown={closeEditor}>
-          <form className="setting-sheet question-sheet" data-draft-saving={busy || undefined} onSubmit={save} onMouseDown={(event) => event.stopPropagation()}>
+      <DialogPresence open={showEditor}>{showEditor && (
+        <DialogBackdrop className="sheet-backdrop" onMouseDown={closeEditor}>
+          <form className="setting-sheet question-sheet" role="dialog" aria-modal="true" aria-label={editing ? '编辑题目' : '新增题目'} data-draft-saving={busy || undefined} onSubmit={save} onMouseDown={(event) => event.stopPropagation()}>
             <header>
               <div>
                 <h2>{editing ? '编辑题目' : '新增题目'}</h2>
@@ -267,8 +268,8 @@ export default function QuestionManager({ chatId = 0, group }) {
             <button className="secondary-button nm-sheet-wide-button" type="button" onClick={addOption}><Plus size={18} />添加选项</button>
             <button className="primary-button" disabled={busy} type="submit">{editing ? <Check size={18} /> : <Plus size={18} />}{busy ? '保存中…' : editing ? '保存题目' : '创建题目'}</button>
           </form>
-        </div>
-      )}
+        </DialogBackdrop>
+      )}</DialogPresence>
     </div>
   )
 }

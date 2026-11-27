@@ -3,6 +3,7 @@ import { Bot, BrainCircuit, ChevronRight, Globe2, Image, KeyRound, Palette, Plus
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import GroupGuardSettings from './GroupGuardSettings.jsx'
+import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
 const fields = {
   bot_token: {
@@ -619,7 +620,7 @@ function AiModelSettings() {
           </section>
         )}
       </section>
-      {showEditor && (
+      <DialogPresence open={showEditor}>{showEditor && (
         <AiModelEditor
           editing={editing}
           busy={busy}
@@ -629,15 +630,15 @@ function AiModelSettings() {
           onSave={save}
           onUpdate={update}
         />
-      )}
+      )}</DialogPresence>
     </div>
   )
 }
 
 function AiModelEditor({ editing, form, onClose, onSave, onUpdate, busy, error }) {
   return (
-    <div className="sheet-backdrop keyword-backdrop" role="presentation" onMouseDown={onClose}>
-      <form className="setting-sheet question-sheet keyword-sheet ai-model-sheet" onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
+    <DialogBackdrop className="sheet-backdrop keyword-backdrop" onMouseDown={onClose}>
+      <form className="setting-sheet question-sheet keyword-sheet ai-model-sheet" role="dialog" aria-modal="true" aria-label={editing ? '编辑AI模型' : '新增AI模型'} onSubmit={onSave} onMouseDown={(event) => event.stopPropagation()}>
         <header>
           <div>
             <h2>{editing ? '编辑AI模型' : '新增AI模型'}</h2>
@@ -733,7 +734,7 @@ function AiModelEditor({ editing, form, onClose, onSave, onUpdate, busy, error }
           <button className="primary-button" type="submit" disabled={busy}><Plus size={18} />{busy ? '保存中' : editing ? '保存模型' : '创建模型'}</button>
         </div>
       </form>
-    </div>
+    </DialogBackdrop>
   )
 }
 

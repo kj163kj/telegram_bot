@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, ShieldCheck, Trash2, UserCog, X } from 'lucide-react'
 import { adminApi } from '../../api.js'
+import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
 const blankForm = {
   username: '',
@@ -142,8 +143,8 @@ export default function UserManager({ embedded = false }) {
   }
 
   const editor = showEditor ? (
-    <div className="sheet-backdrop keyword-backdrop user-backdrop" role="presentation" onMouseDown={() => { if (!saving) setShowEditor(false) }}>
-      <form ref={editorRef} className="setting-sheet question-sheet keyword-sheet user-sheet" aria-busy={saving} onSubmit={save} onMouseDown={(event) => event.stopPropagation()}>
+    <DialogBackdrop className="sheet-backdrop keyword-backdrop user-backdrop" onMouseDown={() => { if (!saving) setShowEditor(false) }}>
+      <form ref={editorRef} className="setting-sheet question-sheet keyword-sheet user-sheet" role="dialog" aria-modal="true" aria-label={editing ? '编辑管理员' : '新增管理员'} aria-busy={saving} onSubmit={save} onMouseDown={(event) => event.stopPropagation()}>
         <header>
           <div>
             <h2>{editing ? '编辑管理员' : '新增管理员'}</h2>
@@ -230,7 +231,7 @@ export default function UserManager({ embedded = false }) {
           <button className="primary-button" type="submit" disabled={saving || conflict}><Plus size={18} />{saving ? '保存中…' : '保存用户'}</button>
         </div>
       </form>
-    </div>
+    </DialogBackdrop>
   ) : null
 
   return (
@@ -274,7 +275,7 @@ export default function UserManager({ embedded = false }) {
       </section>
 
       {/* Render inside the admin shell so the dialog inherits admin form and switch styles. */}
-      {typeof document === 'undefined' ? editor : createPortal(editor, document.getElementById('admin-feature-modal-root') || document.body)}
+      {typeof document === 'undefined' ? editor : createPortal(<DialogPresence open={showEditor}>{editor}</DialogPresence>, document.getElementById('admin-feature-modal-root') || document.body)}
     </div>
   )
 }

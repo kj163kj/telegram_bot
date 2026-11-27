@@ -87,6 +87,7 @@
 }
 
 .tri-pane-shell .captcha-provider-icon {
+  transition: background-color var(--motion-duration-s) var(--motion-ease-standard);
   width: 26px;
   height: 26px;
   display: grid;

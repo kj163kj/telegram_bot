@@ -97,7 +97,7 @@
   background: var(--admin-color-transparent);
   border: 0;
   border-radius: var(--admin-radius-16);
-  transition: background-color var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard);
+  transition: background-color var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard), color var(--motion-duration-s) var(--motion-ease-standard);
 }
 
 .tri-pane-shell .dashboard-section-tabs > button > svg {

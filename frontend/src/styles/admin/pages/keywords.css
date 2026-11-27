@@ -310,7 +310,7 @@
   font-size: var(--admin-font-14);
   line-height: 1;
   cursor: pointer;
-  transition: background-color var(--motion-duration-s) var(--motion-ease-standard), box-shadow var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard);
+  transition: background-color var(--motion-duration-s) var(--motion-ease-standard), box-shadow var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard), color var(--motion-duration-s) var(--motion-ease-standard);
 }
 
 @media (hover: hover) and (pointer: fine) {

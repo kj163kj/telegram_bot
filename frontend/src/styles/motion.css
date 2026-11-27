@@ -71,6 +71,16 @@
   outline: none;
 }
 
+/* Messages that appear in place (errors, empty lists) fade in instead of
+   popping up. */
+.admin-shell.tri-pane-shell :is(.error-text, :is(.admin-page, .review-queue, .table-list) > .muted),
+.admin-auth-shell.verify-shell .error-text {
+  --motion-from-x: 0px;
+  --motion-from-y: 0px;
+  --motion-from-scale: 1;
+  animation: nm-enter var(--motion-duration-s) var(--motion-ease-standard) backwards;
+}
+
 /* Request feedback. While a request runs, the workspace fieldsets are
    disabled at once. Controls disabled only through them (no disabled
    attribute of their own) keep their normal look until the request has run

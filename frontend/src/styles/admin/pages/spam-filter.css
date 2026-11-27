@@ -215,9 +215,13 @@
   box-shadow: none;
 }
 
-.tri-pane-shell .feature-modal-root .spam-rule-sheet .sheet-option:hover,
 .tri-pane-shell .feature-modal-root .spam-rule-sheet .sheet-option.active {
   background: var(--nm-link, #e8b923);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .feature-modal-root .spam-rule-sheet .sheet-option:hover {
+    background: var(--nm-link, #e8b923);
+  }
 }
 
 .tri-pane-shell .feature-modal-root .spam-setting-sheet .nm-setting-sheet-body {

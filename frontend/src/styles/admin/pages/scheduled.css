@@ -117,9 +117,13 @@
   transition: background-color 0.2s, transform 0.16s, color 0.2s;
 }
 
-.tri-pane-shell .restriction-weekday:hover,
 .tri-pane-shell .restriction-weekday:focus-visible {
   background: var(--nm-setting-hover, #f0ebe0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .restriction-weekday:hover {
+    background: var(--nm-setting-hover, #f0ebe0);
+  }
 }
 
 .tri-pane-shell .restriction-weekday:active {
@@ -150,9 +154,13 @@
   transition: background-color 0.2s, transform 0.16s;
 }
 
-.tri-pane-shell .restriction-permission-row:hover,
 .tri-pane-shell .restriction-permission-row:focus-visible {
   background: var(--nm-setting-hover, #f0ebe0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .restriction-permission-row:hover {
+    background: var(--nm-setting-hover, #f0ebe0);
+  }
 }
 
 .tri-pane-shell .restriction-permission-row:active {
@@ -247,7 +255,7 @@
     --motion-from-y: 0px !important;
     --motion-from-scale: 0.97 !important;
     --motion-to-transform: none !important;
-    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out both !important;
+    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out backwards !important;
     transform-origin: center;
     box-sizing: border-box;
   }

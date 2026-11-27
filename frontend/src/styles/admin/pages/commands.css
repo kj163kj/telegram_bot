@@ -29,9 +29,13 @@
   transition: background-color 0.2s, transform 0.16s, color 0.2s;
 }
 
-.tri-pane-shell .command-role-chip:hover,
 .tri-pane-shell .command-role-chip:focus-visible {
   background: var(--nm-setting-hover, #f0ebe0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .command-role-chip:hover {
+    background: var(--nm-setting-hover, #f0ebe0);
+  }
 }
 
 .tri-pane-shell .command-role-chip:active {

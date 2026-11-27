@@ -11,8 +11,10 @@
   transition: transform 0.15s ease, background 0.15s ease;
 }
 
-.nav-button:hover {
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .nav-button:hover {
+    transform: translateY(-1px);
+  }
 }
 
 .root-pane,
@@ -100,8 +102,10 @@
   box-shadow: var(--admin-shadow-3);
 }
 
-.group-link:hover {
-  background: var(--admin-color-4);
+@media (hover: hover) and (pointer: fine) {
+  .group-link:hover {
+    background: var(--admin-color-4);
+  }
 }
 
 .group-link.active {
@@ -252,8 +256,10 @@
   transition: opacity 0.2s;
 }
 
-.tri-pane-shell .sortable-group-link:hover .group-drag-icon {
-  opacity: 0.78;
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .sortable-group-link:hover .group-drag-icon {
+    opacity: 0.78;
+  }
 }
 
 .tri-pane-shell .group-status-button {
@@ -302,10 +308,15 @@
   transition: background-color 0.2s, opacity 0.2s, transform 0.16s;
 }
 
-.tri-pane-shell .group-pin-button:hover,
 .tri-pane-shell .group-pin-button:focus-visible {
   background: var(--admin-color-46);
   opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .group-pin-button:hover {
+    background: var(--admin-color-46);
+    opacity: 1;
+  }
 }
 
 .tri-pane-shell .group-pin-button.active {
@@ -339,9 +350,13 @@
   transition: background-color 0.2s, transform 0.16s;
 }
 
-.tri-pane-shell .pane-back-button:hover,
 .tri-pane-shell .pane-back-button:focus-visible {
   background: var(--nm-setting-bg, #f7f5f0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .pane-back-button:hover {
+    background: var(--nm-setting-bg, #f7f5f0);
+  }
 }
 
 .tri-pane-shell .pane-back-button:active {
@@ -442,7 +457,7 @@
   --motion-from-y: 0px;
   --motion-from-scale: 0.985;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) both;
+  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) backwards;
   flex: 0 0 clamp(350px, 28vw, 430px);
   display: flex;
   flex-direction: column;
@@ -476,14 +491,19 @@
   color: var(--nm-text);
   background: var(--admin-color-transparent);
   border-radius: var(--admin-radius-24);
-  transition: padding 0.4s, background-color 0.4s, transform 0.16s;
+  transition: background-color 0.4s, transform 0.16s;
 }
 
-.tri-pane-shell .nav-button:hover,
 .tri-pane-shell .nav-button:focus-visible,
 .tri-pane-shell .nav-button.active {
   background: var(--admin-color-47);
   box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .nav-button:hover {
+    background: var(--admin-color-47);
+    box-shadow: none;
+  }
 }
 
 .tri-pane-shell .nav-button:active {
@@ -533,7 +553,7 @@
   --motion-from-y: 10px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) both;
+  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) backwards;
 }
 
 .tri-pane-shell .object-feature-button {
@@ -558,9 +578,13 @@
   border-bottom-left-radius: 20px;
 }
 
-.tri-pane-shell .object-feature-button:hover,
 .tri-pane-shell .object-feature-button:focus-visible {
   background: var(--nm-setting-hover);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .object-feature-button:hover {
+    background: var(--nm-setting-hover);
+  }
 }
 
 .tri-pane-shell .object-feature-button.active {
@@ -603,12 +627,16 @@
   --motion-from-y: 20px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-group) var(--motion-ease-strong-overshoot) both;
+  animation: nm-enter var(--motion-duration-group) var(--motion-ease-strong-overshoot) backwards;
 }
 
-.tri-pane-shell .group-link:hover,
 .tri-pane-shell .group-link:focus-visible {
   background: var(--nm-setting-bg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .group-link:hover {
+    background: var(--nm-setting-bg);
+  }
 }
 
 .tri-pane-shell .group-link.active {
@@ -746,7 +774,7 @@
   --motion-from-y: 10px;
   --motion-from-scale: 0.985;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) both;
+  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) backwards;
 }
 
 .root-pane {
@@ -770,14 +798,19 @@
   min-height: 38px;
   padding: 0 12px;
   border-radius: var(--admin-radius-24);
-  transition: padding 0.4s, background-color 0.28s, transform 0.18s;
+  transition: background-color 0.28s, transform 0.18s;
 }
 
-.nav-button:hover,
 .nav-button:focus-visible,
 .nav-button.active {
   background: var(--admin-color-48);
   box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav-button:hover {
+    background: var(--admin-color-48);
+    box-shadow: none;
+  }
 }
 
 .nav-button.active {
@@ -827,12 +860,16 @@
   --motion-from-y: 18px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-list-nav) var(--motion-ease-strong-overshoot) both;
+  animation: nm-enter var(--motion-duration-list-nav) var(--motion-ease-strong-overshoot) backwards;
 }
 
-.group-link:hover,
 .group-link:focus-visible {
   background: var(--admin-panel);
+}
+@media (hover: hover) and (pointer: fine) {
+  .group-link:hover {
+    background: var(--admin-panel);
+  }
 }
 
 .group-link.active {
@@ -1033,9 +1070,13 @@
   transition: background-color 0.22s, transform 0.16s;
 }
 
-.tri-pane-shell .nav-button:hover,
 .tri-pane-shell .nav-button:focus-visible {
   background: var(--admin-panel, #fbfaf6);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .nav-button:hover {
+    background: var(--admin-panel, #fbfaf6);
+  }
 }
 
 .tri-pane-shell .nav-button.active {

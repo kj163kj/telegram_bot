@@ -201,7 +201,7 @@
   --motion-from-y: 10px;
   --motion-from-scale: 0.985;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) both;
+  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) backwards;
 }
 
 .verify-shell .panel::-webkit-scrollbar {
@@ -428,7 +428,7 @@
   --motion-from-y: 10px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) both;
+  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) backwards;
 }
 
 .verify-shell .markdown-body {
@@ -497,17 +497,28 @@
   background: var(--nm-setting-hover);
 }
 
-.verify-shell .primary-button:hover,
 .verify-shell .primary-button:focus-visible {
   background: #efc42c;
   box-shadow: 0 0 10px rgba(232, 185, 35, 0.24);
   transform: none;
 }
+@media (hover: hover) and (pointer: fine) {
+  .verify-shell .primary-button:hover {
+    background: #efc42c;
+    box-shadow: 0 0 10px rgba(232, 185, 35, 0.24);
+    transform: none;
+  }
+}
 
-.verify-shell .secondary-button:hover,
 .verify-shell .secondary-button:focus-visible {
   background: #e8e1d4;
   transform: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .verify-shell .secondary-button:hover {
+    background: #e8e1d4;
+    transform: none;
+  }
 }
 
 .verify-shell .primary-button:active,
@@ -663,13 +674,19 @@
   transition: background-color 0.2s, transform 0.16s;
 }
 
-.verify-shell .option:hover,
 .verify-shell .option:focus-visible {
   background: var(--nm-setting-hover);
 }
+@media (hover: hover) and (pointer: fine) {
+  .verify-shell .option:hover {
+    background: var(--nm-setting-hover);
+  }
+}
 
-.verify-shell .option:active {
-  transform: scale(0.99);
+@media (pointer: fine) {
+  .verify-shell .option:active:not(.locked) {
+    transform: translateY(1px);
+  }
 }
 
 .verify-shell .option.locked {
@@ -974,26 +991,10 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .verify-shell .panel,
-  .verify-shell .quiz-step {
-    animation: none;
-  }
-
-  .verify-shell .primary-button,
-  .verify-shell .secondary-button,
-  .verify-shell .option {
-    transition: none;
-  }
-}
 
 @media (max-width: 900px) {
   .option {
     min-height: var(--mobile-tap-min);
-  }
-  .option:active:not(.locked) {
-    transform: scale(0.97);
-    transition: transform 0.08s ease;
   }
 }
 

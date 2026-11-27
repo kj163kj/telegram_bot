@@ -114,7 +114,7 @@
   --motion-from-y: 18px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) both;
+  animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) backwards;
   padding: var(--admin-space-12);
 }
 
@@ -144,8 +144,10 @@
   transition: background-color 0.2s, transform 0.16s;
 }
 
-.tri-pane-shell .settings-list > .nm-question-item:hover {
-  background: var(--nm-setting-hover, #f0ebe0);
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .settings-list > .nm-question-item:hover {
+    background: var(--nm-setting-hover, #f0ebe0);
+  }
 }
 
 .tri-pane-shell .settings-list > .nm-question-item:active {
@@ -294,7 +296,7 @@
     --motion-from-y: 0px !important;
     --motion-from-scale: 0.97 !important;
     --motion-to-transform: none !important;
-    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out both !important;
+    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out backwards !important;
     transform-origin: center;
     box-sizing: border-box;
   }

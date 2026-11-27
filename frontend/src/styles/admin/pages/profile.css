@@ -330,9 +330,13 @@
     color: var(--admin-color-68);
   }
 
-  .tri-pane-shell .mobile-profile-logout:hover,
   .tri-pane-shell .mobile-profile-logout:focus-visible {
     background: var(--admin-color-69);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .tri-pane-shell .mobile-profile-logout:hover {
+      background: var(--admin-color-69);
+    }
   }
 
   .tri-pane-shell .mobile-profile-logout:active {

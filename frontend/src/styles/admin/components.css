@@ -104,8 +104,10 @@
   box-shadow: var(--admin-shadow-3);
 }
 
-.setting-row:hover {
-  background: var(--admin-color-4);
+@media (hover: hover) and (pointer: fine) {
+  .setting-row:hover {
+    background: var(--admin-color-4);
+  }
 }
 
 .setting-row:focus-visible {
@@ -515,7 +517,7 @@
   --motion-from-y: 10px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) both;
+  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) backwards;
 }
 
 .tri-pane-shell .settings-list {
@@ -546,9 +548,13 @@
   transition: background-color 0.2s, transform 0.16s;
 }
 
-.tri-pane-shell .setting-row:hover,
 .tri-pane-shell .setting-row:focus-visible {
   background: var(--nm-setting-hover);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .setting-row:hover {
+    background: var(--nm-setting-hover);
+  }
 }
 
 .tri-pane-shell .setting-row:active {
@@ -682,19 +688,14 @@
   transition: transform 0.16s, background-color 0.2s;
 }
 
-.tri-pane-shell .primary-button:active,
-.tri-pane-shell .secondary-button:active,
-.tri-pane-shell .icon-button:active {
-  transform: scale(0.95);
-}
-
-/* Entry animations on the page/pane leave behind an identity transform, which
-   makes them a containing block for position:fixed. That would anchor the
-   sheet backdrop to the (taller) page content instead of the viewport and clip
-   the dialog. Drop the animation while a sheet is open so fixed works again. */
+/* A transform makes the page/pane a containing block for position:fixed,
+   which would anchor the sheet backdrop to the page and clip the dialog.
+   Entry animations fill backwards, so nothing remains at rest; while one is
+   still running, override its transform. Unlike removing the animation, this
+   does not restart it when the sheet closes. */
 .admin-shell.tri-pane-shell .admin-page:has(.sheet-backdrop),
 .admin-shell.tri-pane-shell .feature-pane:has(.sheet-backdrop) {
-  animation: none;
+  transform: none !important;
 }
 
 .tri-pane-shell .sheet-backdrop {
@@ -734,7 +735,7 @@
   --motion-from-y: 12px;
   --motion-from-scale: 0.97;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-dialog) var(--motion-ease-pop) both;
+  animation: nm-enter var(--motion-duration-dialog) var(--motion-ease-pop) backwards;
 }
 
 .tri-pane-shell .setting-sheet::-webkit-scrollbar {
@@ -748,10 +749,15 @@
   border-radius: var(--admin-radius-12);
 }
 
-.tri-pane-shell .sheet-option.active,
-.tri-pane-shell .sheet-option:hover {
+.tri-pane-shell .sheet-option.active {
   color: var(--nm-text);
   background: var(--nm-link);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .sheet-option:hover {
+    color: var(--nm-text);
+    background: var(--nm-link);
+  }
 }
 
 .tri-pane-shell .captcha-settings-panel {
@@ -910,7 +916,7 @@
   --motion-from-y: 14px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) both;
+  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) backwards;
 }
 
 .manager-layout {
@@ -939,9 +945,13 @@
   overflow: hidden;
 }
 
-.setting-row:hover,
 .setting-row:focus-visible {
   background: var(--admin-panel-2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .setting-row:hover {
+    background: var(--admin-panel-2);
+  }
 }
 
 .setting-row:active {
@@ -1001,7 +1011,7 @@
   --motion-from-y: 18px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) both;
+  animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) backwards;
 }
 
 .badge.pass,
@@ -1031,7 +1041,7 @@
   --motion-from-y: 12px;
   --motion-from-scale: 0.97;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-dialog) var(--motion-ease-pop) both;
+  animation: nm-enter var(--motion-duration-dialog) var(--motion-ease-pop) backwards;
 }
 
 .setting-sheet header {
@@ -1050,9 +1060,13 @@
   transition: background-color 0.2s, transform 0.18s;
 }
 
-.sheet-option:hover,
 .sheet-option.active {
   background: var(--admin-accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sheet-option:hover {
+    background: var(--admin-accent);
+  }
 }
 
 .sheet-option:active {
@@ -1101,7 +1115,7 @@
   --motion-from-y: 10px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) both;
+  animation: nm-enter var(--motion-duration-content) var(--motion-ease-standard) backwards;
 }
 
 .tri-pane-shell .nm-empty-icon {
@@ -1208,8 +1222,10 @@
   box-shadow: var(--admin-shadow-8);
 }
 
-.tri-pane-shell .nm-manager-add.primary-button:hover {
-  box-shadow: var(--admin-shadow-9);
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .nm-manager-add.primary-button:hover {
+    box-shadow: var(--admin-shadow-9);
+  }
 }
 
 .tri-pane-shell .nm-form-list {
@@ -1305,9 +1321,13 @@
   transition: background-color 0.2s, transform 0.16s;
 }
 
-.tri-pane-shell .nm-option-row:hover,
 .tri-pane-shell .nm-option-row.active {
   background: var(--nm-setting-hover, #f0ebe0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .nm-option-row:hover {
+    background: var(--nm-setting-hover, #f0ebe0);
+  }
 }
 
 .tri-pane-shell .nm-option-row:active {
@@ -1377,8 +1397,10 @@
   transition: background-color 0.2s, box-shadow 0.2s, transform 0.16s;
 }
 
-.tri-pane-shell .answer-select-button:hover {
-  background: var(--admin-color-24);
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .answer-select-button:hover {
+    background: var(--admin-color-24);
+  }
 }
 
 .tri-pane-shell .answer-select-button.active {
@@ -1387,9 +1409,6 @@
   box-shadow: var(--admin-shadow-8);
 }
 
-.tri-pane-shell .answer-select-button:active {
-  transform: scale(0.95);
-}
 
 .tri-pane-shell .answer-select-button span {
   font-size: var(--admin-font-13);
@@ -1426,9 +1445,13 @@
   transition: background-color 0.2s, transform 0.16s;
 }
 
-.tri-pane-shell .nm-toggle-row:hover,
 .tri-pane-shell .nm-toggle-row.active {
   background: var(--nm-setting-hover, #f0ebe0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .nm-toggle-row:hover {
+    background: var(--nm-setting-hover, #f0ebe0);
+  }
 }
 
 .tri-pane-shell .nm-toggle-row:active {
@@ -1629,9 +1652,13 @@
   background: var(--admin-color-transparent);
 }
 
-.tri-pane-shell .logout:hover,
 .tri-pane-shell .logout:focus-visible {
   background: var(--admin-panel, #fbfaf6);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .logout:hover {
+    background: var(--admin-panel, #fbfaf6);
+  }
 }
 
 @media (max-width: 900px) {
@@ -1850,9 +1877,13 @@
   border-bottom: 0;
 }
 
-.tri-pane-shell .sheet-option.nm-sheet-option:hover,
 .tri-pane-shell .sheet-option.nm-sheet-option:focus-visible {
   background: var(--nm-setting-hover, #f0ebe0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .sheet-option.nm-sheet-option:hover {
+    background: var(--nm-setting-hover, #f0ebe0);
+  }
 }
 
 .tri-pane-shell .sheet-option.nm-sheet-option.active {
@@ -2297,11 +2328,6 @@
   .sheet-option {
     min-height: var(--mobile-tap-min);
   }
-  .setting-row:active,
-  .sheet-option:active {
-    transform: scale(0.97);
-    transition: transform 0.08s ease;
-  }
 
   .tri-pane-shell .logout {
     flex: 0 0 auto;
@@ -2358,7 +2384,7 @@
     --motion-from-y: 100%;
     --motion-from-scale: 1;
     --motion-to-transform: translateY(0);
-    animation: nm-enter var(--motion-duration-sheet) var(--motion-ease-standard) both;
+    animation: nm-enter var(--motion-duration-sheet) var(--motion-ease-standard) backwards;
   }
   .tri-pane-shell .table-row {
     grid-template-columns: 1fr;
@@ -2531,7 +2557,7 @@
     --motion-from-y: 0px !important;
     --motion-from-scale: 0.97 !important;
     --motion-to-transform: none !important;
-    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out both !important;
+    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out backwards !important;
     transform-origin: center;
     box-sizing: border-box;
   }
@@ -2616,17 +2642,13 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .admin-shell.tri-pane-shell :is(.setting-row, .group-link):not(.active):not(:disabled):hover {
-    background-color: var(--nm-setting-hover);
+      background-color: var(--nm-setting-hover);
   }
 }
-.admin-shell.tri-pane-shell :is(.primary-button, .secondary-button, .icon-button):not(:disabled):active,
-.admin-auth-shell.verify-shell :is(.primary-button, .secondary-button):not(:disabled):active {
-  transform: translateY(1px);
-}
-@media (prefers-reduced-motion: reduce) {
-  .admin-shell.tri-pane-shell :is(button, a, input, select, textarea),
-  .admin-auth-shell.verify-shell :is(button, a, input, select, textarea) {
-    transition: none;
+@media (pointer: fine) {
+  .admin-shell.tri-pane-shell :is(.primary-button, .secondary-button, .icon-button):not(:disabled):active,
+  .admin-auth-shell.verify-shell :is(.primary-button, .secondary-button):not(:disabled):active {
+    transform: translateY(1px);
   }
 }
 
@@ -2669,12 +2691,6 @@
 .admin-shell.tri-pane-shell .nm-switch.active i {
   transform: translateX(20px);
 }
-@media (prefers-reduced-motion: reduce) {
-  .admin-shell.tri-pane-shell .nm-switch,
-  .admin-shell.tri-pane-shell .nm-switch i {
-    transition: none;
-  }
-}
 
 /* Primary, secondary, destructive and icon/ghost actions. */
 .admin-shell.tri-pane-shell :is(.primary-button, .secondary-button),
@@ -2715,10 +2731,13 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .admin-shell.tri-pane-shell .primary-button:not(:disabled):hover,
-  .admin-auth-shell.verify-shell .primary-button:not(:disabled):hover { background: var(--admin-accent-hover); }
+  .admin-auth-shell.verify-shell .primary-button:not(:disabled):hover { background: var(--admin-accent-hover); 
+  }
   .admin-shell.tri-pane-shell :is(.secondary-button, .icon-button):not(.danger):not(:disabled):hover,
-  .admin-auth-shell.verify-shell .secondary-button:not(:disabled):hover { background: var(--admin-surface-hover); }
-  .admin-shell.tri-pane-shell .danger:not(:disabled):hover { background: var(--admin-danger-hover); }
+  .admin-auth-shell.verify-shell .secondary-button:not(:disabled):hover { background: var(--admin-surface-hover); 
+  }
+  .admin-shell.tri-pane-shell .danger:not(:disabled):hover { background: var(--admin-danger-hover); 
+  }
 }
 
 .admin-shell.tri-pane-shell .nm-empty-state {

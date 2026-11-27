@@ -298,7 +298,7 @@
     --motion-from-y: 0px !important;
     --motion-from-scale: 0.97 !important;
     --motion-to-transform: none !important;
-    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out both !important;
+    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out backwards !important;
     transform-origin: center;
     box-sizing: border-box;
   }

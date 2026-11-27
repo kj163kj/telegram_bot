@@ -237,7 +237,7 @@ textarea {
   --motion-from-y: 18px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) both;
+  animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) backwards;
   margin: 0 9px;
   padding: 14px;
 }
@@ -307,10 +307,6 @@ select:focus {
   button,
   a[role="button"] {
     min-height: var(--mobile-tap-min);
-  }
-  button:active:not(:disabled) {
-    transform: scale(0.97);
-    transition: transform 0.08s ease;
   }
 
   .groups-list {

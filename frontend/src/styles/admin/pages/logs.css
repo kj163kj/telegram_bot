@@ -97,9 +97,11 @@
   opacity: 0.58;
 }
 
-.tri-pane-shell .log-filter-grid input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
-  background: var(--nm-setting-hover, #f0ebe0);
-  opacity: 0.88;
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .log-filter-grid input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
+    background: var(--nm-setting-hover, #f0ebe0);
+    opacity: 0.88;
+  }
 }
 
 .tri-pane-shell .log-select {
@@ -166,7 +168,7 @@
   --motion-from-y: 12px;
   --motion-from-scale: 0.97;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-menu) var(--motion-ease-pop) both;
+  animation: nm-enter var(--motion-duration-menu) var(--motion-ease-pop) backwards;
 }
 
 .tri-pane-shell .log-select-menu::-webkit-scrollbar {
@@ -190,9 +192,13 @@
   transition: background-color 0.16s, transform 0.14s;
 }
 
-.tri-pane-shell .log-select-option:hover,
 .tri-pane-shell .log-select-option:focus-visible {
   background: var(--nm-setting-hover, #f0ebe0);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .log-select-option:hover {
+    background: var(--nm-setting-hover, #f0ebe0);
+  }
 }
 
 .tri-pane-shell .log-select-option.active {

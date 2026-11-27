@@ -43,9 +43,13 @@
   transition: background-color 0.2s, box-shadow 0.2s, transform 0.16s;
 }
 
-.tri-pane-shell .captcha-provider-button:hover,
 .tri-pane-shell .captcha-provider-button:focus-visible {
   background: var(--nm-setting-hover);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .captcha-provider-button:hover {
+    background: var(--nm-setting-hover);
+  }
 }
 
 .tri-pane-shell .captcha-provider-button.active {

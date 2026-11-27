@@ -271,9 +271,13 @@
   transition: background-color 0.2s, transform 0.16s;
 }
 
-.tri-pane-shell .group-guard-mode:hover,
 .tri-pane-shell .group-guard-mode:focus-visible {
   background: var(--nm-setting-hover);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .group-guard-mode:hover {
+    background: var(--nm-setting-hover);
+  }
 }
 
 .tri-pane-shell .group-guard-mode.active {

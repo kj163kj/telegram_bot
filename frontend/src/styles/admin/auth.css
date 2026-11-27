@@ -130,16 +130,19 @@
   transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.16s ease;
 }
 
-.admin-auth-shell .setup-provider-option:hover,
 .admin-auth-shell .setup-provider-option:focus-visible {
   background: var(--nm-setting-hover);
   border-color: var(--admin-color-1);
   outline: 0;
 }
-
-.admin-auth-shell .setup-provider-option:active {
-  transform: scale(0.99);
+@media (hover: hover) and (pointer: fine) {
+  .admin-auth-shell .setup-provider-option:hover {
+    background: var(--nm-setting-hover);
+    border-color: var(--admin-color-1);
+    outline: 0;
+  }
 }
+
 
 .admin-auth-shell .setup-provider-option.active {
   background: var(--nm-link);

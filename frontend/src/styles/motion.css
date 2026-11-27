@@ -1,0 +1,48 @@
+/* Motion rules that apply across the admin and the verification page. Loaded
+   last so device and preference conditions override component defaults. */
+
+/* Press feedback follows the input type: touch shrinks, a mouse nudges down. */
+@media (pointer: coarse) {
+  :is(button, a[role="button"], .group-link, .nav-button, .setting-row, .sheet-option, .setup-provider-option, .moderation-stat, .nm-choice-pill, .answer-select-button):active:not(:disabled),
+  .option:active:not(.locked) {
+    transform: scale(0.97);
+    transition: transform var(--motion-duration-press) ease;
+  }
+}
+
+@media (pointer: fine) {
+  :is(.setup-provider-option, .dashboard-section-tabs > button, .moderation-stat, .nm-choice-pill, .answer-select-button):active:not(:disabled) {
+    transform: translateY(1px);
+  }
+}
+
+/* Reduced motion: entries become short fades without movement, controls stop
+   animating, and loading spinners keep turning, slower. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration-pane: 0.12s;
+    --motion-duration-pane-mobile: 0.12s;
+    --motion-duration-content: 0.12s;
+    --motion-duration-content-quick: 0.12s;
+    --motion-duration-list: 0.12s;
+    --motion-duration-list-nav: 0.12s;
+    --motion-duration-group: 0.12s;
+    --motion-duration-dialog: 0.12s;
+    --motion-duration-dialog-mobile: 0.12s;
+    --motion-duration-sheet: 0.12s;
+    --motion-duration-menu: 0.12s;
+    --motion-duration-spin: 1.6s;
+    --motion-duration-spin-verify: 1.6s;
+  }
+
+  @keyframes nm-enter {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .admin-shell.tri-pane-shell :is(button, a, input, select, textarea, .nm-switch, .nm-switch i),
+  .admin-auth-shell.verify-shell :is(button, a, input, select, textarea),
+  .verify-shell :is(.primary-button, .secondary-button, .option) {
+    transition: none;
+  }
+}

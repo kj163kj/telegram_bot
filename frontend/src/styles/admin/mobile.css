@@ -119,9 +119,13 @@
     transition: background-color 0.2s, transform 0.16s;
   }
 
-  .tri-pane-shell .root-section-list .nav-button:hover,
   .tri-pane-shell .root-section-list .nav-button:focus-visible {
     background: var(--nm-setting-bg, #f7f5f0);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .tri-pane-shell .root-section-list .nav-button:hover {
+      background: var(--nm-setting-bg, #f7f5f0);
+    }
   }
 
   .tri-pane-shell .root-section-list .nav-button.active {
@@ -202,9 +206,13 @@
     transition: background-color 0.2s, transform 0.16s;
   }
 
-  .tri-pane-shell .mobile-feature-back:hover,
   .tri-pane-shell .mobile-feature-back:focus-visible {
     background: var(--nm-setting-hover, #f0ebe0);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .tri-pane-shell .mobile-feature-back:hover {
+      background: var(--nm-setting-hover, #f0ebe0);
+    }
   }
 
   .tri-pane-shell .mobile-feature-back:active {
@@ -304,21 +312,10 @@
     padding: 8px 8px;
   }
 }
-@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
-
-  .tri-pane-shell .object-pane {
-    animation: none;
-  }
-}
 @media (max-width: 900px) {
   .nav-button,
   .group-link {
     min-height: var(--mobile-tap-min);
-  }
-  .group-link:active,
-  .nav-button:active {
-    transform: scale(0.97);
-    transition: transform 0.08s ease;
   }
   .tri-pane-shell .root-pane {
     flex-direction: row;

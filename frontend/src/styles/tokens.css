@@ -76,6 +76,7 @@
   --motion-duration-menu: 0.22s;
   --motion-duration-spin: 1s;
   --motion-duration-spin-verify: 0.8s;
+  --motion-duration-press: 0.08s;
 }
 /* Approved admin size scale; verification tokens above stay independent. */
 .admin-shell, .login-panel, .setup-shell {

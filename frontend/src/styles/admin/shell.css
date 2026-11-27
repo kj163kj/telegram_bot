@@ -108,7 +108,7 @@
   --motion-from-y: 0px;
   --motion-from-scale: 0.985;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) both;
+  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) backwards;
 }
 
 @media (max-width: 900px) {
@@ -150,7 +150,7 @@
   --motion-from-y: 0px;
   --motion-from-scale: 0.985;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) both;
+  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) backwards;
   flex: 1 1 auto;
   max-width: none;
   min-width: 430px;
@@ -296,7 +296,7 @@
   --motion-from-y: 10px;
   --motion-from-scale: 0.985;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) both;
+  animation: nm-enter var(--motion-duration-pane) var(--motion-ease-standard) backwards;
   padding: 0;
   background: var(--admin-surface);
   animation-delay: 80ms;
@@ -593,7 +593,7 @@
     --motion-from-y: 0px;
     --motion-from-scale: 1;
     --motion-to-transform: translateX(0);
-    animation: nm-enter var(--motion-duration-pane-mobile) var(--motion-ease-page-mobile) both;
+    animation: nm-enter var(--motion-duration-pane-mobile) var(--motion-ease-page-mobile) backwards;
   }
 
   .tri-pane-shell .pane-header {
@@ -628,19 +628,6 @@
   }
 }
 
-@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
-  .admin-shell.tri-pane-shell.has-feature-pane .feature-pane {
-    animation: none;
-  }
-
-  .tri-pane-shell .feature-pane {
-    animation: none;
-  }
-
-  .tri-pane-shell .admin-stage .admin-page {
-    animation: none;
-  }
-}
 
 @media (max-width: 900px) {
   .admin-shell.tri-pane-shell {

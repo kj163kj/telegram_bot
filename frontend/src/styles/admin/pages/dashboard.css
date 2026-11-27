@@ -60,7 +60,7 @@
   --motion-from-y: 18px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) both;
+  animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) backwards;
   min-height: 92px;
 }
 
@@ -110,15 +110,17 @@
   overflow-wrap: anywhere;
 }
 
-.tri-pane-shell .dashboard-section-tabs > button:hover,
 .tri-pane-shell .dashboard-section-tabs > button:focus-visible {
   background: var(--nm-setting-hover, #f0ebe0);
   outline: 0;
 }
-
-.tri-pane-shell .dashboard-section-tabs > button:active {
-  transform: scale(0.99);
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .dashboard-section-tabs > button:hover {
+    background: var(--nm-setting-hover, #f0ebe0);
+    outline: 0;
+  }
 }
+
 
 .tri-pane-shell .dashboard-section-tabs > button.active {
   color: var(--nm-text, #1a1a1a);
@@ -141,7 +143,7 @@
   --motion-from-y: 10px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
-  animation: nm-enter var(--motion-duration-content-quick) var(--motion-ease-standard) both;
+  animation: nm-enter var(--motion-duration-content-quick) var(--motion-ease-standard) backwards;
 }
 
 .tri-pane-shell .dashboard-verification-stats {
@@ -172,15 +174,17 @@
   transition: background-color 0.18s, transform 0.16s;
 }
 
-.tri-pane-shell .moderation-stat:hover,
 .tri-pane-shell .moderation-stat:focus-visible {
   background: var(--nm-setting-hover, #f0ebe0);
   outline: 0;
 }
-
-.tri-pane-shell .moderation-stat:active {
-  transform: scale(0.99);
+@media (hover: hover) and (pointer: fine) {
+  .tri-pane-shell .moderation-stat:hover {
+    background: var(--nm-setting-hover, #f0ebe0);
+    outline: 0;
+  }
 }
+
 
 .tri-pane-shell .moderation-stat.active {
   color: var(--nm-text, #1a1a1a);
@@ -285,20 +289,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tri-pane-shell .dashboard-panel-view,
-  .tri-pane-shell .dashboard-page > .review-queue-embedded {
-    animation: none;
-  }
-}
 
-@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
-
-  .tri-pane-shell .dashboard-panel-view,
-  .tri-pane-shell .dashboard-page > .review-queue-embedded {
-    animation: none;
-  }
-}
 
 @media (max-width: 900px) {
   .tri-pane-shell .stat-grid {

@@ -114,7 +114,7 @@
   background: var(--admin-color-56);
   border: 0;
   border-radius: var(--admin-radius-12);
-  transition: background-color 0.2s, transform 0.16s, color 0.2s;
+  transition: background-color var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard), color var(--motion-duration-s) var(--motion-ease-standard);
 }
 
 .tri-pane-shell .restriction-weekday:focus-visible {
@@ -151,7 +151,7 @@
   border: 0;
   border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
   text-align: left;
-  transition: background-color 0.2s, transform 0.16s;
+  transition: background-color var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard);
 }
 
 .tri-pane-shell .restriction-permission-row:focus-visible {
@@ -255,7 +255,7 @@
     --motion-from-y: 0px !important;
     --motion-from-scale: 0.97 !important;
     --motion-to-transform: none !important;
-    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out backwards !important;
+    animation: nm-enter var(--motion-duration-dialog-mobile) var(--motion-ease-standard) backwards !important;
     transform-origin: center;
     box-sizing: border-box;
   }

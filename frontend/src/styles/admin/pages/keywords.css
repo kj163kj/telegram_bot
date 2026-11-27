@@ -43,7 +43,7 @@
   background: var(--nm-setting-bg, #f7f5f0);
   border: 0;
   border-radius: var(--admin-radius-16);
-  transition: background-color 0.2s, box-shadow 0.2s, transform 0.16s;
+  transition: background-color var(--motion-duration-s) var(--motion-ease-standard), box-shadow var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard);
 }
 
 .tri-pane-shell .keyword-mode-button:focus-visible {
@@ -119,7 +119,7 @@
   border-radius: var(--admin-radius-12);
   outline: none;
   font-size: var(--admin-font-14);
-  transition: border-color 0.16s, box-shadow 0.16s;
+  transition: border-color var(--motion-duration-s) var(--motion-ease-standard), box-shadow var(--motion-duration-s) var(--motion-ease-standard);
 }
 
 .tri-pane-shell .keyword-try-match-input:focus {
@@ -310,7 +310,7 @@
   font-size: var(--admin-font-14);
   line-height: 1;
   cursor: pointer;
-  transition: background-color 0.2s, box-shadow 0.2s, transform 0.16s;
+  transition: background-color var(--motion-duration-s) var(--motion-ease-standard), box-shadow var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -437,7 +437,7 @@
     --motion-from-y: 0px !important;
     --motion-from-scale: 0.97 !important;
     --motion-to-transform: none !important;
-    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out backwards !important;
+    animation: nm-enter var(--motion-duration-dialog-mobile) var(--motion-ease-standard) backwards !important;
     transform-origin: center;
     box-sizing: border-box;
   }

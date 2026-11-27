@@ -37,7 +37,7 @@
   justify-content: center;
   gap: 8px;
   padding: 0 16px;
-  transition: transform 0.15s ease, background 0.15s ease;
+  transition: transform var(--motion-duration-s) var(--motion-ease-standard), background var(--motion-duration-s) var(--motion-ease-standard);
 }
 
 .primary-button {
@@ -111,7 +111,7 @@
 .secondary-button,
 .icon-button {
   border-radius: 999px;
-  transition: background-color 0.2s, transform 0.18s, box-shadow 0.2s;
+  transition: background-color var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard), box-shadow var(--motion-duration-s) var(--motion-ease-standard);
 }
 
 .primary-button:active,

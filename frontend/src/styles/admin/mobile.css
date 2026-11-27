@@ -60,7 +60,7 @@
     font-size: var(--admin-font-13);
     font-weight: 430;
     cursor: pointer;
-    transition: background 0.2s;
+    transition: background var(--motion-duration-s) var(--motion-ease-standard);
   }
 
   .admin-mobile-top-user:active {
@@ -116,7 +116,7 @@
     padding: 4px 2px 4px;
     border-radius: var(--admin-radius-12);
     text-align: center;
-    transition: background-color 0.2s, transform 0.16s;
+    transition: background-color var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard);
   }
 
   .tri-pane-shell .root-section-list .nav-button:focus-visible {
@@ -203,7 +203,7 @@
     border: 0;
     border-radius: 50%;
     cursor: pointer;
-    transition: background-color 0.2s, transform 0.16s;
+    transition: background-color var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard);
   }
 
   .tri-pane-shell .mobile-feature-back:focus-visible {
@@ -418,7 +418,7 @@
     background: var(--admin-color-transparent);
     border-radius: var(--admin-radius-12);
     text-align: center;
-    transition: background-color 0.2s, transform 0.16s;
+    transition: background-color var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard);
   }
 
   .admin-shell.tri-pane-shell .root-section-list .mobile-tab.nav-button svg {

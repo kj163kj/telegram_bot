@@ -60,7 +60,7 @@
   outline: none;
   font-size: var(--admin-font-14);
   line-height: 1.5;
-  transition: box-shadow 0.16s;
+  transition: box-shadow var(--motion-duration-s) var(--motion-ease-standard);
 }
 
 .tri-pane-shell .settings-list > input.nm-search-input::placeholder {
@@ -111,7 +111,7 @@
   border-radius: var(--admin-radius-20);
   box-shadow: none;
   --motion-from-x: 0px;
-  --motion-from-y: 18px;
+  --motion-from-y: 8px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
   animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) backwards;
@@ -141,7 +141,7 @@
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  transition: background-color 0.2s, transform 0.16s;
+  transition: background-color var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -296,7 +296,7 @@
     --motion-from-y: 0px !important;
     --motion-from-scale: 0.97 !important;
     --motion-to-transform: none !important;
-    animation: nm-enter var(--motion-duration-dialog-mobile) ease-out backwards !important;
+    animation: nm-enter var(--motion-duration-dialog-mobile) var(--motion-ease-standard) backwards !important;
     transform-origin: center;
     box-sizing: border-box;
   }

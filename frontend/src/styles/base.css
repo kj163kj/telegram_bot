@@ -234,7 +234,7 @@ textarea {
   border-radius: 20px;
   box-shadow: none;
   --motion-from-x: 0px;
-  --motion-from-y: 18px;
+  --motion-from-y: 8px;
   --motion-from-scale: 1;
   --motion-to-transform: none;
   animation: nm-enter var(--motion-duration-list) var(--motion-ease-soft-overshoot) backwards;
@@ -256,7 +256,7 @@ select {
   border-radius: 12px;
   background: #fbfbf9;
   font-family: inherit;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color var(--motion-duration-s) var(--motion-ease-standard), box-shadow var(--motion-duration-s) var(--motion-ease-standard);
 }
 
 input:focus,

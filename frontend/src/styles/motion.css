@@ -6,7 +6,7 @@
   :is(button, a[role="button"], .group-link, .nav-button, .setting-row, .sheet-option, .setup-provider-option, .moderation-stat, .nm-choice-pill, .answer-select-button):active:not(:disabled),
   .option:active:not(.locked) {
     transform: scale(0.97);
-    transition: transform var(--motion-duration-press) ease;
+    transition: transform var(--motion-duration-press) var(--motion-ease-standard);
   }
 }
 
@@ -14,6 +14,30 @@
   :is(.setup-provider-option, .dashboard-section-tabs > button, .moderation-stat, .nm-choice-pill, .answer-select-button):active:not(:disabled) {
     transform: translateY(1px);
   }
+}
+
+/* Entry choreography. Only the container that enters moves (a pane, the
+   feature list, a dialog); blocks, cards and rows inside it fade in place, and
+   siblings start at most two 30 ms steps apart. Switching a dashboard tab fades
+   the new panel as a whole instead of replaying its inner blocks. Rows of the
+   group list and the settings list keep a small rise because nothing around
+   them moves. */
+.admin-shell.tri-pane-shell :is(.feature-pane .admin-page, .dashboard-panel-view, .review-queue-embedded, .section-band, .stat-card, .question-card, .table-row, .nm-empty-state, .object-feature-list .group-link) {
+  --motion-from-x: 0px;
+  --motion-from-y: 0px;
+  --motion-from-scale: 1;
+}
+
+.admin-shell.tri-pane-shell :is(.dashboard-panel-view, .review-queue-embedded) :is(.section-band, .stat-card, .question-card, .table-row) {
+  animation: none;
+}
+
+.admin-shell.tri-pane-shell :is(.section-band, .stat-card, .question-card, .table-row, .group-link):nth-child(2) {
+  animation-delay: var(--motion-stagger);
+}
+
+.admin-shell.tri-pane-shell :is(.section-band, .stat-card, .question-card, .table-row, .group-link):nth-child(n+3) {
+  animation-delay: calc(var(--motion-stagger) * 2);
 }
 
 /* Reduced motion: entries become short fades without movement, controls stop
@@ -33,6 +57,7 @@
     --motion-duration-menu: 0.12s;
     --motion-duration-spin: 1.6s;
     --motion-duration-spin-verify: 1.6s;
+    --motion-stagger: 0ms;
   }
 
   @keyframes nm-enter {

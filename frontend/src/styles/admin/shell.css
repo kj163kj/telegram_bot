@@ -593,7 +593,7 @@
     --motion-from-y: 0px;
     --motion-from-scale: 1;
     --motion-to-transform: translateX(0);
-    animation: nm-enter var(--motion-duration-pane-mobile) var(--motion-ease-page-mobile) backwards;
+    animation: nm-enter var(--motion-duration-pane-mobile) var(--motion-ease-standard) backwards;
   }
 
   .tri-pane-shell .pane-header {

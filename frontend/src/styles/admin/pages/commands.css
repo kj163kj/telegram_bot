@@ -26,7 +26,7 @@
   background: var(--admin-color-23);
   border: 0;
   border-radius: var(--admin-radius-12);
-  transition: background-color 0.2s, transform 0.16s, color 0.2s;
+  transition: background-color var(--motion-duration-s) var(--motion-ease-standard), transform var(--motion-duration-s) var(--motion-ease-standard), color var(--motion-duration-s) var(--motion-ease-standard);
 }
 
 .tri-pane-shell .command-role-chip:focus-visible {

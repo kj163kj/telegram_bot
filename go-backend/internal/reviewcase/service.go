@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"telegram-verify/go-backend/internal/aireuse"
 	"telegram-verify/go-backend/internal/database"
 )
 
@@ -81,10 +82,11 @@ func Submit(ctx context.Context, db *database.DB, id int64, actor Actor, d Decis
 		return err
 	}
 	return db.InTx(ctx, func(tx *sql.Tx) error {
-		var status, kind string
+		var status, kind, source, evidence string
+		var chatID int64
 		var assigned sql.NullInt64
 		var existing []byte
-		if err := tx.QueryRowContext(ctx, "SELECT status,assigned_kind,assigned_to,decision_json FROM moderation_reviews WHERE id=? FOR UPDATE", id).Scan(&status, &kind, &assigned, &existing); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT status,assigned_kind,assigned_to,decision_json,source,evidence,chat_id FROM moderation_reviews WHERE id=? FOR UPDATE", id).Scan(&status, &kind, &assigned, &existing, &source, &evidence, &chatID); err != nil {
 			return err
 		}
 		if status != "pending" && status != "in_progress" || assigned.Valid && (kind != actor.Kind || assigned.Int64 != actor.ID) || len(existing) > 0 {
@@ -93,6 +95,13 @@ func Submit(ctx context.Context, db *database.DB, id int64, actor Actor, d Decis
 		raw, err := json.Marshal(d)
 		if err != nil {
 			return err
+		}
+		// A person rejected the AI's flag: identical messages must not keep
+		// reusing that verdict.
+		if d.Status == "rejected" && source == "ai" && evidence != "" {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM ai_verdict_cache WHERE chat_id=? AND content_hash=?", chatID, aireuse.ContentHash(evidence)); err != nil {
+				return err
+			}
 		}
 		if d.Action == "none" {
 			_, err = tx.ExecContext(ctx, "UPDATE moderation_reviews SET status=?,resolution=?,assigned_kind=?,assigned_to=?,decision_json=?,decision_status='done' WHERE id=?", d.Status, d.Resolution, actor.Kind, actor.ID, string(raw), id)

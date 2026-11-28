@@ -646,14 +646,16 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 	if truthy(settings["use_context"]) {
 		aiInput["context"] = contextMessages
 	}
-	result, err := r.callAI(ctx, text, aiInput)
+	result, reused, err := r.callAIReusing(ctx, message.Chat.ID, "review", text, aiInput["rules"], aiInput, validReviewVerdict)
 	if err != nil {
 		// The message passes unreviewed. Record an outage, not a manual review.
 		_ = r.logAI(ctx, message, text, map[string]any{"status": "error", "ai_unavailable": true, "error": err.Error()})
 		r.noteAIUnavailable(ctx, message.Chat.ID, err)
 		return false, nil
 	}
-	r.noteAIAvailable(ctx, message.Chat.ID)
+	if !reused {
+		r.noteAIAvailable(ctx, message.Chat.ID)
+	}
 	status := stringValue(result["status"])
 	if err := r.checkMessageCurrent(ctx); err != nil {
 		return true, err
@@ -705,7 +707,7 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 			return true, actionErr
 		}
 		r.sendAIReply(ctx, message, settings, rule, result)
-		_ = r.logAI(ctx, message, text, map[string]any{"status": status, "message_deleted": deleted, "action": rule["action"], "type_key": result["type_key"], "confidence": result["confidence"], "model_name": result["model_name"], "model_fallback": result["model_fallback"]})
+		_ = r.logAI(ctx, message, text, map[string]any{"status": status, "message_deleted": deleted, "action": rule["action"], "type_key": result["type_key"], "confidence": result["confidence"], "model_name": result["model_name"], "model_fallback": result["model_fallback"], "verdict_reused": result["verdict_reused"]})
 		return true, nil
 	}
 	switch {
@@ -741,13 +743,16 @@ func (r *Runtime) spamRules(ctx context.Context, chatID int64) ([]map[string]any
 	})
 }
 func (r *Runtime) aiMatch(ctx context.Context, message *Message, text string, row map[string]any) (bool, error) {
-	result, err := r.callAI(ctx, text, []map[string]any{aiMatcherRule(row)})
+	matcher := aiMatcherRule(row)
+	result, reused, err := r.callAIReusing(ctx, message.Chat.ID, "match", text, matcher, []map[string]any{matcher}, validMatchVerdict)
 	if err != nil {
 		_ = r.logAI(ctx, message, text, map[string]any{"status": "error", "ai_unavailable": true, "error": err.Error()})
 		r.noteAIUnavailable(ctx, message.Chat.ID, err)
 		return false, nil
 	}
-	r.noteAIAvailable(ctx, message.Chat.ID)
+	if !reused {
+		r.noteAIAvailable(ctx, message.Chat.ID)
+	}
 	if err := r.checkMessageCurrent(ctx); err != nil {
 		return false, err
 	}

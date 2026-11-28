@@ -244,21 +244,21 @@ function Overview({ settings, chatId, onView, onCommand }) {
           icon={Send}
           title="频道身份发送限制"
           description={settings.channel_whitelist.length ? `${settings.channel_whitelist.length} 个频道在白名单中` : '限制外部频道身份发送消息'}
-          value={settings.auto_delete_types?.sender_chat ? '开启' : '关闭'}
+          value={settings.auto_delete_types?.sender_chat ? '已开启' : '已关闭'}
           onClick={() => onView('channel_identity')}
         />
         <SettingRow
           icon={FileText}
           title="长消息发送限制"
           description={`达到 ${settings.auto_delete_long_text_length} 字时删除`}
-          value={settings.auto_delete_types?.long_text ? '开启' : '关闭'}
+          value={settings.auto_delete_types?.long_text ? '已开启' : '已关闭'}
           onClick={() => onView('long_message')}
         />
         <SettingRow
           icon={Trash2}
           title="按消息类型自动删除"
           description={`${enabledTypeCount(settings.auto_delete_types)} 个消息类型已选中`}
-          value={settings.auto_delete_enabled ? '开启' : '关闭'}
+          value={settings.auto_delete_enabled ? '已开启' : '已关闭'}
           onClick={() => onView('auto_delete')}
         />
         <SettingRow
@@ -272,7 +272,7 @@ function Overview({ settings, chatId, onView, onCommand }) {
           icon={Clock3}
           title="发言频率限制"
           description={`最近 ${settings.rate_limit_window_seconds} 秒最多 ${settings.rate_limit_max_weight} 权重`}
-          value={settings.rate_limit_enabled ? '开启' : '关闭'}
+          value={settings.rate_limit_enabled ? '已开启' : '已关闭'}
           onClick={() => onView('rate_limit')}
         />
         <PolicySetting key={chatId} kind="duplicate" chatId={chatId} />
@@ -379,7 +379,7 @@ function AutoDeleteDetail({ settings, saving, onToggle, onToggleType, onEdit }) 
             key={item.key}
             icon={item.icon}
             title={item.label}
-            value={settings.auto_delete_types?.[item.key] ? '开启' : '关闭'}
+            value={settings.auto_delete_types?.[item.key] ? '已开启' : '已关闭'}
             toggle
             active={!!settings.auto_delete_types?.[item.key]}
             onClick={() => !saving && onToggleType(item.key)}
@@ -412,7 +412,7 @@ function RateLimitDetail({ settings, saving, onToggle, onEdit }) {
         <SettingRow
           icon={MessageCircle}
           title="操作时发送提示消息"
-          value={settings.rate_limit_notify ? '开启' : '关闭'}
+          value={settings.rate_limit_notify ? '已开启' : '已关闭'}
           toggle
           active={!!settings.rate_limit_notify}
           onClick={() => onToggle('rate_limit_notify')}
@@ -421,7 +421,7 @@ function RateLimitDetail({ settings, saving, onToggle, onEdit }) {
           icon={Image}
           title="将媒体组视为一条消息"
           description="同一媒体组只累计一次权重"
-          value={settings.rate_limit_media_group_as_one ? '开启' : '关闭'}
+          value={settings.rate_limit_media_group_as_one ? '已开启' : '已关闭'}
           toggle
           active={!!settings.rate_limit_media_group_as_one}
           onClick={() => onToggle('rate_limit_media_group_as_one')}
@@ -550,8 +550,10 @@ function parseChannelIds(value) {
   return { items }
 }
 
+// Summary rows read like the other status values (已关闭), the option list keeps 关闭.
 function commandModeLabel(value) {
-  return commandModes.find((item) => item.value === value)?.label || '关闭'
+  if (!value || value === 'off') return '已关闭'
+  return commandModes.find((item) => item.value === value)?.label || '已关闭'
 }
 
 function enabledTypeCount(values = {}) {

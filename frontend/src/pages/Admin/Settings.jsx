@@ -648,14 +648,6 @@ function AiModelEditor({ editing, form, onClose, onSave, onUpdate, busy, error }
         <section className="nm-form-list">
           {error && <p className="error-text" role="alert">{error}</p>}
           <label className="nm-form-item nm-form-item-input">
-            <strong>调用超时（秒）</strong>
-            <input type="number" min="1" max="30" value={form.timeout_seconds} onChange={(event) => onUpdate('timeout_seconds', Number(event.target.value))} />
-          </label>
-          <label className="nm-form-item nm-form-item-input">
-            <strong>每日调用上限</strong>
-            <input type="number" min="1" max="1000000" value={form.daily_call_limit} onChange={(event) => onUpdate('daily_call_limit', Number(event.target.value))} />
-          </label>
-          <label className="nm-form-item nm-form-item-input">
             <span>
               <strong>配置名称</strong>
               <small>后台展示用名称</small>
@@ -682,6 +674,20 @@ function AiModelEditor({ editing, form, onClose, onSave, onUpdate, busy, error }
               <small>仅保存，不在前端业务中使用</small>
             </span>
             <input type="password" value={form.api_key} onChange={(event) => onUpdate('api_key', event.target.value)} />
+          </label>
+          <label className="nm-form-item nm-form-item-input">
+            <span>
+              <strong>调用超时（秒）</strong>
+              <small>单次请求最长等待时间，范围 1 至 30 秒</small>
+            </span>
+            <input type="number" min="1" max="30" value={form.timeout_seconds} onChange={(event) => onUpdate('timeout_seconds', Number(event.target.value))} />
+          </label>
+          <label className="nm-form-item nm-form-item-input">
+            <span>
+              <strong>每日调用上限</strong>
+              <small>按 UTC 日计数，用完后当天按 AI 不可用处理</small>
+            </span>
+            <input type="number" min="1" max="1000000" value={form.daily_call_limit} onChange={(event) => onUpdate('daily_call_limit', Number(event.target.value))} />
           </label>
         </section>
         <section className="nm-form-list keyword-choice-list">

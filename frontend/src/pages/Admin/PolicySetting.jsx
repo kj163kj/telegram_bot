@@ -3,7 +3,7 @@ import { Clock3, Link2, Users } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { ChoiceRow, SettingRow, SettingSheet } from './SettingSheet.jsx'
 
-const strategies = [
+export const strategies = [
   { value: 'observe', label: '观察并通知' },
   { value: 'warn', label: '记录警告' },
   { value: 'temp_mute', label: '临时禁言' }

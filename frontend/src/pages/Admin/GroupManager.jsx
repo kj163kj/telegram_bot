@@ -7,7 +7,7 @@ import VerificationSuccessEditor from './VerificationSuccessEditor.jsx'
 import SettingsInheritance from './SettingsInheritance.jsx'
 import PolicySetting from './PolicySetting.jsx'
 
-const modes = [
+export const modes = [
   { value: 'full_quiz', label: '须知 + 人机验证 + 答题', description: '完整审核流程' },
   { value: 'notice_turnstile', label: '须知 + 人机验证', description: '不需要答题' },
   { value: 'turnstile_only', label: '仅人机验证', description: '最快验证' },

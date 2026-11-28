@@ -543,7 +543,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
             <span>{rightDescription}</span>
             <h2>{rightTitle}</h2>
           </div>
-          <strong>{rootSection === 'settings' ? 'Global' : selectedGroup?.enabled ? 'Enabled' : 'Disabled'}</strong>
+          <strong>{rootSection === 'settings' ? '全局' : selectedGroup?.enabled ? '已启用' : '已停用'}</strong>
         </header>
 
         <section className="nm-feature-header">

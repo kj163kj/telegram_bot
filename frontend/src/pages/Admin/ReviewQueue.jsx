@@ -33,11 +33,15 @@ function reviewReason(result) {
   return ''
 }
 
+// Names of the built-in AI risk types (go-backend admin_management.go);
+// a custom type without a label keeps its key.
+const builtInTypeLabels = { aff: 'AFF', ad: '广告', csam: '儿童色情', fraud: '诈骗', money_laundering: '洗钱', lottery: '博彩', gambling: '赌博' }
+
 function aiVerdict(result) {
   const status = typeof result.match === 'boolean' ? (result.match ? '命中规则' : '未命中规则') : ({ violation: '违规', uncertain: '不确定', clean: '正常' })[result.status]
   if (!status) return ''
   const parts = [status]
-  if (result.type_key) parts.push(result.type_key)
+  if (result.type_key) parts.push(result.type_label || builtInTypeLabels[result.type_key] || result.type_key)
   if (typeof result.confidence === 'number') parts.push(`置信度 ${Math.round(result.confidence * 100)}%`)
   return parts.join(' · ')
 }

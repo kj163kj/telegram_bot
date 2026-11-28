@@ -949,8 +949,10 @@
     flex: 0 0 auto;
   }
 
+  /* Options keep their own height; the actions sit at the bottom instead of
+     the list stretching every option to fill the screen. */
   .verify-shell .option-list {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
     border-radius: 16px;
     gap: 6px;
     padding: 6px;
@@ -976,6 +978,7 @@
 
   .verify-shell .question-actions {
     flex: 0 0 auto;
+    margin-top: auto;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
     gap: 8px;
   }

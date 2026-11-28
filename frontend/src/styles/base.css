@@ -272,6 +272,18 @@ select:focus {
   padding: 30px;
 }
 
+/* On a phone the verify panel fills the screen; keep the error message as a
+   compact block in the middle instead of stretching its rows to fit. */
+.verify-shell.app-error-shell .app-error-panel {
+  grid-auto-rows: max-content;
+  align-content: center;
+}
+
+.verify-shell.app-error-shell .app-error-panel .primary-button {
+  min-height: 48px;
+  height: auto;
+}
+
 .app-error-panel h1,
 .app-error-panel p {
   margin: 0;

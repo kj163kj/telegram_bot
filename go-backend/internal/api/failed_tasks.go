@@ -27,7 +27,9 @@ var taskSpecs = map[string]taskSpec{
 func (s *Server) taskRoutes(router chi.Router) {
 	router.Get("/failed-tasks", s.failedTasks)
 	router.Post("/failed-tasks/{kind}/{taskID}/retry", s.retryFailedTask)
+	router.Post("/failed-tasks/archive", s.archiveFailedTasks)
 	router.Post("/actions/reconcile", s.reconcileAction)
+	router.Post("/actions/reconcile-all", s.reconcileAllActions)
 	router.Post("/actions/confirm", s.confirmAction)
 }
 
@@ -41,7 +43,7 @@ func (s *Server) failedTasks(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, err)
 			return
 		}
-		parts = append(parts, "SELECT '"+kind+"' AS kind,CAST("+spec.ID+" AS CHAR) AS id,'' AS step_key,"+spec.Chat+" AS chat_id,status,attempts,last_error,updated_at,'' AS method FROM "+spec.Table+" WHERE status IN ('failed','needs_review')"+scope)
+		parts = append(parts, "SELECT '"+kind+"' AS kind,CAST("+spec.ID+" AS CHAR) AS id,'' AS step_key,"+spec.Chat+" AS chat_id,status,attempts,last_error,updated_at,'' AS method FROM "+spec.Table+" WHERE status IN ('failed','needs_review') AND archived_at IS NULL"+scope)
 		arguments = append(arguments, args...)
 	}
 	if currentAdmin(r).Role == "super_admin" {
@@ -50,7 +52,7 @@ func (s *Server) failedTasks(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, err)
 			return
 		}
-		parts = append(parts, "SELECT 'action' AS kind,event_key AS id,step_key,CAST(JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.chat_id')) AS SIGNED) AS chat_id,status,0 AS attempts,last_error,updated_at,method FROM action_ledger WHERE status IN ('unknown','running')"+scope)
+		parts = append(parts, "SELECT 'action' AS kind,event_key AS id,step_key,CAST(JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.chat_id')) AS SIGNED) AS chat_id,status,0 AS attempts,last_error,updated_at,method FROM action_ledger WHERE status IN ('unknown','running') AND archived_at IS NULL"+scope)
 		arguments = append(arguments, args...)
 	}
 	page := maxInt(queryInt(r, "page", 1), 1)
@@ -245,4 +247,156 @@ func (s *Server) reconcileAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	webutil.JSON(w, 200, map[string]any{"success": true})
+}
+
+// queryableMethods can be confirmed by asking Telegram for the member's state.
+var queryableMethods = []string{"banChatMember", "unbanChatMember", "restrictChatMember"}
+
+// archiveFailedTasks hides failed tasks and unresolved actions from the list
+// without changing their status: an archived unknown action is still never
+// sent again. Either the listed items or everything the admin can see (for
+// one group or all of them) is archived; actions need a super admin.
+func (s *Server) archiveFailedTasks(w http.ResponseWriter, r *http.Request) {
+	var p struct {
+		All    bool  `json:"all"`
+		ChatID int64 `json:"chat_id"`
+		Items  []struct {
+			Kind    string `json:"kind"`
+			ID      string `json:"id"`
+			StepKey string `json:"step_key"`
+		} `json:"items"`
+	}
+	if !decode(w, r, &p) {
+		return
+	}
+	admin := currentAdmin(r)
+	super := admin.Role == "super_admin"
+	var archived int64
+	add := func(result sql.Result, err error) error {
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		archived += n
+		return err
+	}
+	err := s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
+		if p.All {
+			for _, spec := range taskSpecs {
+				scope, args, err := s.scopeForAdmin(r.Context(), admin, p.ChatID, spec.Chat)
+				if err != nil {
+					return err
+				}
+				if err := add(tx.ExecContext(r.Context(), "UPDATE "+spec.Table+" SET archived_at=UTC_TIMESTAMP() WHERE status IN ('failed','needs_review') AND archived_at IS NULL"+scope, args...)); err != nil {
+					return err
+				}
+			}
+			if super {
+				scope, args, err := s.scopeForAdmin(r.Context(), admin, p.ChatID, "CAST(JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.chat_id')) AS SIGNED)")
+				if err != nil {
+					return err
+				}
+				// A running action may still be in flight; leave fresh ones alone.
+				if err := add(tx.ExecContext(r.Context(), "UPDATE action_ledger SET archived_at=UTC_TIMESTAMP() WHERE archived_at IS NULL AND (status='unknown' OR status='running' AND updated_at<UTC_TIMESTAMP()-INTERVAL 5 MINUTE)"+scope, args...)); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if len(p.Items) == 0 || len(p.Items) > 100 {
+			return fmt.Errorf("%w: 请选择 1 至 100 个任务", errInvalidArchive)
+		}
+		for _, item := range p.Items {
+			if item.Kind == "action" {
+				if !super {
+					return errForbiddenArchive
+				}
+				if err := add(tx.ExecContext(r.Context(), "UPDATE action_ledger SET archived_at=UTC_TIMESTAMP() WHERE event_key=? AND step_key=? AND status IN ('unknown','running') AND archived_at IS NULL", item.ID, item.StepKey)); err != nil {
+					return err
+				}
+				continue
+			}
+			spec, ok := taskSpecs[item.Kind]
+			if !ok || len(item.ID) > 128 {
+				return fmt.Errorf("%w: invalid task", errInvalidArchive)
+			}
+			var chatID int64
+			if err := tx.QueryRowContext(r.Context(), "SELECT "+spec.Chat+" FROM "+spec.Table+" WHERE "+spec.ID+"=?", item.ID).Scan(&chatID); err != nil {
+				if err == sql.ErrNoRows {
+					continue
+				}
+				return err
+			}
+			allowed, err := s.chatAuthorization(r.Context(), admin, chatID)
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return errForbiddenArchive
+			}
+			if err := add(tx.ExecContext(r.Context(), "UPDATE "+spec.Table+" SET archived_at=UTC_TIMESTAMP() WHERE "+spec.ID+"=? AND status IN ('failed','needs_review') AND archived_at IS NULL", item.ID)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil && archived > 0 {
+		_, err = s.store.DB().ExecContext(r.Context(), "INSERT INTO admin_logs (category,event_type,actor_user_id,details_json) VALUES ('maintenance','tasks_archived',?,?)", admin.ID, mustJSON(map[string]any{"count": archived, "all": p.All, "chat_id": p.ChatID}))
+	}
+	switch {
+	case errors.Is(err, errForbiddenArchive):
+		webutil.Detail(w, 403, "无权归档该任务")
+	case errors.Is(err, errInvalidArchive):
+		webutil.Detail(w, 400, err.Error())
+	case err != nil:
+		writeAPIError(w, err)
+	default:
+		webutil.JSON(w, 200, map[string]any{"archived": archived})
+	}
+}
+
+var (
+	errInvalidArchive   = errors.New("invalid archive request")
+	errForbiddenArchive = errors.New("archive forbidden")
+)
+
+// reconcileAllActions asks Telegram about up to 50 unresolved ban, unban and
+// restrict actions and records those whose member state matches. Nothing is
+// sent again; unmatched actions stay unknown.
+func (s *Server) reconcileAllActions(w http.ResponseWriter, r *http.Request) {
+	if !requireSuper(w, r) {
+		return
+	}
+	var p struct {
+		ChatID int64 `json:"chat_id"`
+	}
+	if !decode(w, r, &p) {
+		return
+	}
+	scope, args, err := s.scopeForAdmin(r.Context(), currentAdmin(r), p.ChatID, "CAST(JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.chat_id')) AS SIGNED)")
+	if err != nil {
+		writeAPIError(w, err)
+		return
+	}
+	rows, err := s.store.QueryMaps(r.Context(), "SELECT event_key,method,payload_json FROM action_ledger WHERE archived_at IS NULL AND method IN ('"+strings.Join(queryableMethods, "','")+"') AND (status='unknown' OR status='running' AND updated_at<UTC_TIMESTAMP()-INTERVAL 5 MINUTE)"+scope+" ORDER BY updated_at DESC LIMIT 50", args...)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	confirmed := 0
+	for _, row := range rows {
+		err := s.telegram.Call(actions.WithEvent(r.Context(), s.store.DB(), stringValue(row["event_key"])), stringValue(row["method"]), json.RawMessage(stringValue(row["payload_json"])), nil)
+		if err == nil {
+			confirmed++
+		}
+	}
+	remaining := 0
+	if err := s.store.DB().QueryRowContext(r.Context(), "SELECT COUNT(*) FROM action_ledger WHERE archived_at IS NULL AND method IN ('"+strings.Join(queryableMethods, "','")+"') AND status IN ('unknown','running')"+scope, args...).Scan(&remaining); err != nil {
+		internalError(w, err)
+		return
+	}
+	if confirmed > 0 {
+		_, _ = s.store.DB().ExecContext(r.Context(), "INSERT INTO admin_logs (category,event_type,actor_user_id,details_json) VALUES ('maintenance','actions_reconciled',?,?)", currentAdmin(r).ID, mustJSON(map[string]any{"checked": len(rows), "confirmed": confirmed}))
+	}
+	webutil.JSON(w, 200, map[string]any{"checked": len(rows), "confirmed": confirmed, "remaining": remaining})
 }

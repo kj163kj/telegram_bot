@@ -322,6 +322,7 @@ func (r *Runtime) runTasks(ctx context.Context) {
 	start(r.adminSyncLoop)
 	start(r.telegramConfigLoop)
 	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Minute, "retention", r.retentionMaintenance) })
+	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Minute, "task_backlog", r.taskBacklogMaintenance) })
 	start(func(ctx context.Context) { r.runInterval(ctx, time.Minute, "webhook", r.checkWebhook) })
 	start(func(ctx context.Context) { r.runInterval(ctx, 5*time.Second, "warning_recovery", r.recoverWarnings) })
 	start(func(ctx context.Context) {

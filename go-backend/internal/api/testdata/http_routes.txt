@@ -10,7 +10,9 @@ POST /api/admin/reviews/{reviewID}/takeover
 POST /api/admin/groups/settings/apply
 POST /api/admin/groups/settings/preview
 POST /api/admin/failed-tasks/{kind}/{taskID}/retry
+POST /api/admin/failed-tasks/archive
 POST /api/admin/actions/reconcile
+POST /api/admin/actions/reconcile-all
 GET /metrics
 GET /api/quiz/notice
 GET /api/quiz/appearance

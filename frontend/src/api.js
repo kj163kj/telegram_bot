@@ -180,6 +180,8 @@ export const adminApi = {
   confirmAction: (item, messageId = 0) => request('/api/admin/actions/confirm', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ event_key: item.id, step_key: item.step_key, confirmed: true, message_id: messageId }) }),
   retryFailedTask: (item) => request(`/api/admin/failed-tasks/${item.kind}/${encodeURIComponent(item.id)}/retry`, { method: 'POST', headers: authHeaders() }),
   reconcileAction: (item) => request('/api/admin/actions/reconcile', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ event_key: item.id, step_key: item.step_key }) }),
+  archiveFailedTasks: (payload) => request('/api/admin/failed-tasks/archive', { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload) }),
+  reconcileAllActions: (chatId = 0) => request('/api/admin/actions/reconcile-all', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ chat_id: Number(chatId) || 0 }) }),
   logout: () => request('/api/admin/logout', { method: 'POST', headers: authHeaders() }),
   reauthenticate: (password) => request('/api/admin/reauthenticate', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ password }) }),
   login: (username, password) => request('/api/admin/login', {

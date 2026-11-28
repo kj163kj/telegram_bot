@@ -332,6 +332,7 @@
 }
 
 .admin-shell.tri-pane-shell .dashboard-page .review-queue > footer.button-row,
+.admin-shell.tri-pane-shell .dashboard-page .review-queue > .failed-task-tools,
 .admin-shell.tri-pane-shell .dashboard-page .review-queue > .error-text {
   margin: 0 8px 12px;
 }

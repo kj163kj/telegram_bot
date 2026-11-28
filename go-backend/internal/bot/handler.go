@@ -211,7 +211,7 @@ func (r *Runtime) notifyGroupGuard(ctx context.Context, event *ChatMemberEvent, 
 		return err
 	}
 	defer rows.Close()
-	text := fmt.Sprintf("检测到 Bot 被加入新群\n\n群组：%s\nChat ID：%d\n邀请人：%s\n用户 ID：%s\n状态：等待超级管理员审批", html.EscapeString(firstNonEmpty(event.Chat.Title, strconv.FormatInt(event.Chat.ID, 10))), event.Chat.ID, mentionHTML(event.From), idHTML(event.From.ID))
+	text := fmt.Sprintf("🛡 <b>Bot 被拉进新群，等待审批</b>\n群组：<b>%s</b>\nChat ID：<code>%d</code>\n邀请人：%s\n用户 ID：%s", html.EscapeString(firstNonEmpty(event.Chat.Title, strconv.FormatInt(event.Chat.ID, 10))), event.Chat.ID, mentionHTML(event.From), idHTML(event.From.ID))
 	markup := map[string]any{"inline_keyboard": [][]map[string]string{{
 		{"text": "通过", "callback_data": fmt.Sprintf("group_guard:approve:%d:%d", event.Chat.ID, version)},
 		{"text": "拒绝", "callback_data": fmt.Sprintf("group_guard:deny:%d:%d", event.Chat.ID, version)},
@@ -352,7 +352,7 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 	ctx = actions.WithEvent(ctx, r.db, "verify:"+token+":welcome")
 	site, _ := r.store.Setting(ctx, "site_url", "")
 	verifyURL := strings.TrimRight(site, "/") + "/quiz?token=" + token
-	privateText := render(firstNonEmpty(settings["welcome_message"], "你好 {username}，请点击下方按钮进入 Mini App 进行验证！"), templateValues(event.From, event.Chat.Title, nil))
+	privateText := render(firstNonEmpty(settings["welcome_message"], defaultWelcomeMessage), templateValues(event.From, event.Chat.Title, nil))
 	privateMarkup := verificationMarkup(verifyURL)
 	privateChatID := firstNonZero(event.UserChatID, event.From.ID)
 	if privateMessageID == 0 {
@@ -366,7 +366,7 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 	if groupMessageID > 0 {
 		return nil
 	}
-	groupText := render(firstNonEmpty(settings["group_welcome_message"], "你好 {username} 欢迎进入 {group_name}，请在 {token_expires} 内点击下方按钮在私聊中完成身份验证，否则您将被封禁 {cooldown}。"), templateValues(event.From, event.Chat.Title, map[string]any{"token_expires": fmt.Sprintf("%d 分钟", expires), "cooldown": fmt.Sprintf("%d 分钟", cooldownMinutes)}))
+	groupText := render(firstNonEmpty(settings["group_welcome_message"], defaultGroupWelcomeMessage), templateValues(event.From, event.Chat.Title, map[string]any{"token_expires": fmt.Sprintf("%d 分钟", expires), "cooldown": fmt.Sprintf("%d 分钟", cooldownMinutes)}))
 	username, _ := r.botUsername(ctx)
 	markup := groupVerificationMarkup(username, token, event.From.ID, event.Chat.ID)
 	sent, sendErr := r.tg.SendMessage(ctx, event.Chat.ID, groupText, map[string]any{"parse_mode": "HTML", "reply_markup": markup})
@@ -379,7 +379,7 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 func (r *Runtime) sendVerificationStart(ctx context.Context, message *Message, token string) error {
 	release, err := verification.LockToken(ctx, r.db, token)
 	if err == sql.ErrNoRows {
-		_, _ = r.send(ctx, message.Chat.ID, "<b>验证链接已失效</b>，请重新申请入群。", map[string]any{"parse_mode": "HTML"})
+		_, _ = r.send(ctx, message.Chat.ID, verificationLinkExpiredText, map[string]any{"parse_mode": "HTML"})
 		return nil
 	}
 	if err != nil {
@@ -392,12 +392,12 @@ func (r *Runtime) sendVerificationStart(ctx context.Context, message *Message, t
 		return err
 	}
 	if len(items) == 0 {
-		_, _ = r.send(ctx, message.Chat.ID, "<b>验证链接已失效</b>，请重新申请入群。", map[string]any{"parse_mode": "HTML"})
+		_, _ = r.send(ctx, message.Chat.ID, verificationLinkExpiredText, map[string]any{"parse_mode": "HTML"})
 		return nil
 	}
 	record = items[0]
 	if telegram.Int64(record["user_id"]) != message.From.ID {
-		_, _ = r.send(ctx, message.Chat.ID, "<b>验证链接与当前 Telegram 用户不匹配</b>，请使用对应账号打开。", map[string]any{"parse_mode": "HTML"})
+		_, _ = r.send(ctx, message.Chat.ID, verificationLinkMismatchText, map[string]any{"parse_mode": "HTML"})
 		return nil
 	}
 	settings, err := r.groupSettings(ctx, telegram.Int64(record["chat_id"]))
@@ -406,7 +406,7 @@ func (r *Runtime) sendVerificationStart(ctx context.Context, message *Message, t
 	}
 	site, _ := r.store.Setting(ctx, "site_url", "")
 	verifyURL := strings.TrimRight(site, "/") + "/quiz?token=" + token
-	text := render(firstNonEmpty(settings["welcome_message"], "你好 {username}，请点击下方按钮进入 Mini App 进行验证！"), templateValues(*message.From, settings["group_name"], nil))
+	text := render(firstNonEmpty(settings["welcome_message"], defaultWelcomeMessage), templateValues(*message.From, settings["group_name"], nil))
 	sent, err := r.tg.SendMessage(ctx, message.Chat.ID, text, map[string]any{"parse_mode": "HTML", "reply_markup": verificationMarkup(verifyURL)})
 	if err != nil {
 		return err

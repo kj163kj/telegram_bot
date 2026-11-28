@@ -86,8 +86,8 @@ const longTextActions = [
   { value: 'ban', label: '封禁', description: '封禁用户并禁止再次加入' }
 ]
 
-const defaultLongTextReply = '已删除用户 {username} 的超长消息\nID: {user_id}\n原因：消息超过长度限制'
-const defaultRateLimitReply = '已限制用户 {username}\nID: {user_id}\n时长：{duration}\n原因：发言频率过高'
+const defaultLongTextReply = '🗑 <b>已删除超长消息</b>\n用户：{username}\nID: {user_id}\n原因：<i>消息超过长度限制</i>'
+const defaultRateLimitReply = '🔇 <b>已限制发言</b>\n用户：{username}\nID: {user_id}\n时长：<b>{duration}</b>\n原因：<i>发言频率过高</i>'
 
 // Second-level detail views are rendered as dialogs; this maps each view to
 // its dialog title.

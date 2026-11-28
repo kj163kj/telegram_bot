@@ -44,8 +44,13 @@ var rateState = struct {
 }{events: map[[2]int64][]rateEvent{}, mediaGroups: map[string]time.Time{}}
 
 const (
-	defaultLongTextReply  = "已删除用户 {username} 的超长消息\nID: {user_id}\n原因：消息超过长度限制"
-	defaultRateLimitReply = "已限制用户 {username}\nID: {user_id}\n时长：{duration}\n原因：发言频率过高"
+	defaultLongTextReply  = "🗑 <b>已删除超长消息</b>\n用户：{username}\nID: {user_id}\n原因：<i>消息超过长度限制</i>"
+	defaultRateLimitReply = "🔇 <b>已限制发言</b>\n用户：{username}\nID: {user_id}\n时长：<b>{duration}</b>\n原因：<i>发言频率过高</i>"
+	// Fallbacks for the welcome settings; they match the database defaults.
+	defaultWelcomeMessage        = "👋 <b>你好 {username}</b>\n请点击下方按钮，在 Mini App 中完成入群验证。"
+	defaultGroupWelcomeMessage   = "👋 欢迎 {username} 加入 <b>{group_name}</b>\n请在 <b>{token_expires}</b> 内点击下方按钮，在私聊中完成身份验证。\n<blockquote>超时未完成验证将被封禁 {cooldown}</blockquote>"
+	verificationLinkExpiredText  = "⚠️ <b>验证链接已失效</b>\n请重新提交入群申请。"
+	verificationLinkMismatchText = "⚠️ <b>验证链接与当前账号不匹配</b>\n请使用提交入群申请的 Telegram 账号打开。"
 )
 
 func (r *Runtime) processContent(ctx context.Context, message *Message) error {

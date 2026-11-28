@@ -487,8 +487,8 @@ func defaultRateWeights() map[string]int {
 }
 
 const (
-	defaultLongTextReply  = "已删除用户 {username} 的超长消息\nID: {user_id}\n原因：消息超过长度限制"
-	defaultRateLimitReply = "已限制用户 {username}\nID: {user_id}\n时长：{duration}\n原因：发言频率过高"
+	defaultLongTextReply  = "🗑 <b>已删除超长消息</b>\n用户：{username}\nID: {user_id}\n原因：<i>消息超过长度限制</i>"
+	defaultRateLimitReply = "🔇 <b>已限制发言</b>\n用户：{username}\nID: {user_id}\n时长：<b>{duration}</b>\n原因：<i>发言频率过高</i>"
 )
 
 var contentActionValues = map[string]bool{

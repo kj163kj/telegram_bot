@@ -203,7 +203,7 @@ export default function ScheduledRestrictionManager({ chatId = 0, group }) {
             {task.note && <p className="keyword-reply-preview">{task.note}</p>}
             <footer>
               <button className="secondary-button compact" type="button" onClick={() => setEditor(copyTask(task))}>编辑</button>
-              <button className={task.active ? 'nm-toggle-row active compact-toggle' : 'nm-toggle-row compact-toggle'} type="button" onClick={() => toggleTask(task)}>
+              <button className={task.active ? 'nm-toggle-row active compact-toggle' : 'nm-toggle-row compact-toggle'} type="button" role="switch" aria-checked={!!task.active} aria-label={`启用定时限制「${task.name || '未命名'}」`} title={task.active ? '停用' : '启用'} onClick={() => toggleTask(task)}>
                 <span className="nm-switch" aria-hidden="true"><i /></span>
               </button>
             </footer>

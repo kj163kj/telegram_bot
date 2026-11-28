@@ -135,3 +135,8 @@
     align-content: center;
   }
 }
+
+/* Icons keep their size when a button gets tight; the label gives way instead. */
+:is(button, a) > svg {
+  flex-shrink: 0;
+}

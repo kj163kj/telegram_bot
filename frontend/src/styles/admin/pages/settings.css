@@ -238,11 +238,20 @@
   margin: 0;
 }
 
-.tri-pane-shell .appearance-upload-input {
+/* The file pickers stay hidden in every state: the disabled-control rule
+   (opacity 0.55) and generic input sizing must not reveal them. */
+.admin-shell.tri-pane-shell input.appearance-upload-input,
+.admin-shell.tri-pane-shell input.appearance-upload-input:disabled {
   position: fixed;
   width: 1px;
+  min-width: 0;
   height: 1px;
-  opacity: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0 !important;
   pointer-events: none;
 }
 

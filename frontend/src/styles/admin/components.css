@@ -2856,3 +2856,39 @@
   color: var(--nm-setting-title);
   opacity: 1;
 }
+
+/* One close button for every dialog: a quiet × that gets a round highlight
+   on hover, 42 px (44 px on touch layouts). Outranks the per-sheet rules. */
+.admin-shell.tri-pane-shell .sheet-backdrop .setting-sheet .icon-button[title="关闭"] {
+  width: 42px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0;
+  color: var(--nm-setting-value, #665b49);
+  background: transparent;
+  border-radius: 50%;
+  box-shadow: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .admin-shell.tri-pane-shell .sheet-backdrop .setting-sheet .icon-button[title="关闭"]:not(:disabled):hover {
+    background: var(--nm-setting-hover, #f0ebe0);
+  }
+}
+
+@media (max-width: 900px) {
+  .admin-shell.tri-pane-shell .sheet-backdrop .setting-sheet .icon-button[title="关闭"] {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Icon buttons in card footers (delete, test connection) match the 44 px
+   text buttons beside them. */
+.admin-shell.tri-pane-shell .question-card > footer .icon-button {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+}
+

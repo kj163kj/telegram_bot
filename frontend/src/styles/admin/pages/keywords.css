@@ -446,3 +446,12 @@
     flex: 0 0 auto;
   }
 }
+
+/* "添加按钮" sits in the section title; give it a comfortable tap height on
+   touch layouts. */
+@media (max-width: 900px) {
+  .tri-pane-shell .keyword-button-title .secondary-button.compact {
+    min-height: 36px;
+  }
+}
+

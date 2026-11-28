@@ -51,7 +51,7 @@ func (r *Runtime) createSafetyReview(ctx context.Context, key string, chatID, us
 	if err := r.db.QueryRowContext(ctx, "SELECT id FROM moderation_reviews WHERE event_key=?", key).Scan(&id); err != nil {
 		return err
 	}
-	return r.notifyReviewAdmins(ctx, id, chatID, "群安全观察", evidence)
+	return r.notifyReviewAdmins(ctx, id)
 }
 
 func (r *Runtime) observeContent(ctx context.Context, message *Message) (bool, error) {

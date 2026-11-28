@@ -120,12 +120,12 @@ func (r *Runtime) confirmCommand(ctx context.Context, pending pendingCommand) er
 	if err := json.Unmarshal(saved, &pending); err != nil {
 		return err
 	}
-	text := fmt.Sprintf("确认执行 /%s\n操作：%s\n目标：%s\nID: %s", pending.Command, commandLabel(pending.Command), pending.TargetName, idHTML(pending.TargetID))
+	text := fmt.Sprintf("❓ <b>确认执行 /%s？</b>\n操作：%s\n目标：%s\nID: %s", pending.Command, commandLabel(pending.Command), pending.TargetName, idHTML(pending.TargetID))
 	if pending.DurationSeconds > 0 {
-		text += "\n时长：" + formatDuration(pending.DurationSeconds)
+		text += "\n时长：<b>" + formatDuration(pending.DurationSeconds) + "</b>"
 	}
 	if pending.Reason != "" {
-		text += "\n原因：" + html.EscapeString(pending.Reason)
+		text += "\n原因：<i>" + html.EscapeString(pending.Reason) + "</i>"
 	}
 	markup := map[string]any{"inline_keyboard": [][]map[string]string{{
 		{"text": "确认执行", "callback_data": "mc:" + token + ":confirm"},
@@ -610,21 +610,21 @@ func commandSuccess(command, name string, id int64, reason string, duration, war
 	linkedID := idHTML(id)
 	switch command {
 	case "mute":
-		return fmt.Sprintf("已禁言用户 %s\nID: %s\n时长：%s\n原因：%s", name, linkedID, firstNonEmpty(formatDuration(duration), "永久"), reason)
+		return fmt.Sprintf("🔇 <b>已禁言</b>\n用户：%s\nID: %s\n时长：<b>%s</b>\n原因：<i>%s</i>", name, linkedID, firstNonEmpty(formatDuration(duration), "永久"), reason)
 	case "warn":
-		return fmt.Sprintf("已警告用户 %s\nID: %s\n次数：%d/%d\n原因：%s", name, linkedID, warnCount, intSetting(settings, "warn_threshold", 3), reason)
+		return fmt.Sprintf("⚠️ <b>已警告</b>\n用户：%s\nID: %s\n次数：<b>%d/%d</b>\n原因：<i>%s</i>", name, linkedID, warnCount, intSetting(settings, "warn_threshold", 3), reason)
 	case "ban", "dban":
-		return fmt.Sprintf("已封禁用户 %s\nID: %s\n原因：%s", name, linkedID, reason)
+		return fmt.Sprintf("🚫 <b>已封禁</b>\n用户：%s\nID: %s\n原因：<i>%s</i>", name, linkedID, reason)
 	case "kick":
-		return fmt.Sprintf("已踢出用户 %s\nID: %s\n原因：%s", name, linkedID, reason)
+		return fmt.Sprintf("👢 <b>已踢出</b>\n用户：%s\nID: %s\n原因：<i>%s</i>", name, linkedID, reason)
 	case "unmute":
-		return fmt.Sprintf("已解除用户 %s 的禁言\nID: %s", name, linkedID)
+		return fmt.Sprintf("🔊 <b>已解除禁言</b>\n用户：%s\nID: %s", name, linkedID)
 	case "unban":
-		return fmt.Sprintf("已解除用户 %s 的封禁\nID: %s", name, linkedID)
+		return fmt.Sprintf("🔓 <b>已解除封禁</b>\n用户：%s\nID: %s", name, linkedID)
 	case "unwarn":
-		return fmt.Sprintf("已解除用户 %s 最近一次警告\nID: %s", name, linkedID)
+		return fmt.Sprintf("↩️ <b>已撤销最近一次警告</b>\n用户：%s\nID: %s", name, linkedID)
 	}
-	return "操作已完成"
+	return "✅ <b>操作已完成</b>"
 }
 func mentionPlain(user User) string {
 	if user.Username != "" {
@@ -1100,12 +1100,13 @@ func reportNoticeText(state reportState) string {
 		target = User{ID: state.TargetID, FirstName: "用户"}
 	}
 	lines := []string{
-		"<b>收到用户举报</b>",
-		"<b>群：</b>" + html.EscapeString(firstNonEmpty(state.ChatTitle, strconv.FormatInt(state.ChatID, 10))),
-		"<b>举报人：</b>" + mentionHTML(reporter),
-		"<b>被举报用户：</b>" + mentionHTML(target),
-		"<b>被举报用户 ID：</b>" + idHTML(state.TargetID),
-		"<b>原因：</b>" + html.EscapeString(firstNonEmpty(state.Reason, "未填写")),
+		"🚩 <b>收到用户举报</b>",
+		"群：<b>" + html.EscapeString(firstNonEmpty(state.ChatTitle, strconv.FormatInt(state.ChatID, 10))) + "</b>",
+		"举报人：" + mentionHTML(reporter),
+		"被举报用户：" + mentionHTML(target),
+		"ID: " + idHTML(state.TargetID),
+		"举报理由：",
+		"<blockquote>" + html.EscapeString(firstNonEmpty(state.Reason, "未填写")) + "</blockquote>",
 	}
 	if link := reportMessageLink(state.ChatID, state.MessageID); link != "" {
 		lines = append(lines, `<a href="`+html.EscapeString(link)+`">查看被举报消息</a>`)

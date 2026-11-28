@@ -42,7 +42,7 @@ ON DUPLICATE KEY UPDATE failed_checks=failed_checks+1,last_failed_at=UTC_TIMESTA
 	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM ai_review_outages WHERE chat_id=? AND id<>? AND notified=1 AND resolved_at>=UTC_TIMESTAMP()-INTERVAL ? SECOND", chatID, id, int64(aiOutageQuietWindow.Seconds())).Scan(&recent); err != nil || recent > 0 {
 		return
 	}
-	text := fmt.Sprintf("<b>AI 不可用</b>\n群：%s\n原因：%s\n\n在恢复之前，这个群的消息不会经过 AI 审核，将直接放行。这不是 AI 的判定结果，无需逐条复核。AI 恢复后会再通知。", r.outageChatLabel(ctx, chatID), html.EscapeString(truncate(detail, 300)))
+	text := fmt.Sprintf("⚠️ <b>AI 不可用</b>\n群：<b>%s</b>\n原因：<code>%s</code>\n<blockquote>恢复之前，这个群的消息不经过 AI 审核，直接放行。这不是 AI 的判定结果，无需逐条复核。AI 恢复后会再通知。</blockquote>", r.outageChatLabel(ctx, chatID), html.EscapeString(truncate(detail, 300)))
 	if err := r.notifyAIOutage(ctx, id, chatID, "open", text); err != nil {
 		slog.Warn("notify AI outage", "chat_id", chatID, "error", err)
 		return
@@ -82,7 +82,7 @@ func (r *Runtime) noteAIAvailable(ctx context.Context, chatID int64) {
 	if !notified {
 		return
 	}
-	text := fmt.Sprintf("<b>AI 已恢复</b>\n群：%s\n不可用约 %s，期间共 %d 次检查未经 AI 审核。", r.outageChatLabel(ctx, chatID), outageDuration(time.Since(started.UTC())), checks)
+	text := fmt.Sprintf("✅ <b>AI 已恢复</b>\n群：<b>%s</b>\n不可用约 <b>%s</b>，期间共 <b>%d</b> 次检查未经 AI 审核。", r.outageChatLabel(ctx, chatID), outageDuration(time.Since(started.UTC())), checks)
 	if err := r.notifyAIOutage(ctx, id, chatID, "resolved", text); err != nil {
 		slog.Warn("notify AI recovery", "chat_id", chatID, "error", err)
 	}

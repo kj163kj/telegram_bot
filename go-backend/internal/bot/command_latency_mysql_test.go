@@ -358,7 +358,7 @@ func TestMySQLProtectedCommandTargetIsRefusedWithoutMutation(t *testing.T) {
 		{"protected target", "/ban spam", nil, latencyAdminID, protectedTargetReply, nil},
 		{"protected mute target", "/mute 10m spam", nil, latencyAdminID, protectedTargetReply, nil},
 		{"anonymous admin protected target", "/ban spam", &Chat{ID: latencyChatID, Type: "supergroup"}, latencyAdminID, protectedTargetReply, nil},
-		{"member target", "/ban spam", nil, latencyTargetID, "已封禁用户", []string{"banChatMember"}},
+		{"member target", "/ban spam", nil, latencyTargetID, "🚫 <b>已封禁</b>", []string{"banChatMember"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f.reset(t)

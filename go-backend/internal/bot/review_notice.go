@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"strconv"
 	"strings"
 
@@ -120,20 +121,25 @@ func messageLink(chatID, messageID int64) string {
 	return fmt.Sprintf("https://t.me/c/%d/%d", supergroupPrefix-chatID, messageID)
 }
 
-// reviewNotice builds the text and buttons of a review notice.
-func (r *Runtime) reviewNotice(ctx context.Context, row map[string]any, title, body string) (string, map[string]any) {
+// reviewNotice builds the HTML text and buttons of a review notice from the
+// ticket alone, so a handled notice can be rebuilt with its formatting.
+func (r *Runtime) reviewNotice(ctx context.Context, row map[string]any) (string, map[string]any) {
 	id, chatID, messageID := telegram.Int64(row["id"]), telegram.Int64(row["chat_id"]), telegram.Int64(row["message_id"])
-	lines := []string{fmt.Sprintf("%s #%d", title, id), "群：" + firstNonEmpty(r.chatTitle(ctx, chatID), strconv.FormatInt(chatID, 10))}
+	source := stringValue(row["source"])
+	lines := []string{
+		fmt.Sprintf("%s <b>%s #%d</b>", reviewNoticeIcon(source), reviewNoticeTitle(source), id),
+		"群：<b>" + html.EscapeString(firstNonEmpty(r.chatTitle(ctx, chatID), strconv.FormatInt(chatID, 10))) + "</b>",
+	}
 	if link := messageLink(chatID, messageID); link != "" {
-		lines = append(lines, "消息："+link)
+		lines = append(lines, `消息：<a href="`+link+`">查看原消息</a>`)
 	}
 	data := func(choice string) string { return fmt.Sprintf("rv:%d:%s", id, choice) }
 	buttons := []map[string]any{}
 	hasMessage := messageID > 0 && stringValue(row["evidence_version"]) != ""
-	switch source := stringValue(row["source"]); {
+	switch {
 	case source == "ai":
 		if decision, label, ok := r.reviewSuggestion(ctx, row); ok && hasMessage {
-			lines = append(lines, "建议："+label)
+			lines = append(lines, "建议：<b>"+html.EscapeString(label)+"</b>")
 			buttons = append(buttons, map[string]any{"text": ruleActionButton(decision.Action), "callback_data": data(reviewChoiceSuggested)})
 		} else if hasMessage {
 			buttons = append(buttons, map[string]any{"text": "删除消息", "callback_data": data(reviewChoiceDelete)})
@@ -153,23 +159,78 @@ func (r *Runtime) reviewNotice(ctx context.Context, row map[string]any, title, b
 	if site, _ := r.store.Setting(ctx, "site_url", ""); strings.TrimSpace(site) != "" {
 		buttons = append(buttons, map[string]any{"text": "打开后台", "url": strings.TrimRight(strings.TrimSpace(site), "/") + "/admin"})
 	}
-	text := strings.Join(lines, "\n") + "\n\n" + truncate(body, 2000)
+	text := strings.Join(append(lines, r.reviewNoticeBody(ctx, row)...), "\n")
 	if len(buttons) == 0 {
 		return text, nil
 	}
 	return text, map[string]any{"inline_keyboard": [][]map[string]any{buttons}}
 }
 
-// queueReviewNotice puts one notice per notified admin in the outbox.
-func (r *Runtime) queueReviewNotice(ctx context.Context, exec func(context.Context, string, ...any) error, row map[string]any, keyPrefix, title, body string) error {
+func reviewNoticeTitle(source string) string {
+	switch source {
+	case "ai":
+		return "AI 审核待复核"
+	case "appeal":
+		return "处罚申诉"
+	}
+	return "群安全观察"
+}
+
+func reviewNoticeIcon(source string) string {
+	switch source {
+	case "ai":
+		return "🤖"
+	case "appeal":
+		return "📨"
+	}
+	return "🔔"
+}
+
+// reviewNoticeBody holds what the admin judges: the AI verdict and the quoted
+// message, the appeal reason, or the observation.
+func (r *Runtime) reviewNoticeBody(ctx context.Context, row map[string]any) []string {
+	evidence := stringValue(row["evidence"])
+	switch stringValue(row["source"]) {
+	case "ai":
+		var result map[string]any
+		_ = json.Unmarshal([]byte(stringValue(row["result_json"])), &result)
+		lines := []string{
+			"原因：" + html.EscapeString(reviewReasonLabel(stringValue(result["review_reason"]))),
+			"AI 结论：" + html.EscapeString(aiVerdictLabel(result)),
+			"用户：" + idHTML(telegram.Int64(row["user_id"])),
+		}
+		return appendQuote(lines, evidence, true)
+	case "appeal":
+		var reason string
+		_ = r.db.QueryRowContext(ctx, "SELECT reason FROM review_reporters WHERE review_id=? AND user_id=?", row["id"], row["user_id"]).Scan(&reason)
+		return appendQuote([]string{"申诉理由："}, firstNonEmpty(reason, evidence), false)
+	}
+	return appendQuote([]string{"情况："}, evidence, false)
+}
+
+// appendQuote adds text as a quote; long text is cut to 2000 characters, and
+// an expandable quote shows only its first lines until opened.
+func appendQuote(lines []string, text string, expandable bool) []string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return lines
+	}
+	open := "<blockquote>"
+	if expandable {
+		open = "<blockquote expandable>"
+	}
+	return append(lines, open+html.EscapeString(truncate(text, 2000))+"</blockquote>")
+}
+
+func (r *Runtime) queueReviewNotice(ctx context.Context, exec func(context.Context, string, ...any) error, row map[string]any, keyPrefix string) error {
 	chatID := telegram.Int64(row["chat_id"])
 	admins, err := r.reportAdmins(ctx, chatID)
 	if err != nil {
 		return err
 	}
-	text, markup := r.reviewNotice(ctx, row, title, body)
+	text, markup := r.reviewNotice(ctx, row)
 	for _, admin := range admins {
-		payload := map[string]any{"chat_id": admin.ID, "text": text, "disable_web_page_preview": true}
+		payload := map[string]any{"chat_id": admin.ID, "text": text, "parse_mode": "HTML", "disable_web_page_preview": true}
 		if markup != nil {
 			payload["reply_markup"] = markup
 		}
@@ -238,9 +299,11 @@ func (r *Runtime) handleReviewNoticeCallback(ctx context.Context, callback *Call
 		return err
 	}
 	if callback.Message != nil {
+		// Rebuilt from the ticket: the received message text has lost its formatting.
+		text, _ := r.reviewNotice(ctx, row)
 		_ = r.tg.Send(ctx, "editMessageText", map[string]any{
 			"chat_id": callback.Message.Chat.ID, "message_id": callback.Message.MessageID,
-			"text": truncate(callback.Message.Text+"\n\n✅ "+name+" 已处理："+done, 4000), "disable_web_page_preview": true,
+			"text": text + "\n\n✅ <b>" + html.EscapeString(name+" 已处理："+done) + "</b>", "parse_mode": "HTML", "disable_web_page_preview": true,
 		}, nil)
 	}
 	answer := "已处理"

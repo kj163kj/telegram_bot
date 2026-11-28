@@ -19,8 +19,7 @@ func (r *Runtime) createAIReview(ctx context.Context, message *Message, text str
 		if err != nil || len(rows) != 1 {
 			return err
 		}
-		body := fmt.Sprintf("原因：%s\nAI 结论：%s\n用户：%d\n\n%s", reviewReasonLabel(stringValue(result["review_reason"])), aiVerdictLabel(result), message.From.ID, text)
-		return r.queueReviewNotice(ctx, txExec(tx), rows[0], key+":notice", "AI 审核待复核", body)
+		return r.queueReviewNotice(ctx, txExec(tx), rows[0], key+":notice")
 	})
 	if err != nil {
 		return err

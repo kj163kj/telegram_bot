@@ -133,18 +133,23 @@ func TestMySQLReviewNoticeButtons(t *testing.T) {
 		t.Fatalf("no notice for the admin: %v", err)
 	}
 	var notice struct {
-		Text   string `json:"text"`
-		Markup struct {
+		Text      string `json:"text"`
+		ParseMode string `json:"parse_mode"`
+		Markup    struct {
 			Keyboard [][]map[string]string `json:"inline_keyboard"`
 		} `json:"reply_markup"`
 	}
 	if err := json.Unmarshal([]byte(raw), &notice); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{fmt.Sprintf("AI 审核待复核 #%d", reviewID), "群：技术交流群", "消息：https://t.me/c/1009744001/55", "建议：删除消息并禁言 60 分钟", "违规 · 广告"} {
+	for _, want := range []string{fmt.Sprintf("🤖 <b>AI 审核待复核 #%d</b>", reviewID), "群：<b>技术交流群</b>", `消息：<a href="https://t.me/c/1009744001/55">查看原消息</a>`,
+		"建议：<b>删除消息并禁言 60 分钟</b>", "违规 · 广告", "<blockquote expandable>需要代充的私聊我"} {
 		if !strings.Contains(notice.Text, want) {
 			t.Fatalf("notice text lacks %q:\n%s", want, notice.Text)
 		}
+	}
+	if err := checkTelegramHTML(notice.Text); err != nil || notice.ParseMode != "HTML" {
+		t.Fatalf("notice parse_mode=%q html error=%v", notice.ParseMode, err)
 	}
 	if len(notice.Markup.Keyboard) != 1 || len(notice.Markup.Keyboard[0]) != 3 {
 		t.Fatalf("notice buttons=%v, want one row of three", notice.Markup.Keyboard)
@@ -191,8 +196,18 @@ func TestMySQLReviewNoticeButtons(t *testing.T) {
 	if restricts := calls("restrictChatMember"); len(restricts) != 1 || !strings.Contains(restricts[0], fmt.Sprint(memberID)) {
 		t.Fatalf("restrictChatMember calls=%v", restricts)
 	}
-	if edits := calls("editMessageText"); len(edits) != 1 || !strings.Contains(edits[0], "已处理：删除消息并禁言 60 分钟") {
-		t.Fatalf("notice was not marked as handled: %v", edits)
+	edits := calls("editMessageText")
+	var edit struct {
+		Text      string `json:"text"`
+		ParseMode string `json:"parse_mode"`
+	}
+	if len(edits) != 1 || json.Unmarshal([]byte(edits[0]), &edit) != nil {
+		t.Fatalf("editMessageText calls=%v", edits)
+	}
+	// The handled notice keeps its formatting and adds who handled it.
+	if !strings.Contains(edit.Text, "<b>Admin 已处理：删除消息并禁言 60 分钟</b>") || !strings.Contains(edit.Text, fmt.Sprintf("🤖 <b>AI 审核待复核 #%d</b>", reviewID)) ||
+		edit.ParseMode != "HTML" || checkTelegramHTML(edit.Text) != nil {
+		t.Fatalf("notice was not marked as handled: %+v", edit)
 	}
 	press(otherAdminID, "c")
 	if !strings.Contains(answers(), "该工单已被其他管理员处理") {
@@ -218,7 +233,10 @@ func TestMySQLReviewNoticeButtons(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("appeal fixture: %v", err)
 	}
-	_, markup := runtime.reviewNotice(ctx, rows[0], "处罚申诉", "申诉")
+	text, markup := runtime.reviewNotice(ctx, rows[0])
+	if !strings.Contains(text, "📨 <b>处罚申诉 #") || !strings.Contains(text, "申诉理由：\n<blockquote>申诉</blockquote>") {
+		t.Fatalf("appeal notice text:\n%s", text)
+	}
 	buttons := markup["inline_keyboard"].([][]map[string]any)
 	if len(buttons) != 1 || len(buttons[0]) != 3 || buttons[0][0]["text"] != "撤销处罚" || buttons[0][1]["text"] != "维持处罚" {
 		t.Fatalf("appeal buttons=%v", buttons)

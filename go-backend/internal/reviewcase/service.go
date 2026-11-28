@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"telegram-verify/go-backend/internal/aireuse"
 	"telegram-verify/go-backend/internal/database"
 )
@@ -148,7 +149,7 @@ func NotifyReporters(ctx context.Context, tx *sql.Tx, id int64, resolution strin
 		return err
 	}
 	for _, user := range users {
-		payload, err := json.Marshal(map[string]any{"chat_id": user, "text": fmt.Sprintf("工单 #%d 已处理：%s", id, resolution)})
+		payload, err := json.Marshal(map[string]any{"chat_id": user, "text": fmt.Sprintf("✅ <b>工单 #%d 已处理</b>\n<blockquote>%s</blockquote>", id, html.EscapeString(resolution)), "parse_mode": "HTML"})
 		if err != nil {
 			return err
 		}

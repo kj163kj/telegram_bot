@@ -48,7 +48,7 @@ func (r *Runtime) handleAppealMessage(ctx context.Context, message *Message) (bo
 		return false, nil
 	}
 	if len(fields) < 3 {
-		_, err := r.send(ctx, message.Chat.ID, "请填写 /appeal 处罚编号 申诉理由", nil)
+		_, err := r.send(ctx, message.Chat.ID, "📝 <b>申诉格式</b>\n<code>/appeal 处罚编号 申诉理由</code>", map[string]any{"parse_mode": "HTML"})
 		return true, err
 	}
 	id, err := strconv.ParseInt(fields[1], 10, 64)
@@ -60,7 +60,7 @@ func (r *Runtime) handleAppealMessage(ctx context.Context, message *Message) (bo
 		return true, err
 	}
 	if len(rows) != 1 {
-		_, err := r.send(ctx, message.Chat.ID, "处罚不存在、已撤销或不属于当前账号", nil)
+		_, err := r.send(ctx, message.Chat.ID, "⚠️ <b>找不到这条处罚</b>\n它可能不存在、已撤销，或不属于当前账号。", map[string]any{"parse_mode": "HTML"})
 		return true, err
 	}
 	penalty := rows[0]
@@ -80,14 +80,14 @@ func (r *Runtime) handleAppealMessage(ctx context.Context, message *Message) (bo
 	if err != nil {
 		return true, err
 	}
-	if err := r.notifyReviewAdmins(ctx, reviewID, telegram.Int64(penalty["chat_id"]), "处罚申诉", reason); err != nil {
+	if err := r.notifyReviewAdmins(ctx, reviewID); err != nil {
 		return true, err
 	}
-	_, err = r.send(ctx, message.Chat.ID, fmt.Sprintf("申诉已登记为工单 #%d", reviewID), nil)
+	_, err = r.send(ctx, message.Chat.ID, fmt.Sprintf("📨 <b>申诉已登记</b>\n工单编号：<b>#%d</b>\n管理员处理后会通知你结果。", reviewID), map[string]any{"parse_mode": "HTML"})
 	return true, err
 }
 
-func (r *Runtime) notifyReviewAdmins(ctx context.Context, id, chatID int64, title, evidence string) error {
+func (r *Runtime) notifyReviewAdmins(ctx context.Context, id int64) error {
 	rows, err := r.queryMaps(ctx, "SELECT * FROM moderation_reviews WHERE id=?", id)
 	if err != nil || len(rows) != 1 {
 		return err
@@ -95,5 +95,5 @@ func (r *Runtime) notifyReviewAdmins(ctx context.Context, id, chatID int64, titl
 	return r.queueReviewNotice(ctx, func(ctx context.Context, query string, args ...any) error {
 		_, err := r.db.ExecContext(ctx, query, args...)
 		return err
-	}, rows[0], fmt.Sprintf("review-notice:%d", id), title, evidence)
+	}, rows[0], fmt.Sprintf("review-notice:%d", id))
 }

@@ -1,6 +1,54 @@
 # Production Release: 2026-11-28
 
-## Latest Release: Frontend Detail Fixes
+## Latest Release: Backup AI Model, Verdict Reuse, Telegram Ticket Buttons, Task Backlog
+
+Application revision: `2063c4e8ce1bdf635b1857b08e8e773b77db6e89` for API, bot and
+frontend. Cutover at `2026-11-28T10:41:17Z` (18:41:17 Asia/Shanghai) at the
+owner's request; previous revisions `2687fa9` (API, bot) and `4776099`
+(frontend).
+
+- A backup AI model is tried when the primary fails, is circuit-broken or
+  has used its daily budget; only when both fail is the check an outage.
+  Results and logs name the model. No backup is configured yet, so AI
+  review behaves as before until an owner marks one.
+- Identical messages of 20 characters or more reuse one AI verdict per group
+  for two hours (hashes only, no text stored); rejecting an AI review drops
+  the verdict.
+- Review notices for AI, appeal and safety tickets name the group, link the
+  message and carry one row of buttons (e.g. 删除并禁言 / 判为正常 /
+  打开后台) usable by the group's admins; the group report card puts its
+  three actions on one row.
+- Failed tasks can be archived (status kept, never resent). The bot confirms
+  unresolved ban/unban/restrict actions against Telegram and archives
+  message sends, deletions and edits older than 48 hours.
+- Migrations 044 (`ai_models.backup`), 045 (`ai_verdict_cache`) and 046
+  (`archived_at` on action_ledger and five task queues) are additive.
+- Preflight: the 34 changed files matched the deployed source; backups taken
+  (SQL dump, source, environment, uploads, rollback images
+  `nmverify-rollback-*:20261128-2063c4e`). Image build ran 18 Go test
+  packages with no failure.
+- Rehearsal on the fresh dump (disposable MySQL 8.4.6, internal network,
+  production grants): schema 43 → 46, 14 new columns as designed, and
+  reviews (88), models (1), actions (65286), unresolved actions (228),
+  failed updates (36) and failed deletions (9) unchanged. The live cutover
+  produced the same schema and counts.
+- Cutover took 24 seconds; all services healthy with zero restarts and no
+  error entries. Public checks: frontend and `/api/health` 200, anonymous
+  admin and unsigned webhook 401; the four served JS/CSS assets match the
+  container.
+- First backlog run: 215 items archived (206 unresolved message sends older
+  than 48 hours and 9 failed deletions); 1 recent unresolved ban checked and
+  left unknown (member state differs). Left for an admin: 18 unresolved and
+  1 running join-request declines, 3 unresolved bans, 36 failed updates.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/46134893898 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261128-2063c4e`.
+- Rollback (images, source and markers; the additive schema stays and is
+  ignored by the previous code):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261128-2063c4e/rollback.sh`.
+
+
+## Previous Release: Frontend Detail Fixes
 
 Frontend revision: `477609907ea9db8b53556f63604066a8acfc8784`. API and bot stay
 at `2687fa9`; their containers were not recreated. Cutover at

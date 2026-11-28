@@ -1,6 +1,41 @@
-# Production Release: 2026-11-27
+# Production Release: 2026-11-28
 
-## Latest Release: Frontend Motion and Interaction Details
+## Latest Release: Frontend Detail Fixes
+
+Frontend revision: `477609907ea9db8b53556f63604066a8acfc8784`. API and bot stay
+at `2687fa9`; their containers were not recreated. Cutover at
+`2026-11-28T06:28:04Z` (14:28:04 Asia/Shanghai) at the owner's request;
+previous frontend revision `ed5acbd`.
+
+- Fixes from the layout audit (46 screens, desktop and mobile): spaced action
+  buttons in tickets and failed tasks; answer options keep their height on
+  phones; button icons no longer shrink; hidden file pickers stay hidden;
+  one close-button style for all dialogs; named, full-height task switch;
+  amber warning badges; Chinese status text, AI risk type names and readable
+  bulk-setting values with units; consistent 已开启 / 已关闭; lowercase
+  command titles; verification stats and AI summary fit on phones; a hint in
+  the empty right pane on desktop; centred login title; compact error page on
+  phones; AI model editor field order.
+- No database change; schema stays at 43. Preflight: the 21 changed files
+  matched the deployed `ed5acbd`; backups taken (SQL dump, source,
+  environment, uploads, rollback image
+  `nmverify-rollback-frontend:20261128-ed5acbd`).
+- Image `nmverify-frontend:release-20261128-4776099`
+  (`sha256:e7082843205f5e0fce9363d34624e092fbaac59c2ffdc1ba2adcebf706bc6515`).
+  Cutover (`docker compose up --no-deps frontend`) took 8 seconds. API and bot
+  kept their containers, images and restart counts; all services healthy with
+  zero restarts and no error entries.
+- Public checks: frontend and `/api/health` 200, anonymous admin and unsigned
+  webhook 401; the four served JS/CSS assets match the container and the CSS
+  carries the new styles.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/46115774257 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261128-4776099`.
+- Rollback (frontend image, changed source files and frontend marker):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261128-4776099/rollback.sh`.
+
+
+## Previous Release: Frontend Motion and Interaction Details
 
 Frontend revision: `ed5acbdaa791c55d695a745b2967641b2d49b669`. API and bot stay
 at `2687fa9`; their containers were not recreated. Cutover at

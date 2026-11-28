@@ -2124,6 +2124,17 @@
   font-weight: 600;
 }
 
+/* On a phone a half-width cell cannot hold the label and the number side by
+   side; stack them so the label is not cut off. */
+@media (max-width: 640px) {
+  .tri-pane-shell .ai-review-summary > span {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: var(--admin-space-4, 4px);
+  }
+}
+
 .tri-pane-shell .ai-type-distribution {
   display: grid;
   gap: var(--admin-space-8);

@@ -1,6 +1,47 @@
 # Production Release: 2026-11-28
 
-## Latest Release: Backup AI Model, Verdict Reuse, Telegram Ticket Buttons, Task Backlog
+## Latest Release: Rich-Text Message Templates
+
+Application revision: `44d55e8ddae318d156478784d1003dd9a1a5ff78` for API, bot
+and frontend. Cutover at `2026-11-28T14:21:53Z` (22:21:53 Asia/Shanghai) at
+the owner's request; previous revision `2063c4e` for all three.
+
+- Default templates and fixed bot messages use Telegram HTML, as approved in
+  the template preview: a bold title with an emoji, bold durations and group
+  names, italic reasons, quoted report and appeal reasons, a monospace Chat
+  ID and appeal syntax. Variables, settings and editors are unchanged.
+- Appeal replies, ticket results and review notices are now sent as HTML
+  (they were plain text). Review notices are built from the ticket, so a
+  handled notice keeps its formatting; the reviewed message is an
+  expandable quote.
+- Migration 047 changes data only: templates that still held an old default
+  in settings, group_settings and message_control_settings became the new
+  default; customized values were left alone. 83 values were upgraded; the
+  global private welcome message is customized and stays as the owner wrote
+  it. The previous code also sends these templates as HTML, so a rollback
+  needs no data change.
+- Preflight: the 18 changed files matched the deployed source; backups taken
+  (SQL dump, source, environment, uploads, rollback images
+  `nmverify-rollback-*:20261128-44d55e8`). Image build ran 18 Go test
+  packages with no failure.
+- Rehearsal on the fresh dump (disposable MySQL 8.4.6, internal network,
+  production grants): schema 46 → 47 with no column change; old defaults
+  83 → 0, new defaults 0 → 83, checksum of customized templates unchanged;
+  reviews (88), models (1), actions (65503), unresolved actions (228),
+  failed updates (36) and failed deletions (9) unchanged. The live cutover
+  gave the same results.
+- Cutover took 40 seconds; all services healthy with zero restarts and no
+  error entries. Public checks: frontend and `/api/health` 200, anonymous
+  admin and unsigned webhook 401; the four served JS/CSS assets match the
+  container and carry the new default text.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/46152989058 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261128-44d55e8`.
+- Rollback (images, source and markers; upgraded templates stay):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261128-44d55e8/rollback.sh`.
+
+
+## Previous Release: Backup AI Model, Verdict Reuse, Telegram Ticket Buttons, Task Backlog
 
 Application revision: `2063c4e8ce1bdf635b1857b08e8e773b77db6e89` for API, bot and
 frontend. Cutover at `2026-11-28T10:41:17Z` (18:41:17 Asia/Shanghai) at the

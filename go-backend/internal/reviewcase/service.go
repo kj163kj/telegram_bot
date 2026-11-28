@@ -28,7 +28,13 @@ type Decision struct {
 	Resolution string `json:"resolution"`
 	Action     string `json:"action"`
 	Minutes    int    `json:"minutes"`
+	// DeleteMessage also deletes the reviewed message before a punishment,
+	// as an automatic AI decision does.
+	DeleteMessage bool `json:"delete_message,omitempty"`
 }
+
+// punishments may be combined with deleting the reviewed message.
+var punishments = map[string]bool{"warn": true, "temp_mute": true, "perm_mute": true, "ban": true, "kick": true, "ban_delete_all": true}
 
 func Validate(d Decision) error {
 	if d.Status != "resolved" && d.Status != "rejected" {
@@ -37,9 +43,12 @@ func Validate(d Decision) error {
 	if len(d.Resolution) > 4096 {
 		return fmt.Errorf("resolution too long")
 	}
-	valid := map[string]bool{"none": true, "warn": true, "temp_mute": true, "perm_mute": true, "ban": true, "kick": true, "delete": true, "delete_kick": true, "unmute": true, "unban": true, "unwarn": true}
+	valid := map[string]bool{"none": true, "warn": true, "temp_mute": true, "perm_mute": true, "ban": true, "kick": true, "ban_delete_all": true, "delete": true, "delete_kick": true, "unmute": true, "unban": true, "unwarn": true}
 	if !valid[d.Action] || d.Status == "rejected" && d.Action != "none" {
 		return fmt.Errorf("invalid review action")
+	}
+	if d.DeleteMessage && !punishments[d.Action] {
+		return fmt.Errorf("delete_message only combines with a punishment")
 	}
 	if d.Action == "temp_mute" && (d.Minutes < 1 || d.Minutes > 43200) {
 		return fmt.Errorf("temporary restriction must last 1-43200 minutes")

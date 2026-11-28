@@ -501,6 +501,8 @@ func (r *Runtime) handleCallback(ctx context.Context, callback *CallbackQuery) e
 		return r.handleVerificationReject(ctx, callback, parts[1])
 	case len(parts) == 4 && parts[0] == "group_guard":
 		return r.handleGroupGuardCallback(ctx, callback, parts[1], parts[2], parts[3])
+	case len(parts) == 3 && parts[0] == "rv":
+		return r.handleReviewNoticeCallback(ctx, callback, parts[1], parts[2])
 	case len(parts) >= 2 && parts[0] == "command_close":
 		if callback.Message != nil && callback.From.ID == parseInt64(parts[1]) {
 			_ = r.tg.DeleteMessage(ctx, callback.Message.Chat.ID, callback.Message.MessageID)
@@ -719,7 +721,28 @@ func (r *Runtime) upsertGroup(ctx context.Context, chat Chat) error {
 	return nil
 }
 func (r *Runtime) queryMaps(ctx context.Context, query string, args ...any) ([]map[string]any, error) {
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	return queryMapsWith(ctx, r.db, query, args...)
+}
+
+type rowQuerier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// queryTxMaps reads rows inside a transaction.
+func queryTxMaps(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]map[string]any, error) {
+	return queryMapsWith(ctx, tx, query, args...)
+}
+
+// txExec adapts a transaction to the exec callback used by notice queueing.
+func txExec(tx *sql.Tx) func(context.Context, string, ...any) error {
+	return func(ctx context.Context, query string, args ...any) error {
+		_, err := tx.ExecContext(ctx, query, args...)
+		return err
+	}
+}
+
+func queryMapsWith(ctx context.Context, db rowQuerier, query string, args ...any) ([]map[string]any, error) {
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

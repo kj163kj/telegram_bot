@@ -374,11 +374,19 @@ func TestTemplateValuesUseSelectedMarkdownLinkFormat(t *testing.T) {
 
 func TestReportButtonsAndReason(t *testing.T) {
 	state := reportState{ChatID: -1001, MessageID: 10, TargetID: 20}
-	if rows := reportButtons(state, false, 0); len(rows) != 3 {
-		t.Fatalf("administrator report rows=%d, want 3", len(rows))
+	// Three actions on one row; member extras on a second row.
+	rows := reportButtons(state, false, 0)
+	if len(rows) != 1 || len(rows[0]) != 3 {
+		t.Fatalf("administrator report layout=%v, want one row of three", rows)
 	}
-	if rows := reportButtons(state, true, 30); len(rows) != 5 {
-		t.Fatalf("member report rows=%d, want 5", len(rows))
+	for i, want := range []string{"rc:0:1", "rc:0:2", "rc:0:3"} {
+		if rows[0][i]["callback_data"] != want {
+			t.Fatalf("button %d callback=%q, want %q", i, rows[0][i]["callback_data"], want)
+		}
+	}
+	rows = reportButtons(state, true, 30)
+	if len(rows) != 2 || len(rows[0]) != 3 || len(rows[1]) != 2 || rows[1][0]["callback_data"] != "rc:0:4" || rows[1][1]["callback_data"] != "command_close:30" {
+		t.Fatalf("member report layout=%v, want three actions then 我也要举报 and 关闭", rows)
 	}
 	if reason := parseReportReason("/report@nmverify_bot malicious ad"); reason != "malicious ad" {
 		t.Fatalf("report reason=%q", reason)

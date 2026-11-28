@@ -11,21 +11,16 @@ import (
 
 func (r *Runtime) createAIReview(ctx context.Context, message *Message, text string, result map[string]any) error {
 	key := fmt.Sprintf("ai:%d:%d:%x", message.Chat.ID, message.MessageID, sha256.Sum256([]byte(text)))
-	admins, err := r.reportAdmins(ctx, message.Chat.ID)
-	if err != nil {
-		return err
-	}
-	err = r.db.InTx(ctx, func(tx *sql.Tx) error {
+	err := r.db.InTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "INSERT IGNORE INTO moderation_reviews (event_key,chat_id,user_id,message_id,evidence,result_json,evidence_version) VALUES (?,?,?,?,?,?,?)", key, message.Chat.ID, message.From.ID, message.MessageID, truncate(text, 16000), mustJSON(result), messageEventKey(message)); err != nil {
 			return err
 		}
-		for _, admin := range admins {
-			payload := map[string]any{"chat_id": admin.ID, "text": fmt.Sprintf("AI 审核待复核\n原因：%s\nAI 结论：%s\n群组：%d\n消息：%d\n用户：%d\n%s", reviewReasonLabel(stringValue(result["review_reason"])), aiVerdictLabel(result), message.Chat.ID, message.MessageID, message.From.ID, truncate(text, 2000))}
-			if _, err := tx.ExecContext(ctx, "INSERT IGNORE INTO notification_outbox (event_key,chat_id,payload_json) VALUES (?,?,?)", fmt.Sprintf("%s:notice:%d", key, admin.ID), message.Chat.ID, mustJSON(payload)); err != nil {
-				return err
-			}
+		rows, err := queryTxMaps(ctx, tx, "SELECT * FROM moderation_reviews WHERE event_key=?", key)
+		if err != nil || len(rows) != 1 {
+			return err
 		}
-		return nil
+		body := fmt.Sprintf("原因：%s\nAI 结论：%s\n用户：%d\n\n%s", reviewReasonLabel(stringValue(result["review_reason"])), aiVerdictLabel(result), message.From.ID, text)
+		return r.queueReviewNotice(ctx, txExec(tx), rows[0], key+":notice", "AI 审核待复核", body)
 	})
 	if err != nil {
 		return err
@@ -87,6 +82,9 @@ func reviewReasonLabel(reason string) string {
 	}
 }
 
+// Names of the built-in AI risk types (go-backend/internal/api admin_management.go).
+var builtInTypeLabels = map[string]string{"aff": "AFF", "ad": "广告", "csam": "儿童色情", "fraud": "诈骗", "money_laundering": "洗钱", "lottery": "博彩", "gambling": "赌博"}
+
 func aiVerdictLabel(result map[string]any) string {
 	status := map[string]string{"violation": "违规", "uncertain": "不确定", "clean": "正常"}[stringValue(result["status"])]
 	if match, ok := result["match"].(bool); ok {
@@ -94,7 +92,7 @@ func aiVerdictLabel(result map[string]any) string {
 	}
 	label := firstNonEmpty(status, "未知")
 	if typeKey := stringValue(result["type_key"]); typeKey != "" {
-		label += " · " + typeKey
+		label += " · " + firstNonEmpty(stringValue(result["type_label"]), builtInTypeLabels[typeKey], typeKey)
 	}
 	if confidence, ok := result["confidence"].(float64); ok {
 		label += fmt.Sprintf(" · 置信度 %.0f%%", confidence*100)

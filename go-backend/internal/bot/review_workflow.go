@@ -115,13 +115,17 @@ func (r *Runtime) processReviewDecisions(ctx context.Context) error {
 func (r *Runtime) reviewActorAllowed(ctx context.Context, row map[string]any) (bool, error) {
 	chatID, actorID := telegram.Int64(row["chat_id"]), telegram.Int64(row["assigned_to"])
 	if stringValue(row["assigned_kind"]) == "telegram" {
-		r.moderationCache.Delete(chatID)
-		settings, err := r.moderationSettings(ctx, chatID)
-		if err != nil {
-			return false, err
-		}
-		if !truthy(settings["report_enabled"]) {
-			return false, nil
+		// Report tickets follow the report feature switch; AI, appeal and
+		// safety tickets handled from a Telegram notice only need a group admin.
+		if stringValue(row["source"]) == "report" {
+			r.moderationCache.Delete(chatID)
+			settings, err := r.moderationSettings(ctx, chatID)
+			if err != nil {
+				return false, err
+			}
+			if !truthy(settings["report_enabled"]) {
+				return false, nil
+			}
 		}
 		role := r.operatorRole(ctx, chatID, &Message{Chat: Chat{ID: chatID}, From: &User{ID: actorID}})
 		return role == "admin" || role == "super_admin", nil
@@ -240,7 +244,16 @@ func (r *Runtime) executeReviewDecision(ctx context.Context, id int64) error {
 				_, err = r.removeSpecificWarning(ctx, chatID, userID, originalEvent)
 			}
 		default:
-			_, err = r.applyContentAction(ctx, chatID, userID, decision.Action, decision.Minutes, decision.Resolution)
+			if decision.DeleteMessage {
+				if telegram.Int64(row["message_id"]) <= 0 || stringValue(row["evidence_version"]) == "" {
+					err = fmt.Errorf("消息证据版本不可确认")
+				} else {
+					err = r.deleteMessageErr(ctx, chatID, telegram.Int64(row["message_id"]))
+				}
+			}
+			if err == nil {
+				_, err = r.applyContentAction(ctx, chatID, userID, decision.Action, decision.Minutes, decision.Resolution)
+			}
 		}
 	}
 	finishCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -297,16 +297,21 @@ func reportButtons(state reportState, member bool, closeUser int64) [][]map[stri
 	data := func(action int) string {
 		return fmt.Sprintf("rc:%d:%d", state.CaseID, action)
 	}
-	rows := [][]map[string]string{
-		{{"text": "删除此消息并踢出", "callback_data": data(1)}},
-		{{"text": "警告用户", "callback_data": data(2)}},
-		{{"text": "仅删除此消息", "callback_data": data(3)}},
-	}
+	// Three short buttons per row keep the card low in the group.
+	rows := [][]map[string]string{{
+		{"text": "删除并踢出", "callback_data": data(1)},
+		{"text": "警告", "callback_data": data(2)},
+		{"text": "仅删除", "callback_data": data(3)},
+	}}
+	more := []map[string]string{}
 	if member {
-		rows = append(rows, []map[string]string{{"text": "我也要举报", "callback_data": data(4)}})
+		more = append(more, map[string]string{"text": "我也要举报", "callback_data": data(4)})
 	}
 	if closeUser != 0 {
-		rows = append(rows, []map[string]string{{"text": "关闭消息", "callback_data": fmt.Sprintf("command_close:%d", closeUser)}})
+		more = append(more, map[string]string{"text": "关闭", "callback_data": fmt.Sprintf("command_close:%d", closeUser)})
+	}
+	if len(more) > 0 {
+		rows = append(rows, more)
 	}
 	return rows
 }

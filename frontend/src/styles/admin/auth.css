@@ -387,3 +387,8 @@
     border-radius: 0;
   }
 }
+
+/* The heading follows the centred logo and name above it. */
+.admin-auth-shell .login-panel > h1 {
+  text-align: center;
+}

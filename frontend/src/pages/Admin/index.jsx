@@ -581,6 +581,13 @@ export default function Admin({ appearance, onAppearanceChange }) {
           <fieldset className={busyVisible ? 'feature-modal-root is-busy-visible' : 'feature-modal-root'} id="admin-feature-modal-root" disabled={pendingRequests > 0} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }} />
         </div>
       </section>}
+      {!hasFeaturePane && (rootSection === 'groups' || rootSection === 'settings') && (
+        <section className="feature-pane-placeholder" aria-hidden="true">
+          <span className="feature-pane-placeholder-icon">{rootSection === 'settings' ? <SettingsIcon size={22} /> : groupDrilled ? <ListChecks size={22} /> : <Users size={22} />}</span>
+          <strong>{rootSection === 'settings' ? '选择一项设置' : groupDrilled ? '选择一个功能' : '选择一个群组'}</strong>
+          <small>{rootSection === 'settings' ? '从左侧列表选择要查看或修改的全局设置。' : groupDrilled ? '从左侧列表选择要查看或配置的功能。' : '左侧列出了 Bot 所在的群组，选中后可以查看和配置它的功能。'}</small>
+        </section>
+      )}
       {!hasFeaturePane && <div className="feature-modal-root" id="admin-feature-modal-root" />}
       <RequestProgress active={pendingRequests > 0} />
     </main>

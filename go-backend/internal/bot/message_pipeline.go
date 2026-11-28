@@ -705,7 +705,7 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 			return true, actionErr
 		}
 		r.sendAIReply(ctx, message, settings, rule, result)
-		_ = r.logAI(ctx, message, text, map[string]any{"status": status, "message_deleted": deleted, "action": rule["action"], "type_key": result["type_key"], "confidence": result["confidence"]})
+		_ = r.logAI(ctx, message, text, map[string]any{"status": status, "message_deleted": deleted, "action": rule["action"], "type_key": result["type_key"], "confidence": result["confidence"], "model_name": result["model_name"], "model_fallback": result["model_fallback"]})
 		return true, nil
 	}
 	switch {

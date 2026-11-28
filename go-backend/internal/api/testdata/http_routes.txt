@@ -68,6 +68,8 @@ POST /api/admin/ai-models
 PUT /api/admin/ai-models/{modelID}
 PATCH /api/admin/ai-models/{modelID}/activate
 PATCH /api/admin/ai-models/{modelID}/deactivate
+PATCH /api/admin/ai-models/{modelID}/backup
+PATCH /api/admin/ai-models/{modelID}/unbackup
 DELETE /api/admin/ai-models/{modelID}
 GET /api/admin/admin-users
 POST /api/admin/admin-users

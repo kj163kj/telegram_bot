@@ -36,6 +36,8 @@ func (s *Server) registerRuleRoutes(router chi.Router) {
 	router.Put("/ai-models/{modelID}", s.updateAIModel)
 	router.Patch("/ai-models/{modelID}/activate", s.activateAIModel)
 	router.Patch("/ai-models/{modelID}/deactivate", s.deactivateAIModel)
+	router.Patch("/ai-models/{modelID}/backup", s.setAIModelBackup)
+	router.Patch("/ai-models/{modelID}/unbackup", s.clearAIModelBackup)
 	router.Delete("/ai-models/{modelID}", s.deleteAIModel)
 	router.Post("/ai-models/{modelID}/test", s.testAIModel)
 }
@@ -345,6 +347,7 @@ type aiModelInput struct {
 	ReasoningEffort string `json:"reasoning_effort"`
 	StreamEnabled   int    `json:"stream_enabled"`
 	Active          int    `json:"active"`
+	Backup          int    `json:"backup"`
 	TimeoutSeconds  int    `json:"timeout_seconds"`
 	DailyCallLimit  int    `json:"daily_call_limit"`
 }
@@ -368,6 +371,9 @@ func normalizeAIModel(payload *aiModelInput, hosts string) error {
 	}
 	if payload.Name == "" || payload.Model == "" {
 		return errors.New("name and model are required")
+	}
+	if payload.Active != 0 && payload.Backup != 0 {
+		return errors.New("主用模型不能同时设为备用")
 	}
 	if payload.APIFormat != "openai_responses" && payload.APIFormat != "openai_chat_completions" && payload.APIFormat != "anthropic" {
 		return errors.New("invalid api_format")
@@ -393,13 +399,13 @@ func (s *Server) listAIModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, err := s.store.QueryMaps(r.Context(), `SELECT m.version, m.id, m.name, m.api_format, m.model, m.base_url,
-		(m.api_key <> '') AS has_secret, m.reasoning_effort, m.stream_enabled, m.active,
+		(m.api_key <> '') AS has_secret, m.reasoning_effort, m.stream_enabled, m.active, m.backup,
 		m.timeout_seconds, m.daily_call_limit, m.created_at, m.updated_at,
 		COALESCE(u.call_count, 0) AS calls_today, COALESCE(u.failure_count, 0) AS failures_today, b.open_until
 		FROM ai_models m
 		LEFT JOIN ai_model_usage u ON u.model_id = m.id AND u.usage_day = UTC_DATE()
 		LEFT JOIN ai_model_breakers b ON b.model_id = m.id
-		ORDER BY m.active DESC, m.id DESC`)
+		ORDER BY m.active DESC, m.backup DESC, m.id DESC`)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -426,11 +432,16 @@ func (s *Server) createAIModel(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		if payload.Backup != 0 {
+			if _, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET backup = 0,version=version+1 WHERE backup=1"); err != nil {
+				return err
+			}
+		}
 		result, err := tx.ExecContext(r.Context(), `INSERT INTO ai_models
-			(name, api_format, model, base_url, api_key, reasoning_effort, stream_enabled, active, timeout_seconds, daily_call_limit)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			(name, api_format, model, base_url, api_key, reasoning_effort, stream_enabled, active, backup, timeout_seconds, daily_call_limit)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			payload.Name, payload.APIFormat, payload.Model, payload.BaseURL, payload.APIKey,
-			payload.ReasoningEffort, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0),
+			payload.ReasoningEffort, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0), boolInt(payload.Backup != 0),
 			payload.TimeoutSeconds, payload.DailyCallLimit)
 		if err == nil {
 			id, err = result.LastInsertId()
@@ -467,12 +478,17 @@ func (s *Server) updateAIModel(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		if payload.Backup != 0 {
+			if _, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET backup = 0,version=version+1 WHERE id <> ? AND backup=1", id); err != nil {
+				return err
+			}
+		}
 		result, err := tx.ExecContext(r.Context(), `UPDATE ai_models SET
 			name=?, api_format=?, model=?, base_url=?, api_key=COALESCE(NULLIF(?,''),api_key),
-			reasoning_effort=?, stream_enabled=?, active=?, timeout_seconds=?, daily_call_limit=?
+			reasoning_effort=?, stream_enabled=?, active=?, backup=?, timeout_seconds=?, daily_call_limit=?
 			WHERE id=?`,
 			payload.Name, payload.APIFormat, payload.Model, payload.BaseURL, payload.APIKey,
-			payload.ReasoningEffort, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0),
+			payload.ReasoningEffort, boolInt(payload.StreamEnabled != 0), boolInt(payload.Active != 0), boolInt(payload.Backup != 0),
 			payload.TimeoutSeconds, payload.DailyCallLimit, id)
 		if err == nil {
 			_, _ = result.RowsAffected()
@@ -521,7 +537,55 @@ func (s *Server) setAIModelActive(w http.ResponseWriter, r *http.Request, active
 				return err
 			}
 		}
-		_, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET active = ? WHERE id = ?", boolInt(active), id)
+		// A model promoted to primary stops being the backup.
+		_, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET active = ?, backup = IF(?, 0, backup) WHERE id = ?", boolInt(active), active, id)
+		return err
+	})
+	if err != nil {
+		configurationError(w, err)
+		return
+	}
+	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+}
+
+func (s *Server) setAIModelBackup(w http.ResponseWriter, r *http.Request) {
+	s.updateAIModelBackup(w, r, true)
+}
+func (s *Server) clearAIModelBackup(w http.ResponseWriter, r *http.Request) {
+	s.updateAIModelBackup(w, r, false)
+}
+
+// updateAIModelBackup marks one model as the backup (clearing any other) or
+// clears the mark. The primary cannot be the backup of itself: switch another
+// model to primary first.
+func (s *Server) updateAIModelBackup(w http.ResponseWriter, r *http.Request, backup bool) {
+	if !requireSuper(w, r) {
+		return
+	}
+	id, ok := pathInt64(w, r, "modelID")
+	if !ok {
+		return
+	}
+	var active int
+	if err := s.store.DB().QueryRowContext(r.Context(), "SELECT active FROM ai_models WHERE id = ?", id).Scan(&active); err != nil {
+		if err == sql.ErrNoRows {
+			webutil.Detail(w, http.StatusNotFound, "AI model not found")
+		} else {
+			internalError(w, err)
+		}
+		return
+	}
+	if backup && active != 0 {
+		webutil.Detail(w, http.StatusConflict, "主用模型不能同时设为备用")
+		return
+	}
+	err := s.rowTx(r, "ai_models", "id", id, func(tx *sql.Tx) error {
+		if backup {
+			if _, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET backup = 0,version=version+1 WHERE backup=1 AND id<>?", id); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(r.Context(), "UPDATE ai_models SET backup = ? WHERE id = ? AND active = 0", boolInt(backup), id)
 		return err
 	})
 	if err != nil {

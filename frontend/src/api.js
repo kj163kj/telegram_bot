@@ -18,7 +18,7 @@ export function cancelAdminReads() { for (const controller of adminReads) contro
 export function hasPendingMutation() { return mutations.size > 0 }
 
 function request(path, options = {}) {
-  const base = path.replace(/\/(toggle|activate|deactivate)$/, '')
+  const base = path.replace(/\/(toggle|activate|deactivate|backup|unbackup)$/, '')
   if (options.method === 'PUT' && entitySnapshots.has(path) && typeof options.body === 'string') {
     const body = JSON.parse(options.body)
     const prior = entitySnapshots.get(path)
@@ -368,6 +368,10 @@ export const adminApi = {
     headers: authHeaders()
   }),
   deactivateAiModel: (id) => request(`/api/admin/ai-models/${id}/deactivate`, {
+    method: 'PATCH',
+    headers: authHeaders()
+  }),
+  setAiModelBackup: (id, backup) => request(`/api/admin/ai-models/${id}/${backup ? 'backup' : 'unbackup'}`, {
     method: 'PATCH',
     headers: authHeaders()
   }),

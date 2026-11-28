@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -47,15 +48,53 @@ func (r *Runtime) handleModelTest(w http.ResponseWriter, req *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "latency_ms": time.Since(started).Milliseconds(), "status": result["status"]})
 }
 
+// callAI asks the active (primary) model and, when that call fails for any
+// reason (upstream error, open circuit, exhausted daily budget, unusable
+// reply), the backup model. The backup is only used while a primary exists, so
+// switching the primary off still switches AI review off. The result names the
+// model that answered; the error lists why each model failed.
 func (r *Runtime) callAI(ctx context.Context, text string, rules any) (map[string]any, error) {
-	models, err := r.queryMaps(ctx, "SELECT * FROM ai_models WHERE active=1 ORDER BY id DESC LIMIT 1")
+	models, err := r.aiModelChain(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if len(models) == 0 {
 		return nil, fmt.Errorf("AI model unavailable")
 	}
-	return r.callAIModel(ctx, text, rules, models[0])
+	failures := make([]string, 0, len(models))
+	for index, model := range models {
+		result, err := r.callAIModel(ctx, text, rules, model)
+		if err == nil {
+			answered := make(map[string]any, len(result)+3)
+			for key, value := range result {
+				answered[key] = value
+			}
+			answered["model_id"] = model["id"]
+			answered["model_name"] = stringValue(model["name"])
+			if index > 0 {
+				answered["model_fallback"] = true
+			}
+			return answered, nil
+		}
+		failures = append(failures, fmt.Sprintf("%s: %v", stringValue(model["name"]), err))
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, errors.New(strings.Join(failures, "; "))
+}
+
+// aiModelChain returns the primary model followed by the backup, if any.
+func (r *Runtime) aiModelChain(ctx context.Context) ([]map[string]any, error) {
+	primary, err := r.queryMaps(ctx, "SELECT * FROM ai_models WHERE active=1 ORDER BY id DESC LIMIT 1")
+	if err != nil || len(primary) == 0 {
+		return primary, err
+	}
+	backup, err := r.queryMaps(ctx, "SELECT * FROM ai_models WHERE backup=1 AND active=0 AND id<>? ORDER BY id DESC LIMIT 1", primary[0]["id"])
+	if err != nil {
+		return nil, err
+	}
+	return append(primary, backup...), nil
 }
 
 func (r *Runtime) callAIModel(ctx context.Context, text string, rules any, item map[string]any) (map[string]any, error) {

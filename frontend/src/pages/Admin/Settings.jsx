@@ -156,6 +156,7 @@ const blankAiModel = {
   api_key: '',
   stream_enabled: 1,
   active: 0,
+  backup: 0,
   timeout_seconds: 15,
   daily_call_limit: 10000
 }
@@ -505,6 +506,7 @@ function AiModelSettings() {
       api_key: item.api_key || '',
       stream_enabled: Number(item.stream_enabled ?? 1),
       active: Number(item.active ?? 0),
+      backup: Number(item.backup ?? 0),
       timeout_seconds: Number(item.timeout_seconds ?? 15),
       daily_call_limit: Number(item.daily_call_limit ?? 10000)
     } : blankAiModel)
@@ -535,7 +537,9 @@ function AiModelSettings() {
       base_url: form.base_url.trim(),
       api_key: form.api_key.trim(),
       stream_enabled: Number(form.stream_enabled ? 1 : 0),
-      active: Number(form.active ? 1 : 0)
+      active: Number(form.active ? 1 : 0),
+      // A model made primary stops being the backup.
+      backup: Number(!form.active && form.backup ? 1 : 0)
     }
     await mutate(async () => {
       if (editing) await adminApi.updateAiModel(editing.id, payload)
@@ -555,6 +559,13 @@ function AiModelSettings() {
     })
   }
 
+  async function toggleBackup(item) {
+    await mutate(async () => {
+      await adminApi.setAiModelBackup(item.id, !item.backup)
+      await load()
+    })
+  }
+
   async function remove(item) {
     if (!window.confirm(`删除模型 ${item.name}？`)) return
     await mutate(async () => { await adminApi.deleteAiModel(item.id); await load() })
@@ -567,7 +578,7 @@ function AiModelSettings() {
           <span className="nm-manager-mini-icon"><BrainCircuit size={16} /></span>
           <span>
             <h1>AI模型配置</h1>
-            <small>{items.length} 个模型 · 最多启用一个</small>
+            <small>{items.length} 个模型 · 主用失败时自动改用备用</small>
           </span>
         </div>
         <button className="primary-button compact nm-manager-add" type="button" onClick={() => openEditor()}>
@@ -582,7 +593,7 @@ function AiModelSettings() {
             <header>
               <span className="question-index-icon"><BrainCircuit size={15} /></span>
               <strong>{item.name}</strong>
-              <span className={item.active ? 'badge pass' : 'badge fail'}>{item.active ? '启用' : '停用'}</span>
+              <span className={item.active ? 'badge pass' : item.backup ? 'badge warn' : 'badge fail'}>{item.active ? '主用' : item.backup ? '备用' : '停用'}</span>
             </header>
             <div className="question-options-preview">
               <span className="answer-chip active">{formatLabel(item.api_format)}</span>
@@ -597,8 +608,13 @@ function AiModelSettings() {
             <footer>
               <button className="secondary-button compact" type="button" onClick={() => openEditor(item)}>编辑</button>
               <button className="secondary-button compact" type="button" disabled={busy} onClick={() => activate(item)}>
-                <Power size={15} />{item.active ? '停用' : '启用'}
+                <Power size={15} />{item.active ? '停用' : '设为主用'}
               </button>
+              {!item.active && (
+                <button className="secondary-button compact" type="button" disabled={busy} onClick={() => toggleBackup(item)}>
+                  {item.backup ? '取消备用' : '设为备用'}
+                </button>
+              )}
               <button className="icon-button" type="button" disabled={busy} title="测试连接" onClick={() => mutate(async () => {
                 setTestResult('')
                 const result = await adminApi.testAiModel(item.id)
@@ -613,7 +629,7 @@ function AiModelSettings() {
           <section className="nm-empty-state ai-model-empty">
             <div className="nm-empty-icon"><BrainCircuit size={34} /></div>
             <h2>暂无模型</h2>
-            <p>添加 OpenAI 或 Anthropic 模型配置，后续功能可读取这里的启用模型。</p>
+            <p>添加 OpenAI 或 Anthropic 模型配置。设一个主用模型，可再设一个备用模型，主用失败时自动切换。</p>
             <button className="primary-button compact" type="button" onClick={() => openEditor()}>
               <Plus size={16} />新增模型
             </button>
@@ -731,8 +747,8 @@ function AiModelEditor({ editing, form, onClose, onSave, onUpdate, busy, error }
         </button>
         <button className={form.active ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onUpdate('active', form.active ? 0 : 1)}>
           <span className="nm-toggle-copy">
-            <strong>启用模型</strong>
-            <small>{form.active ? '保存后会关闭其他模型' : '保存后先不启用'}</small>
+            <strong>设为主用模型</strong>
+            <small>{form.active ? '保存后取代当前的主用模型' : form.backup ? '当前为备用模型，主用失败时使用' : '保存后先不启用'}</small>
           </span>
           <span className="nm-switch" aria-hidden="true"><i /></span>
         </button>

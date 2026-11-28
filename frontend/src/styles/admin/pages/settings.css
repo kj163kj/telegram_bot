@@ -306,3 +306,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Model cards can carry five actions (edit, primary, backup, test, delete);
+   on a phone they wrap to a second row instead of squeezing their labels. */
+.admin-shell.tri-pane-shell .ai-model-card > footer {
+  flex-wrap: wrap;
+}
+
+.admin-shell.tri-pane-shell .ai-model-card > footer > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+

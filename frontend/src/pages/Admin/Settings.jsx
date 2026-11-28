@@ -578,7 +578,7 @@ function AiModelSettings() {
           <span className="nm-manager-mini-icon"><BrainCircuit size={16} /></span>
           <span>
             <h1>AI模型配置</h1>
-            <small>{items.length} 个模型 · 主用失败时自动改用备用</small>
+            <small>{items.length} 个模型 · 可设一个备用</small>
           </span>
         </div>
         <button className="primary-button compact nm-manager-add" type="button" onClick={() => openEditor()}>

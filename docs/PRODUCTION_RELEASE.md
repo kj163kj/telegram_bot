@@ -1,6 +1,43 @@
-# Production Release: 2026-11-28
+# Production Release: 2026-12-03
 
-## Latest Release: Rich-Text Message Templates
+## Latest Release: AI Review Edits, Banned Senders and Ticket Reasons
+
+Application revision: `a67d36d5b36e99bc6bb36c312fabae2c966e3e2b` for API, bot
+and frontend. Cutover at `2026-12-03T08:19:36Z` (16:19:36 Asia/Shanghai) at
+the owner's request; previous revision `44d55e8` for all three.
+
+- When a message is edited while its AI check runs, the check is cancelled
+  within about 0.3 seconds and the edited version is checked at once. A
+  cancelled call is not an AI failure (no breaker count, no outage). In
+  ticket #162 the old behaviour held the edited version back for 11 seconds.
+- A confident AI violation by a sender who is already banned (e.g. by an
+  admin's /dban while the AI answered) only removes the message; no ticket.
+  Ticket reasons now say "sender is a group admin" or "Telegram did not
+  confirm the sender" instead of one combined reason.
+- Ticket decisions on a banned member remove the message (already deleted
+  counts as done) and skip a mute, warning or kick, which would lift the ban;
+  判为正常 no longer needs a member check; a penalty on an admin is refused as
+  "目标是群管理员"; a failed member lookup is retried.
+- No database change; schema stays at 47. Preflight: the 10 changed files
+  matched the deployed source; backups taken (SQL dump, source, environment,
+  uploads, rollback images `nmverify-rollback-*:20261203-a67d36d`). Image
+  build ran 18 Go test packages with no failure.
+- The rehearsal was skipped at the owner's request (no migration). The
+  cutover compared the live schema before and after (unchanged) and kept
+  reviews (93), models (1), actions (70536), unresolved actions (237), failed
+  updates (163) and failed deletions (9) unchanged.
+- Cutover took 15 seconds; all services healthy with zero restarts and no
+  error entries. Public checks: frontend and `/api/health` 200, anonymous
+  admin and unsigned webhook 401; the four served JS/CSS assets match the
+  container and carry the new ticket reason labels.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/47063616563 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261203-a67d36d`.
+- Rollback (images, source and markers):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261203-a67d36d/rollback.sh`.
+
+
+## Previous Release: Rich-Text Message Templates
 
 Application revision: `44d55e8ddae318d156478784d1003dd9a1a5ff78` for API, bot
 and frontend. Cutover at `2026-11-28T14:21:53Z` (22:21:53 Asia/Shanghai) at

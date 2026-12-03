@@ -155,6 +155,11 @@ func (r *Runtime) businessMetrics(w http.ResponseWriter, req *http.Request) {
 		"reviews_rejected_7d":   "SELECT COUNT(*) FROM moderation_reviews WHERE status='rejected' AND updated_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY",
 		"penalties_reversed_7d": "SELECT COUNT(*) FROM moderation_penalties WHERE reversed_at>=UTC_TIMESTAMP()-INTERVAL 7 DAY",
 	}
+	// Content jobs of a group run one at a time, each waiting for the AI.
+	// These show whether that order makes messages wait behind others.
+	for name, query := range contentQueueMetrics {
+		queries[name] = query
+	}
 	for name, query := range queries {
 		var count int64
 		if err := r.db.QueryRowContext(ctx, query).Scan(&count); err == nil {
@@ -164,4 +169,10 @@ func (r *Runtime) businessMetrics(w http.ResponseWriter, req *http.Request) {
 	for name, value := range r.tg.Metrics() {
 		fmt.Fprintf(w, "nmverify_telegram_%s %d\n", name, value)
 	}
+}
+
+var contentQueueMetrics = map[string]string{
+	"content_oldest_wait_seconds":    "SELECT COALESCE(TIMESTAMPDIFF(SECOND,MIN(created_at),UTC_TIMESTAMP()),0) FROM content_jobs WHERE status IN ('pending','processing')",
+	"content_max_group_backlog":      "SELECT COALESCE(MAX(n),0) FROM (SELECT COUNT(*) n FROM content_jobs WHERE status IN ('pending','processing') GROUP BY chat_id) backlog",
+	"content_max_latency_seconds_1h": "SELECT COALESCE(MAX(TIMESTAMPDIFF(SECOND,created_at,updated_at)),0) FROM content_jobs WHERE status IN ('done','superseded') AND updated_at>=UTC_TIMESTAMP()-INTERVAL 1 HOUR",
 }

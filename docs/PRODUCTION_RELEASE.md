@@ -1,6 +1,49 @@
 # Production Release: 2026-12-03
 
-## Latest Release: AI Review Edits, Banned Senders and Ticket Reasons
+## Latest Release: Code Review Fixes CR-001 to CR-009
+
+Application revision: `1d2744e70a7d8222d8e66f994f1eb914be4feb8c` for API, bot
+and frontend. Cutover at `2026-12-03T09:50:46Z` (17:50:46 Asia/Shanghai) at
+the owner's request; previous revision `a67d36d` for all three. Details and
+regression tests: [REVIEW_FIXES_20261203.md](REVIEW_FIXES_20261203.md).
+
+- Telegram-created accounts get a random password; password login and
+  re-authentication need completed first login for every role. Startup
+  checked existing accounts once: none carried the old fixed placeholder.
+- The webhook is registered with `max_connections=1`, so Telegram delivers
+  updates in order; the webhook task confirms it every minute. Late updates
+  are no longer offered a retry that would fail again.
+- API and bot exit when their database lock session is lost and Docker
+  restarts them (the 2026-11-30/12-01 loss failed 130 updates over about
+  19 hours).
+- Login limits count failures per account and client; uploads no longer list
+  directories; the API refuses a weak `JWT_SECRET` (production: 64
+  characters); admin Telegram login data is valid for one hour; the
+  frontend sends nosniff, referrer policy and `frame-ancestors`.
+- No database change; schema stays at 47; production `.env` unchanged.
+  Preflight: the 20 changed files that existed matched the deployed source;
+  backups taken (SQL dump, source, environment, uploads, rollback images
+  `nmverify-rollback-*:20261203-1d2744e`). Image build ran 18 Go test
+  packages with no failure.
+- Rehearsal on a disposable MySQL 8.4.6 with the fresh dump and production
+  grants passed. Live state before and after cutover: reviews (93), models
+  (1), actions (70584), unresolved actions (237), failed updates (163) and
+  failed deletions (9); schema `569 1174271036056` unchanged.
+- Cutover took 15 seconds; all services healthy with zero restarts and no
+  error entries. Public checks: frontend and `/api/health` 200, anonymous
+  admin, unsigned webhook and unknown login 401, `/api/uploads/appearance/`
+  404; the four served JS/CSS assets match the container (`index.html`
+  differs only by Cloudflare Rocket Loader rewriting).
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/47073154531 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261203-1d2744e`.
+- Rollback (images, source and markers):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261203-1d2744e/rollback.sh`.
+  The old code registers the webhook again without `max_connections`
+  (Telegram default 40).
+
+
+## Previous Release: AI Review Edits, Banned Senders and Ticket Reasons
 
 Application revision: `a67d36d5b36e99bc6bb36c312fabae2c966e3e2b` for API, bot
 and frontend. Cutover at `2026-12-03T08:19:36Z` (16:19:36 Asia/Shanghai) at

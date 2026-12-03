@@ -39,6 +39,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.EqualFold(strings.TrimSpace(payload.Username), "admin") && payload.Password == "123456" {
+		s.recordPasswordResult(r, payload.Username, false)
 		webutil.Detail(w, http.StatusUnauthorized, "Invalid username or password")
 		return
 	}
@@ -50,9 +51,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	// An account that never completed first login has no password of its own,
 	// whatever its role: it signs in through Telegram or a Passkey only.
 	if admin == nil || !admin.Active || !admin.FirstLoginCompleted || !auth.VerifyPassword(payload.Password, admin.PasswordHash) {
+		s.recordPasswordResult(r, payload.Username, false)
 		webutil.Detail(w, http.StatusUnauthorized, "Invalid username or password")
 		return
 	}
+	s.recordPasswordResult(r, payload.Username, true)
 	s.writeLogin(w, r.Context(), *admin, false)
 }
 
@@ -91,7 +94,8 @@ type telegramLoginRequest struct {
 }
 
 func (s *Server) telegramLogin(w http.ResponseWriter, r *http.Request) {
-	if !s.allowPasswordLogin(r, "telegram:"+r.RemoteAddr) {
+	if !s.allowTelegramLogin(r) {
+		w.Header().Set("Retry-After", "60")
 		webutil.Detail(w, http.StatusTooManyRequests, "Too many login attempts")
 		return
 	}
@@ -367,13 +371,16 @@ func (s *Server) reauthenticate(w http.ResponseWriter, r *http.Request) {
 	}
 	admin := currentAdmin(r)
 	if !s.allowPasswordLogin(r, admin.Username) {
+		w.Header().Set("Retry-After", "60")
 		webutil.Detail(w, http.StatusTooManyRequests, "Too many attempts")
 		return
 	}
 	if !admin.FirstLoginCompleted || !auth.VerifyPassword(p.Password, admin.PasswordHash) {
+		s.recordPasswordResult(r, admin.Username, false)
 		webutil.Detail(w, http.StatusUnauthorized, "Invalid credentials")
 		return
 	}
+	s.recordPasswordResult(r, admin.Username, true)
 	s.writeLogin(w, r.Context(), admin, false)
 }
 

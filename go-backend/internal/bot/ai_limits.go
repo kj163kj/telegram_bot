@@ -76,6 +76,9 @@ func (r *Runtime) callAI(ctx context.Context, text string, rules any) (map[strin
 			}
 			return answered, nil
 		}
+		if errors.Is(err, errStaleMessage) {
+			return nil, err
+		}
 		failures = append(failures, fmt.Sprintf("%s: %v", stringValue(model["name"]), err))
 		if ctx.Err() != nil {
 			break
@@ -151,10 +154,17 @@ func (r *Runtime) callAIModel(ctx context.Context, text string, rules any, item 
 	if timeout < 1 || timeout > 30 {
 		timeout = 15
 	}
-	requestCtx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
+	watched, stopWatching := r.cancelWhenSuperseded(ctx)
+	defer stopWatching()
+	requestCtx, cancel := context.WithTimeout(watched, time.Duration(timeout)*time.Second)
 	defer cancel()
 	started := time.Now()
 	result, callErr := r.performAI(requestCtx, text, rules, item)
+	if callErr != nil && errors.Is(context.Cause(watched), errStaleMessage) {
+		// The message was edited and its new version gets its own check.
+		// Not a model failure: the breaker and failure count stay unchanged.
+		return nil, errStaleMessage
+	}
 	saveCtx, saveCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer saveCancel()
 	err = r.db.InTx(saveCtx, func(tx *sql.Tx) error {

@@ -59,6 +59,43 @@ func (r *Runtime) checkMessageCurrent(ctx context.Context) error {
 	return nil
 }
 
+// supersedePoll is how often a running AI call checks whether its message
+// has been edited meanwhile.
+var supersedePoll = 300 * time.Millisecond
+
+// cancelWhenSuperseded returns a context cancelled with errStaleMessage as
+// soon as a newer version of the message being processed is stored, so an AI
+// call on an edited message stops instead of holding up the edited version.
+// Only the AI call uses it: actions are never cut off halfway.
+func (r *Runtime) cancelWhenSuperseded(ctx context.Context) (context.Context, func()) {
+	watched, cancel := context.WithCancelCause(ctx)
+	if _, ok := ctx.Value(messageGuardKey{}).(messageGuard); !ok {
+		return watched, func() { cancel(nil) }
+	}
+	stopped := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(supersedePoll)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stopped:
+				return
+			case <-watched.Done():
+				return
+			case <-ticker.C:
+				if errors.Is(r.checkMessageCurrent(watched), errStaleMessage) {
+					cancel(errStaleMessage)
+					return
+				}
+			}
+		}
+	}()
+	return watched, func() {
+		close(stopped)
+		cancel(nil)
+	}
+}
+
 func (r *Runtime) handleContent(ctx context.Context, message *Message) error {
 	if message == nil || message.From == nil || message.Content() == "" {
 		return nil

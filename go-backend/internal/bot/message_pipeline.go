@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -652,6 +653,9 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 		aiInput["context"] = contextMessages
 	}
 	result, reused, err := r.callAIReusing(ctx, message.Chat.ID, "review", text, aiInput["rules"], aiInput, validReviewVerdict)
+	if errors.Is(err, errStaleMessage) {
+		return true, err // The edited version is checked next.
+	}
 	if err != nil {
 		// The message passes unreviewed. Record an outage, not a manual review.
 		_ = r.logAI(ctx, message, text, map[string]any{"status": "error", "ai_unavailable": true, "error": err.Error()})
@@ -750,6 +754,9 @@ func (r *Runtime) spamRules(ctx context.Context, chatID int64) ([]map[string]any
 func (r *Runtime) aiMatch(ctx context.Context, message *Message, text string, row map[string]any) (bool, error) {
 	matcher := aiMatcherRule(row)
 	result, reused, err := r.callAIReusing(ctx, message.Chat.ID, "match", text, matcher, []map[string]any{matcher}, validMatchVerdict)
+	if errors.Is(err, errStaleMessage) {
+		return false, err
+	}
 	if err != nil {
 		_ = r.logAI(ctx, message, text, map[string]any{"status": "error", "ai_unavailable": true, "error": err.Error()})
 		r.noteAIUnavailable(ctx, message.Chat.ID, err)

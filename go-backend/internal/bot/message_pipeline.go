@@ -701,8 +701,23 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 		if enabled, err := r.groupEnabled(ctx, message.Chat.ID); err != nil || !enabled {
 			return true, err
 		}
-		if !r.mayPunish(ctx, message.Chat.ID, message.From.ID) {
-			result["review_reason"] = reviewProtectedSender
+		standing, lookupErr := r.memberStanding(ctx, message.Chat.ID, message.From.ID)
+		switch standing {
+		case standingBanned:
+			deleted, deleteErr := r.deleteModeratedMessage(ctx, message.Chat.ID, message.MessageID)
+			if deleteErr != nil {
+				return true, deleteErr
+			}
+			_ = r.logAI(ctx, message, text, map[string]any{"status": status, "message_deleted": deleted, "sender_already_banned": true, "type_key": result["type_key"], "confidence": result["confidence"], "model_name": result["model_name"], "model_fallback": result["model_fallback"], "verdict_reused": result["verdict_reused"]})
+			return true, nil
+		case standingAdmin:
+			result["review_reason"] = reviewSenderAdmin
+			return true, r.createAIReview(ctx, message, text, result)
+		case standingUnknown:
+			result["review_reason"] = reviewMemberUnknown
+			if lookupErr != nil {
+				result["member_lookup_error"] = truncate(lookupErr.Error(), 300)
+			}
 			return true, r.createAIReview(ctx, message, text, result)
 		}
 		deleted, deleteErr := r.deleteModeratedMessage(ctx, message.Chat.ID, message.MessageID)

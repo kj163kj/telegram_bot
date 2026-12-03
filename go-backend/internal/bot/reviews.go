@@ -51,14 +51,54 @@ func (r *Runtime) punishableMember(ctx context.Context, chatID, userID int64, me
 	}
 }
 
+// memberStanding says whether a penalty may be applied to a member and, if
+// not, why.
+type memberStanding int
+
+const (
+	standingPunishable memberStanding = iota
+	// Banned before this event, e.g. by an admin while the AI was answering.
+	// A mute or kick now would lift the ban, so only the message is removed.
+	standingBanned
+	standingAdmin
+	// Telegram did not confirm the member's status.
+	standingUnknown
+)
+
+func (r *Runtime) memberStanding(ctx context.Context, chatID, userID int64) (memberStanding, error) {
+	member, err := r.tg.GetChatMember(ctx, chatID, userID)
+	if err != nil {
+		return standingUnknown, err
+	}
+	if r.punishableMember(ctx, chatID, userID, member, nil) {
+		return standingPunishable, nil
+	}
+	switch stringValue(member["status"]) {
+	case "kicked":
+		return standingBanned, nil
+	case "administrator", "creator":
+		return standingAdmin, nil
+	}
+	return standingUnknown, nil
+}
+
+// banAction reports whether an action bans: applying it again to a banned
+// member keeps the ban, unlike a mute or kick.
+func banAction(action string) bool {
+	return action == "ban" || action == "ban_delete_all"
+}
+
 // Why an AI result needs a person. Stored as result_json.review_reason so the
 // review queue can tell an AI judgement apart from a protected sender.
 const (
-	reviewUncertain       = "uncertain"
-	reviewLowConfidence   = "low_confidence"
-	reviewUnknownType     = "unknown_type"
-	reviewInvalidResult   = "invalid_result"
-	reviewPolicyChanged   = "policy_changed"
+	reviewUncertain     = "uncertain"
+	reviewLowConfidence = "low_confidence"
+	reviewUnknownType   = "unknown_type"
+	reviewInvalidResult = "invalid_result"
+	reviewPolicyChanged = "policy_changed"
+	reviewSenderAdmin   = "sender_admin"
+	reviewMemberUnknown = "member_unknown"
+	// Older tickets: an admin, a banned member or an unconfirmed status.
 	reviewProtectedSender = "protected_sender"
 )
 
@@ -74,6 +114,10 @@ func reviewReasonLabel(reason string) string {
 		return "AI 返回的结果格式无效"
 	case reviewPolicyChanged:
 		return "审核期间规则已变化"
+	case reviewSenderAdmin:
+		return "AI 判定违规，但发送者是群管理员，未自动处罚"
+	case reviewMemberUnknown:
+		return "AI 判定违规，但无法向 Telegram 确认发送者身份，未自动处罚"
 	case reviewProtectedSender:
 		return "AI 判定违规，但发送者是管理员或权限无法确认，未自动处罚"
 	default:

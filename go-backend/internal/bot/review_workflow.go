@@ -200,24 +200,48 @@ func (r *Runtime) executeReviewDecision(ctx context.Context, id int64) error {
 	if err == nil && (decision.Action == "unmute" || decision.Action == "unban" || decision.Action == "unwarn") {
 		err = r.checkAppealReversal(ctx, row, decision.Action)
 	}
-	if err == nil && decision.Action != "unmute" && decision.Action != "unban" && decision.Action != "unwarn" {
+	// 判为正常 does nothing to the member or the message, so it needs no
+	// member check; this also lets admins close tickets about other admins.
+	touchesMember := decision.DeleteMessage || (decision.Action != "" && decision.Action != "none")
+	alreadyBanned := false
+	if err == nil && touchesMember && decision.Action != "unmute" && decision.Action != "unban" && decision.Action != "unwarn" {
 		if version := stringValue(row["evidence_version"]); version != "" && telegram.Int64(row["message_id"]) > 0 {
 			ctx = context.WithValue(ctx, messageGuardKey{}, messageGuard{chatID, telegram.Int64(row["message_id"]), version})
 			err = r.checkMessageCurrent(ctx)
 		}
-		if err == nil && !r.mayPunish(ctx, chatID, userID) {
-			err = fmt.Errorf("%w: 目标权限无法确认或目标是管理员", errReviewBlocked)
+		if err == nil {
+			standing, lookupErr := r.memberStanding(ctx, chatID, userID)
+			switch standing {
+			case standingBanned:
+				alreadyBanned = true
+			case standingAdmin:
+				err = fmt.Errorf("%w: 目标是群管理员", errReviewBlocked)
+			case standingUnknown:
+				err = fmt.Errorf("%w: 无法向 Telegram 确认目标身份", errReviewBlocked)
+				if lookupErr != nil {
+					err = fmt.Errorf("无法向 Telegram 确认目标身份：%w", lookupErr)
+				}
+			}
 		}
+	}
+	// A banned member keeps the ban: the message is still removed, but a mute,
+	// warning or kick is skipped because it would lift or weaken the ban.
+	skipPenalty := alreadyBanned && !banAction(decision.Action)
+	deleteReviewed := func() error {
+		if telegram.Int64(row["message_id"]) <= 0 || stringValue(row["evidence_version"]) == "" {
+			return fmt.Errorf("消息证据版本不可确认")
+		}
+		deleteErr := r.deleteMessageErr(ctx, chatID, telegram.Int64(row["message_id"]))
+		if alreadyBanned && messageAlreadyDeleted(deleteErr) {
+			return nil
+		}
+		return deleteErr
 	}
 	if err == nil {
 		switch decision.Action {
 		case "delete", "delete_kick":
-			if telegram.Int64(row["message_id"]) <= 0 || stringValue(row["evidence_version"]) == "" {
-				err = fmt.Errorf("消息证据版本不可确认")
-			} else {
-				err = r.deleteMessageErr(ctx, chatID, telegram.Int64(row["message_id"]))
-			}
-			if err == nil && decision.Action == "delete_kick" {
+			err = deleteReviewed()
+			if err == nil && decision.Action == "delete_kick" && !skipPenalty {
 				_, err = r.applyContentAction(ctx, chatID, userID, "kick", 0, decision.Resolution)
 			}
 		case "unmute":
@@ -245,13 +269,9 @@ func (r *Runtime) executeReviewDecision(ctx context.Context, id int64) error {
 			}
 		default:
 			if decision.DeleteMessage {
-				if telegram.Int64(row["message_id"]) <= 0 || stringValue(row["evidence_version"]) == "" {
-					err = fmt.Errorf("消息证据版本不可确认")
-				} else {
-					err = r.deleteMessageErr(ctx, chatID, telegram.Int64(row["message_id"]))
-				}
+				err = deleteReviewed()
 			}
-			if err == nil {
+			if err == nil && !skipPenalty {
 				_, err = r.applyContentAction(ctx, chatID, userID, decision.Action, decision.Minutes, decision.Resolution)
 			}
 		}
@@ -272,8 +292,12 @@ func (r *Runtime) executeReviewDecision(ctx context.Context, id int64) error {
 		_, saveErr := r.db.ExecContext(finishCtx, "UPDATE moderation_reviews SET decision_status=?,decision_error=?,decision_attempts=decision_attempts+1,decision_retry_at=UTC_TIMESTAMP()+INTERVAL ? SECOND WHERE id=?", state, truncate(err.Error(), 1000), int64(delay.Seconds())+1, id)
 		return saveErr
 	}
+	penaltySkipped := skipPenalty && decision.Action != "delete" && decision.Action != "none" && decision.Action != ""
+	if penaltySkipped {
+		decision.Resolution = strings.TrimSpace(decision.Resolution + "（成员已被封禁，未重复处罚）")
+	}
 	return r.db.InTx(finishCtx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(finishCtx, "UPDATE moderation_reviews SET status=?,decision_status='done',decision_error=NULL WHERE id=?", decision.Status, id); err != nil {
+		if _, err := tx.ExecContext(finishCtx, "UPDATE moderation_reviews SET status=?,decision_status='done',decision_error=NULL,resolution=IF(?,?,resolution) WHERE id=?", decision.Status, penaltySkipped, decision.Resolution, id); err != nil {
 			return err
 		}
 		if stringValue(row["source"]) == "appeal" && (decision.Action == "unmute" || decision.Action == "unban" || decision.Action == "unwarn") {

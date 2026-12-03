@@ -145,8 +145,8 @@ func TestMySQLAIReviewAdminBypassSetting(t *testing.T) {
 		t.Fatal("admin violation did not go to manual review")
 	}
 	var reason string
-	if err := db.QueryRowContext(ctx, "SELECT JSON_UNQUOTE(JSON_EXTRACT(result_json,'$.review_reason')) FROM moderation_reviews WHERE chat_id=? AND message_id=2", chatID).Scan(&reason); err != nil || reason != reviewProtectedSender {
-		t.Fatalf("admin review reason=%q err=%v, want %s", reason, err, reviewProtectedSender)
+	if err := db.QueryRowContext(ctx, "SELECT JSON_UNQUOTE(JSON_EXTRACT(result_json,'$.review_reason')) FROM moderation_reviews WHERE chat_id=? AND message_id=2", chatID).Scan(&reason); err != nil || reason != reviewSenderAdmin {
+		t.Fatalf("admin review reason=%q err=%v, want %s", reason, err, reviewSenderAdmin)
 	}
 	mu.Lock()
 	defer mu.Unlock()

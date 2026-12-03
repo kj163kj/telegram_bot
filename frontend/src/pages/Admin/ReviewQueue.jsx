@@ -11,6 +11,8 @@ const reviewReasons = {
   unknown_type: 'AI 返回了未配置的违规类型',
   invalid_result: 'AI 返回的结果格式无效',
   policy_changed: '审核期间规则已变化',
+  sender_admin: 'AI 判定违规，但发送者是群管理员，未自动处罚',
+  member_unknown: 'AI 判定违规，但无法向 Telegram 确认发送者身份，未自动处罚',
   protected_sender: 'AI 判定违规，但发送者是管理员或权限无法确认，未自动处罚'
 }
 

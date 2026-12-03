@@ -22,6 +22,8 @@ export default function Login({ appearance, onLogin }) {
     const params = new URLSearchParams(window.location.search)
     if (!params.get('hash') || !params.get('id')) return
     const loginData = Object.fromEntries(params.entries())
+    // The signed login data opens a session; keep it out of browser history.
+    window.history.replaceState(window.history.state, '', window.location.pathname)
     telegramLogin({ login_data: loginData })
   }, [])
 

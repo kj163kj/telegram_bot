@@ -88,6 +88,11 @@ func emptyInt64Slice(values []int64) []int64 {
 	return values
 }
 
+// adminTelegramLoginMaxAge bounds how long signed Telegram login data opens a
+// back-office session. Widget data travels in the page URL (browser history,
+// proxy logs), so a leaked copy must expire quickly.
+const adminTelegramLoginMaxAge = time.Hour
+
 type telegramLoginRequest struct {
 	InitData  string         `json:"init_data"`
 	LoginData map[string]any `json:"login_data"`
@@ -106,9 +111,9 @@ func (s *Server) telegramLogin(w http.ResponseWriter, r *http.Request) {
 	var user map[string]any
 	var err error
 	if payload.InitData != "" {
-		user, _, err = s.validateInitData(r.Context(), payload.InitData, 24*time.Hour)
+		user, _, err = s.validateInitData(r.Context(), payload.InitData, adminTelegramLoginMaxAge)
 	} else if len(payload.LoginData) > 0 {
-		user, err = s.validateLoginWidget(r.Context(), payload.LoginData, 24*time.Hour)
+		user, err = s.validateLoginWidget(r.Context(), payload.LoginData, adminTelegramLoginMaxAge)
 	} else {
 		webutil.Detail(w, http.StatusUnauthorized, "Telegram login data is required")
 		return

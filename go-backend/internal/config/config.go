@@ -3,6 +3,7 @@ package config
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"strconv"
 	"strings"
@@ -86,6 +87,15 @@ func Load() Config {
 		HCaptchaVerifyURL:    String("HCAPTCHA_VERIFY_URL", "https://api.hcaptcha.com/siteverify"),
 		EnablePprof:          Bool("ENABLE_PPROF", false),
 	}
+}
+
+// ValidateJWTSecret rejects the built-in default and short secrets. Sessions
+// are also checked server-side, but a guessable signing key should never run.
+func (c Config) ValidateJWTSecret() error {
+	if c.JWTSecret == "change-me" || len(c.JWTSecret) < 32 {
+		return errors.New("JWT_SECRET must be set to a random value of at least 32 characters")
+	}
+	return nil
 }
 
 func String(key, fallback string) string {

@@ -20,6 +20,10 @@ func main() {
 	defer stop()
 
 	cfg := config.Load()
+	if err := cfg.ValidateJWTSecret(); err != nil {
+		slog.Error("invalid configuration", "error", err)
+		os.Exit(1)
+	}
 	db, err := database.Open(ctx, cfg)
 	if err != nil {
 		slog.Error("open database", "error", err)

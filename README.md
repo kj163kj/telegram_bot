@@ -106,7 +106,7 @@ cp .env.docker.example .env
 
 ```env
 # 至少 32 字节的高强度随机字符串（可用 openssl rand -hex 32 生成）
-JWT_SECRET=请替换为至少32字节的随机密钥
+JWT_SECRET=请替换为至少32字节的随机密钥（少于 32 字节或保留默认值时 API 拒绝启动）
 
 # 空数据库首次启动时自动创建的超级管理员账号（密码长度需为 16-72 字节）
 INITIAL_ADMIN_USERNAME=admin

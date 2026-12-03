@@ -98,8 +98,9 @@ func (s *Server) routes() chi.Router {
 		router.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
 		router.HandleFunc("/debug/pprof/trace", pprof.Trace)
 	}
-	router.Handle("/uploads/*", http.StripPrefix("/uploads/", http.FileServer(http.Dir(s.cfg.UploadDir))))
-	router.Handle("/api/uploads/*", http.StripPrefix("/api/uploads/", http.FileServer(http.Dir(s.cfg.UploadDir))))
+	uploads := http.FileServer(filesOnly{http.Dir(s.cfg.UploadDir)})
+	router.Handle("/uploads/*", http.StripPrefix("/uploads/", uploads))
+	router.Handle("/api/uploads/*", http.StripPrefix("/api/uploads/", uploads))
 
 	router.Route("/api/quiz", s.quizRoutes)
 	router.Route("/api/admin", func(admin chi.Router) {
@@ -114,6 +115,22 @@ func (s *Server) routes() chi.Router {
 		})
 	})
 	return router
+}
+
+// filesOnly serves uploaded files but never lists a directory's contents.
+type filesOnly struct{ http.FileSystem }
+
+func (fs filesOnly) Open(name string) (http.File, error) {
+	file, err := fs.FileSystem.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	info, err := file.Stat()
+	if err != nil || info.IsDir() {
+		_ = file.Close()
+		return nil, os.ErrNotExist
+	}
+	return file, nil
 }
 
 type responseStatus struct {

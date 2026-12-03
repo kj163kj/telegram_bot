@@ -2,14 +2,14 @@ package api
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"sort"
 	"strings"
 	"time"
+
+	mysql "github.com/go-sql-driver/mysql"
 
 	"telegram-verify/go-backend/internal/auth"
 	"telegram-verify/go-backend/internal/configuration"
@@ -98,16 +98,13 @@ func (s *Server) createAdminUser(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	password := payload.Password
-	if password == "" {
-		buffer := make([]byte, 24)
-		if _, err := rand.Read(buffer); err != nil {
-			internalError(w, err)
-			return
-		}
-		password = hex.EncodeToString(buffer)
+	var hash string
+	var hashErr error
+	if payload.Password == "" {
+		hash, hashErr = auth.UnusablePasswordHash()
+	} else {
+		hash, hashErr = auth.HashPassword(payload.Password)
 	}
-	hash, hashErr := auth.HashPassword(password)
 	if hashErr != nil {
 		internalError(w, hashErr)
 		return
@@ -127,7 +124,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`, payload.Username, hash, payload.Role, payload.Tel
 		return replacePermissions(r.Context(), tx, id, payload.ChatIDs)
 	})
 	if err != nil {
-		webutil.Detail(w, http.StatusBadRequest, "用户名或 Telegram ID 已存在")
+		if duplicateKey(err) {
+			webutil.Detail(w, http.StatusBadRequest, "用户名或 Telegram ID 已存在")
+		} else {
+			internalError(w, err)
+		}
 		return
 	}
 	webutil.JSON(w, http.StatusOK, map[string]any{"id": id})
@@ -204,8 +205,12 @@ func (s *Server) updateAdminUser(w http.ResponseWriter, r *http.Request) {
 			webutil.Detail(w, http.StatusConflict, "管理员信息或授权已更新，请重新加载后核对再保存")
 		case errors.Is(err, sql.ErrNoRows):
 			webutil.Detail(w, http.StatusNotFound, "Admin user not found")
-		default:
+		case errors.Is(err, errLastSuper):
+			webutil.Detail(w, http.StatusBadRequest, errLastSuper.Error())
+		case duplicateKey(err):
 			webutil.Detail(w, http.StatusBadRequest, "用户名或 Telegram ID 已存在")
+		default:
+			internalError(w, err)
 		}
 		return
 	}
@@ -267,11 +272,24 @@ func (s *Server) deleteAdminUser(w http.ResponseWriter, r *http.Request) {
 		_, err := tx.ExecContext(r.Context(), "DELETE FROM admins WHERE id = ?", id)
 		return err
 	})
+	if errors.Is(err, errLastSuper) {
+		webutil.Detail(w, http.StatusBadRequest, errLastSuper.Error())
+		return
+	}
 	if err != nil {
 		internalError(w, err)
 		return
 	}
 	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
+}
+
+var errLastSuper = errors.New("至少保留一个启用的超级管理员")
+
+// duplicateKey reports a unique-key violation (MySQL 1062), the only error
+// that means a username or Telegram ID is already taken.
+func duplicateKey(err error) bool {
+	var mysqlErr *mysql.MySQLError
+	return errors.As(err, &mysqlErr) && mysqlErr.Number == 1062
 }
 
 func protectLastSuper(ctx context.Context, tx *sql.Tx, targetID int64) error {
@@ -294,7 +312,7 @@ func protectLastSuper(ctx context.Context, tx *sql.Tx, targetID int64) error {
 		return err
 	}
 	if targetActive && count <= 1 {
-		return errors.New("至少保留一个启用的超级管理员")
+		return errLastSuper
 	}
 	return nil
 }

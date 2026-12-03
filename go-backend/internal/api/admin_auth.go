@@ -47,7 +47,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	if admin == nil || !admin.Active || (admin.Role == "group_admin" && !admin.FirstLoginCompleted) || !auth.VerifyPassword(payload.Password, admin.PasswordHash) {
+	// An account that never completed first login has no password of its own,
+	// whatever its role: it signs in through Telegram or a Passkey only.
+	if admin == nil || !admin.Active || !admin.FirstLoginCompleted || !auth.VerifyPassword(payload.Password, admin.PasswordHash) {
 		webutil.Detail(w, http.StatusUnauthorized, "Invalid username or password")
 		return
 	}
@@ -120,7 +122,7 @@ func (s *Server) telegramLogin(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusForbidden, "该 Telegram 用户未被配置为群组管理员")
 		return
 	}
-	s.writeLogin(w, r.Context(), *admin, admin.Role == "group_admin" && !admin.FirstLoginCompleted)
+	s.writeLogin(w, r.Context(), *admin, !admin.FirstLoginCompleted)
 }
 
 func (s *Server) setupStatus(w http.ResponseWriter, r *http.Request) {
@@ -368,7 +370,7 @@ func (s *Server) reauthenticate(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusTooManyRequests, "Too many attempts")
 		return
 	}
-	if !auth.VerifyPassword(p.Password, admin.PasswordHash) {
+	if !admin.FirstLoginCompleted || !auth.VerifyPassword(p.Password, admin.PasswordHash) {
 		webutil.Detail(w, http.StatusUnauthorized, "Invalid credentials")
 		return
 	}
@@ -389,15 +391,27 @@ func (s *Server) changeUsername(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	admin, err := s.store.AdminByID(r.Context(), currentAdmin(r).ID)
-	if err != nil || admin == nil || !auth.VerifyPassword(payload.Password, admin.PasswordHash) {
+	if err != nil || admin == nil {
+		internalError(w, err)
+		return
+	}
+	if !auth.VerifyPassword(payload.Password, admin.PasswordHash) {
 		webutil.Detail(w, http.StatusBadRequest, "当前密码不正确")
 		return
 	}
 	if _, err := s.store.DB().Exec(r.Context(), "UPDATE admins SET username = ? WHERE id = ?", payload.Username, admin.ID); err != nil {
-		webutil.Detail(w, http.StatusBadRequest, "用户名已存在")
+		if duplicateKey(err) {
+			webutil.Detail(w, http.StatusBadRequest, "用户名已存在")
+		} else {
+			internalError(w, err)
+		}
 		return
 	}
-	updated, _ := s.store.AdminByID(r.Context(), admin.ID)
+	updated, err := s.store.AdminByID(r.Context(), admin.ID)
+	if err != nil || updated == nil {
+		internalError(w, err)
+		return
+	}
 	s.writeLogin(w, r.Context(), *updated, false)
 }
 
@@ -406,11 +420,9 @@ func (s *Server) completeFirstLogin(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &payload) {
 		return
 	}
+	// Any account without a password of its own (a Telegram-created account,
+	// possibly promoted since) sets one here after signing in via Telegram.
 	admin := currentAdmin(r)
-	if admin.Role != "group_admin" {
-		webutil.Detail(w, http.StatusBadRequest, "Only group admins need first login setup")
-		return
-	}
 	if admin.FirstLoginCompleted {
 		webutil.Detail(w, http.StatusConflict, "First login setup is already completed")
 		return
@@ -426,7 +438,7 @@ func (s *Server) completeFirstLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	conflict := errors.New("first login setup is no longer available")
 	err = s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {
-		result, err := tx.ExecContext(r.Context(), "UPDATE admins SET username=?,password_hash=?,first_login_completed=1 WHERE id=? AND role='group_admin' AND active=1 AND first_login_completed=0 AND password_hash=?", strings.TrimSpace(payload.Username), hash, admin.ID, admin.PasswordHash)
+		result, err := tx.ExecContext(r.Context(), "UPDATE admins SET username=?,password_hash=?,first_login_completed=1 WHERE id=? AND active=1 AND first_login_completed=0 AND password_hash=?", strings.TrimSpace(payload.Username), hash, admin.ID, admin.PasswordHash)
 		if err != nil {
 			return err
 		}
@@ -441,10 +453,13 @@ func (s *Server) completeFirstLogin(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		if errors.Is(err, conflict) {
+		switch {
+		case errors.Is(err, conflict):
 			webutil.Detail(w, http.StatusConflict, "First login setup is no longer available")
-		} else {
+		case duplicateKey(err):
 			webutil.Detail(w, http.StatusBadRequest, "用户名已存在")
+		default:
+			internalError(w, err)
 		}
 		return
 	}
@@ -610,7 +625,9 @@ func (s *Server) ensureTelegramAdmin(ctx context.Context, user map[string]any) (
 	if len(chatIDs) == 0 {
 		return nil, nil
 	}
-	placeholder, hashErr := auth.HashPassword("telegram-login-pending")
+	// The account has no password until first login; a random hash nobody
+	// knows keeps it that way even if its flags are later changed.
+	placeholder, hashErr := auth.UnusablePasswordHash()
 	if hashErr != nil {
 		return nil, hashErr
 	}

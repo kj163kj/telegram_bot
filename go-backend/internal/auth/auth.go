@@ -62,6 +62,16 @@ func HashPassword(password string) (string, error) {
 	return string(value), err
 }
 
+// UnusablePasswordHash hashes a random secret that is never stored or shown,
+// for accounts that sign in without a password of their own.
+func UnusablePasswordHash() (string, error) {
+	buffer := make([]byte, 32)
+	if _, err := rand.Read(buffer); err != nil {
+		return "", err
+	}
+	return HashPassword(hex.EncodeToString(buffer))
+}
+
 func VerifyPassword(password, encoded string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(encoded), []byte(password)) == nil
 }

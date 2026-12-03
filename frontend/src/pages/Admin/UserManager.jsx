@@ -264,7 +264,7 @@ export default function UserManager({ embedded = false }) {
               <span className="answer-chip">@{item.username}</span>
               {item.telegram_user_id && <span className="answer-chip">TG {item.telegram_user_id}</span>}
               {item.role === 'group_admin' && <span className="answer-chip">{item.chat_ids?.length || 0} 个群</span>}
-              {item.role === 'group_admin' && !item.first_login_completed && <span className="answer-chip">待首登设置</span>}
+              {!item.first_login_completed && <span className="answer-chip">待首登设置</span>}
             </div>
             <footer>
               <button className="secondary-button compact" type="button" onClick={() => openEditor(item)}>编辑</button>

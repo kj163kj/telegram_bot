@@ -94,7 +94,7 @@ func Bootstrap(ctx context.Context, db *DB, cfg config.Config) error {
 	if recovery != "" && recovery != "1" {
 		return errors.New("NMVERIFY_RECOVER_LEGACY_ADMIN must be unset or explicitly set to 1")
 	}
-	return db.InTx(ctx, func(tx *sql.Tx) error {
+	if err := db.InTx(ctx, func(tx *sql.Tx) error {
 		// This durable marker also serializes concurrent API/Bot bootstraps.
 		// It is not an editable application setting.
 		if _, err := tx.ExecContext(ctx, "INSERT INTO settings (`key`,value) VALUES (?, '0') ON DUPLICATE KEY UPDATE `key`=`key`", legacyRecoveryMarker); err != nil {
@@ -120,6 +120,75 @@ func Bootstrap(ctx context.Context, db *DB, cfg config.Config) error {
 			}
 		}
 		return bootstrapAdministrators(ctx, tx, cfg, recovery == "1", recovered)
+	}); err != nil {
+		return err
+	}
+	return rotateTelegramPlaceholders(ctx, db)
+}
+
+// Telegram logins used to create accounts whose password was this fixed,
+// published string. Such an account could be signed into with it once its
+// role or first-login flag changed.
+const (
+	telegramPlaceholderPassword = "telegram-login-pending"
+	placeholderRotationMarker   = "telegram_placeholder_passwords_rotated"
+)
+
+// rotateTelegramPlaceholders replaces every remaining fixed placeholder hash
+// with a random one, once. New accounts never get the fixed value, so the
+// marker only has to record that existing ones were checked.
+func rotateTelegramPlaceholders(ctx context.Context, db *DB) error {
+	return db.InTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO settings (`key`,value) VALUES (?, '0') ON DUPLICATE KEY UPDATE `key`=`key`", placeholderRotationMarker); err != nil {
+			return err
+		}
+		var done string
+		if err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE `key`=? FOR UPDATE", placeholderRotationMarker).Scan(&done); err != nil {
+			return err
+		}
+		if done == "1" {
+			return nil
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT id,password_hash FROM admins ORDER BY id")
+		if err != nil {
+			return err
+		}
+		var matched []int64
+		hashes := map[int64]string{}
+		for rows.Next() {
+			var id int64
+			var hash string
+			if err := rows.Scan(&id, &hash); err != nil {
+				rows.Close()
+				return err
+			}
+			if auth.VerifyPassword(telegramPlaceholderPassword, hash) {
+				matched = append(matched, id)
+				hashes[id] = hash
+			}
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return err
+		}
+		for _, id := range matched {
+			replacement, err := auth.UnusablePasswordHash()
+			if err != nil {
+				return err
+			}
+			// A changed hash also ends the account's sessions (they are bound
+			// to the password fingerprint); it signs in again through Telegram.
+			if _, err := tx.ExecContext(ctx, "UPDATE admins SET password_hash=? WHERE id=? AND password_hash=?", replacement, id, hashes[id]); err != nil {
+				return err
+			}
+			details := fmt.Sprintf(`{"admin_id":%d}`, id)
+			if _, err := tx.ExecContext(ctx, "INSERT INTO admin_logs (category,event_type,action,result,details_json) VALUES ('security','placeholder_password_rotated','rotate_password','succeeded',?)", details); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE settings SET value='1' WHERE `key`=?", placeholderRotationMarker)
+		return err
 	})
 }
 

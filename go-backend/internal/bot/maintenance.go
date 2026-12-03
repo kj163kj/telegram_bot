@@ -79,6 +79,9 @@ func (r *Runtime) checkWebhook(ctx context.Context) error {
 	if info["url"] != site+r.cfg.WebhookPath {
 		return fmt.Errorf("webhook URL differs from configured site")
 	}
+	if connections := telegram.Int64(info["max_connections"]); connections != webhookMaxConnections {
+		return fmt.Errorf("webhook delivers over %d connections, want %d: updates may arrive out of order", connections, webhookMaxConnections)
+	}
 	if telegram.Int64(info["last_error_date"]) > time.Now().Add(-5*time.Minute).Unix() {
 		return fmt.Errorf("Telegram reports a recent webhook delivery error")
 	}

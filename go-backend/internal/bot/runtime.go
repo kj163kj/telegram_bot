@@ -288,10 +288,14 @@ func (r *Runtime) configureTelegram(ctx context.Context) error {
 		return err
 	}
 	webhookURL := strings.TrimRight(site, "/") + r.cfg.WebhookPath
+	// One connection makes Telegram deliver updates in order. With parallel
+	// delivery a later update of a group could start first and the earlier
+	// one is then refused as late (see claimGroupOrder).
 	if err := r.tg.Call(ctx, "setWebhook", map[string]any{
 		"url":                  webhookURL,
 		"secret_token":         r.cfg.WebhookSecret,
 		"drop_pending_updates": false,
+		"max_connections":      webhookMaxConnections,
 		"allowed_updates":      []string{"message", "edited_message", "callback_query", "chat_join_request", "chat_member", "my_chat_member"},
 	}, nil); err != nil {
 		return err
@@ -323,6 +327,8 @@ func (r *Runtime) configureTelegram(ctx context.Context) error {
 	r.forgetBotIdentity()
 	return nil
 }
+
+const webhookMaxConnections = 1
 
 func (r *Runtime) runTasks(ctx context.Context) {
 	var workers sync.WaitGroup

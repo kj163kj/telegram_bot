@@ -73,9 +73,19 @@ func (s *Server) failedTasks(w http.ResponseWriter, r *http.Request) {
 		if token != "" {
 			item["last_error"] = strings.ReplaceAll(stringValue(item["last_error"]), token, "[redacted]")
 		}
+		item["late"] = stringValue(item["kind"]) == "update" && lateUpdateError(stringValue(item["last_error"]))
 	}
 	webutil.JSON(w, 200, map[string]any{"items": items, "total": total, "page": page, "page_size": pageSize, "pages": maxInt((total+pageSize-1)/pageSize, 1)})
 }
+
+// A late update arrived after a newer update of its group had started. The
+// queue refuses to run it again (it could undo the newer action), so a retry
+// would only fail the same way.
+func lateUpdateError(lastError string) bool {
+	return strings.HasPrefix(lastError, "late update ")
+}
+
+const lateUpdateRetryRefused = "该更新晚于本群已开始处理的更新到达，重试仍会被拒绝；请在 Telegram 核对原事件并手动处理后归档"
 
 func (s *Server) retryFailedTask(w http.ResponseWriter, r *http.Request) {
 	kind := chi.URLParam(r, "kind")
@@ -105,6 +115,17 @@ func (s *Server) retryFailedTask(w http.ResponseWriter, r *http.Request) {
 	if status != "failed" && !((kind == "verification" || kind == "notification") && status == "needs_review") {
 		webutil.Detail(w, 409, "task outcome requires review before retry")
 		return
+	}
+	if kind == "update" {
+		var lastError string
+		if err := s.store.DB().QueryRowContext(r.Context(), "SELECT COALESCE(last_error,'') FROM telegram_update_queue WHERE id=?", id).Scan(&lastError); err != nil {
+			internalError(w, err)
+			return
+		}
+		if lateUpdateError(lastError) {
+			webutil.Detail(w, 409, lateUpdateRetryRefused)
+			return
+		}
 	}
 	conflict := errors.New("task already changed")
 	err := s.store.DB().InTx(r.Context(), func(tx *sql.Tx) error {

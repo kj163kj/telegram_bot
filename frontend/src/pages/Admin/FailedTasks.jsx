@@ -88,11 +88,12 @@ export default function FailedTasks({ chatId, embedded = false, refreshNonce = 0
     {!loading && !items.length && <p className="muted">暂无失败任务</p>}
     {items.map((item) => <article className="question-card nm-question-item" key={`${item.kind}:${item.id}:${item.step_key || ''}`}>
       <strong>{labels[item.kind] || item.kind}</strong><p>{item.last_error || item.method}</p>
+      {item.late && <p className="muted">该更新晚于本群已开始处理的更新到达，自动重放可能撤销较新的操作，因此不能重试。请在 Telegram 核对原事件并手动处理后归档。</p>}
       <div className="button-row">
         {item.kind === 'action' ? <>
           {queryable.includes(item.method) && <button className="secondary-button compact" disabled={busy || loading} onClick={() => run(() => adminApi.reconcileAction(item))}>查询核对</button>}
           {confirmable.includes(item.method) && <button className="secondary-button compact" disabled={busy || loading} onClick={() => confirm(item)}>人工确认已完成</button>}
-        </> : <button className="secondary-button compact" disabled={busy || loading || item.status === 'needs_review' && !['verification', 'notification'].includes(item.kind)} onClick={() => run(() => adminApi.retryFailedTask(item))}><RefreshCw size={14} />{item.status === 'needs_review' ? '核对后恢复' : '重试'}</button>}
+        </> : !item.late && <button className="secondary-button compact" disabled={busy || loading || item.status === 'needs_review' && !['verification', 'notification'].includes(item.kind)} onClick={() => run(() => adminApi.retryFailedTask(item))}><RefreshCw size={14} />{item.status === 'needs_review' ? '核对后恢复' : '重试'}</button>}
         <button className="secondary-button compact" type="button" disabled={busy || loading} onClick={() => archive(item)} title="归档后不再显示，也不会重试或重新发送"><Archive size={14} />归档</button>
       </div>
     </article>)}

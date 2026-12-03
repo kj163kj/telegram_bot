@@ -21,6 +21,7 @@ func TestMySQLModerationCommand(t *testing.T) {
 		t.Skip("set NMVERIFY_RUN_MYSQL_TESTS=1 with an isolated MySQL database")
 	}
 	var registeredSecret string
+	var registeredConnections float64
 	fakeTelegram := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if strings.HasSuffix(request.URL.Path, "/setWebhook") {
 			var payload map[string]any
@@ -28,6 +29,7 @@ func TestMySQLModerationCommand(t *testing.T) {
 				t.Error(err)
 			}
 			registeredSecret, _ = payload["secret_token"].(string)
+			registeredConnections, _ = payload["max_connections"].(float64)
 		}
 		result := any(true)
 		switch {
@@ -70,6 +72,9 @@ func TestMySQLModerationCommand(t *testing.T) {
 	}
 	if registeredSecret != cfg.WebhookSecret {
 		t.Fatal("setWebhook did not register the authentication secret")
+	}
+	if registeredConnections != 1 {
+		t.Fatalf("setWebhook max_connections=%v, want 1 so updates arrive in order", registeredConnections)
 	}
 	const updateID = 919999
 	_, _ = db.ExecContext(ctx, "DELETE FROM telegram_update_queue WHERE update_id=?", updateID)

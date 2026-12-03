@@ -157,6 +157,12 @@ docker compose ps
 /webhook/  ->  http://127.0.0.1:28443
 ```
 
+**必须同步设置 `TRUSTED_PROXY_CIDRS`**：API 只信任来自这些地址的 `X-Forwarded-For`，并据此按真实客户端 IP 做登录与验证限流。
+- 方式 A：填写反向代理容器的 IP（`docker inspect` 查看）。
+- 方式 B：经 Docker 端口映射到达 API 的请求，来源地址是 Docker 网桥网关而不是 `127.0.0.1`，需要追加网关的 `/32` 地址，例如 `127.0.0.0/8,::1/128,172.18.0.1/32`（网关可用 `docker network inspect 1panel-network` 查看）。
+
+漏配时所有请求会被当作同一个 IP：任何人连续输错密码都会让全部后台登录、全部验证用户一起被限流。不要填写 `0.0.0.0/0` 或整段网段，否则客户端可以伪造 IP。反向代理须用 `$proxy_add_x_forwarded_for` 或覆盖方式设置 `X-Forwarded-For`。
+
 ### 第 4 步：完成网页首次配置向导
 
 1. 浏览器访问 `https://你的域名/admin`，使用 `.env` 中设置的 `INITIAL_ADMIN_USERNAME` 与 `INITIAL_ADMIN_PASSWORD` 登录。

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/pprof"
@@ -82,6 +83,10 @@ func (s *Server) routes() chi.Router {
 		defer cancel()
 		if s.store.DB().PingContext(ctx) != nil {
 			webutil.JSON(w, 503, map[string]any{"ok": false, "database": "unavailable"})
+			return
+		}
+		if s.store.DB().LockHealth() != nil {
+			webutil.JSON(w, 503, map[string]any{"ok": false, "database": "ready", "locks": "unavailable"})
 			return
 		}
 		webutil.JSON(w, 200, map[string]any{"ok": true, "database": "ready"})
@@ -201,19 +206,39 @@ func (s *Server) Run(ctx context.Context) error {
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       90 * time.Second,
 	}
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+	// A lost lock session never recovers in-process and every locked
+	// operation (quiz answers, account changes) would fail: exit and let the
+	// container restart.
+	lockLost := s.store.DB().WatchLockHealth(runCtx, lockHealthInterval)
 	go func() {
-		<-ctx.Done()
+		select {
+		case failure := <-lockLost:
+			slog.Error("database lock session lost; stopping so the service restarts", "error", failure)
+			cancelRun()
+		case <-runCtx.Done():
+		}
+	}()
+	go func() {
+		<-runCtx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		_ = server.Shutdown(shutdownCtx)
 	}()
 	slog.Info("Go API listening", "address", s.cfg.APIListenAddr)
 	err := server.ListenAndServe()
+	if failure := s.store.DB().LockHealth(); failure != nil {
+		return fmt.Errorf("database lock session lost: %w", failure)
+	}
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
 	return err
 }
+
+// lockHealthInterval is how often the running API checks its lock session.
+var lockHealthInterval = 5 * time.Second
 
 func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	if err := webutil.DecodeJSON(r, target); err != nil {

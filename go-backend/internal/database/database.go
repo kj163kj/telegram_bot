@@ -153,6 +153,48 @@ func (db *DB) LockHealth() error {
 	return db.lockFailure
 }
 
+// WatchLockHealth reports, once, that the lock session failed. A failed
+// session never recovers in-process (named locks it held may have been
+// released by MySQL), so services exit on it and let Docker restart them.
+func (db *DB) WatchLockHealth(ctx context.Context, interval time.Duration) <-chan error {
+	failed := make(chan error, 1)
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if err := db.probeLockSession(); err != nil {
+					failed <- err
+					return
+				}
+			}
+		}
+	}()
+	return failed
+}
+
+// probeLockSession checks an open lock session directly, so a session that
+// died while idle (MySQL restarted, connection killed) is noticed without
+// waiting for the next lock operation to fail on it.
+func (db *DB) probeLockSession() error {
+	db.lockMu.Lock()
+	defer db.lockMu.Unlock()
+	if db.lockFailure != nil || db.lockConn == nil {
+		return db.lockFailure
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var one int
+	if err := db.lockConn.QueryRowContext(ctx, "SELECT 1").Scan(&one); err != nil {
+		db.lockFailure = fmt.Errorf("lock session lost; restart service: %w", err)
+		_ = db.lockConn.Raw(func(any) error { return driver.ErrBadConn })
+	}
+	return db.lockFailure
+}
+
 func (db *DB) releaseLock(name string) {
 	db.lockMu.Lock()
 	defer db.lockMu.Unlock()

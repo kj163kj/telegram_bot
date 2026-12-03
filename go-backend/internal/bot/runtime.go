@@ -100,6 +100,18 @@ func (r *Runtime) Run(ctx context.Context) error {
 	}
 	runCtx, cancelRun := context.WithCancel(ctx)
 	defer cancelRun()
+	// The single-instance lock above lives on the lock session for the whole
+	// run. If that session is lost every later lock fails, so stop and let the
+	// container restart instead of failing every update until someone notices.
+	lockLost := r.db.WatchLockHealth(runCtx, lockHealthInterval)
+	go func() {
+		select {
+		case failure := <-lockLost:
+			slog.Error("database lock session lost; stopping so the service restarts", "error", failure)
+			cancelRun()
+		case <-runCtx.Done():
+		}
+	}()
 	if err := r.waitForRuntimeConfig(runCtx); err != nil {
 		return err
 	}
@@ -140,11 +152,17 @@ func (r *Runtime) Run(ctx context.Context) error {
 	err = server.ListenAndServe()
 	cancelRun()
 	workers.Wait()
+	if failure := r.db.LockHealth(); failure != nil {
+		return fmt.Errorf("database lock session lost: %w", failure)
+	}
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
 	return err
 }
+
+// lockHealthInterval is how often a running service checks its lock session.
+var lockHealthInterval = 5 * time.Second
 
 func (r *Runtime) handler() http.Handler {
 	mux := http.NewServeMux()

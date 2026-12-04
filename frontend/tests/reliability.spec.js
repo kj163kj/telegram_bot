@@ -136,6 +136,36 @@ test('Mini App network retry restores the current state and terminal polling sto
   expect(polls).toBe(1)
 })
 
+test('hCaptcha renders after its API is ready and resets after a rejected token', async ({ page }) => {
+  const fakeApi = `(() => {
+    const onload = new URL(document.currentScript.src).searchParams.get('onload')
+    let ready = false
+    window.__hc = { renders: 0, resets: 0, early: 0 }
+    window.hcaptcha = {
+      render(el, options) { if (!ready) window.__hc.early++; window.__hc.renders++; window.__hc.options = options; el.textContent = 'fake hCaptcha'; return 'widget-1' },
+      reset() { window.__hc.resets++ },
+      remove() {}
+    }
+    setTimeout(() => { ready = true; window[onload]() }, 400)
+  })()`
+  await page.route('**/js.hcaptcha.com/**', (route) => route.fulfill({ contentType: 'application/javascript', body: fakeApi }))
+  let verifications = 0
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/config')) await route.fulfill({ json: { captcha_provider: 'hcaptcha', captcha_site_key: 'fixture', requires_turnstile: true } })
+    else if (path.endsWith('/validate-token')) await route.fulfill({ json: { status: 'pending' } })
+    else if (path.endsWith('/captcha-verify')) { verifications++; await route.fulfill({ status: 400, json: { detail: 'Captcha verification failed' } }) }
+    else await route.fulfill({ json: {} })
+  })
+  await page.goto('/?token=hcaptcha-ready')
+  await expect(page.getByText('fake hCaptcha')).toBeVisible()
+  expect(await page.evaluate(() => window.__hc.early)).toBe(0)
+  await page.evaluate(() => window.__hc.options.callback('single-use-token'))
+  await expect(page.getByText('Captcha verification failed')).toBeVisible()
+  expect(verifications).toBe(1)
+  expect(await page.evaluate(() => window.__hc.resets)).toBe(1)
+})
+
 test('captcha script failure offers a working reload', async ({ page }) => {
   let scripts = 0
   await page.route('**/js.hcaptcha.com/**', async (route) => { scripts++; await route.abort('failed') })

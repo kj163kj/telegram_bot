@@ -254,7 +254,11 @@ func (s *Server) captchaVerify(w http.ResponseWriter, r *http.Request) {
 	remoteIP := webutil.ClientIP(r, s.cfg.TrustedProxyCIDRs)
 	captchaOK, err := s.verifyCaptcha(r.Context(), provider, responseToken, remoteIP, p.Action)
 	if err != nil || !captchaOK {
-		_ = s.logEvent(r.Context(), "verification", "captcha_verify", token, map[string]any{"result": "failed", "reason": fmt.Sprint(err)})
+		reason := "rejected"
+		if err != nil {
+			reason = truncate(err.Error(), 500)
+		}
+		_ = s.logEvent(r.Context(), "verification", "captcha_verify", token, map[string]any{"result": "failed", "reason": reason})
 		webutil.Detail(w, http.StatusBadRequest, "Captcha verification failed")
 		return
 	}
@@ -281,6 +285,16 @@ func (s *Server) captchaVerify(w http.ResponseWriter, r *http.Request) {
 	webutil.JSON(w, http.StatusOK, map[string]any{"success": true})
 }
 
+// errCaptchaRejected marks a provider answer that did not pass our checks.
+// Its message names the provider's error codes, hostname and challenge time
+// (never the secret or the token) so failures can be told apart in the logs.
+var errCaptchaRejected = errors.New("captcha rejected")
+
+// hCaptcha returns this hostname when it does not know where the challenge
+// was solved (documented: hostname comes from the browser, is not for
+// authentication, and may be "not-provided" under high challenge traffic).
+const hcaptchaHostnameNotProvided = "not-provided"
+
 func (s *Server) verifyCaptcha(ctx context.Context, provider, token, remoteIP, action string) (bool, error) {
 	endpoint := ""
 	secretKey := ""
@@ -304,6 +318,13 @@ func (s *Server) verifyCaptcha(ctx context.Context, provider, token, remoteIP, a
 	if remoteIP != "" {
 		form.Set("remoteip", remoteIP)
 	}
+	if provider == "hcaptcha" {
+		// hCaptcha's documented way to accept only tokens issued for our
+		// sitekey (a mismatch reports sitekey-secret-mismatch).
+		if siteKey, _ := s.store.Setting(ctx, "hcaptcha_site_key", ""); siteKey != "" {
+			form.Set("sitekey", siteKey)
+		}
+	}
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := s.http.Do(req)
@@ -314,35 +335,46 @@ func (s *Server) verifyCaptcha(ctx context.Context, provider, token, remoteIP, a
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	var result map[string]any
 	if err := json.Unmarshal(body, &result); err != nil {
-		return false, err
+		return false, fmt.Errorf("%s siteverify returned HTTP %d without JSON: %w", provider, resp.StatusCode, err)
+	}
+	hostname := stringValue(result["hostname"])
+	rejected := func(why string) (bool, error) {
+		return false, fmt.Errorf("%w: %s %s (error-codes=%v hostname=%q challenge_ts=%q)", errCaptchaRejected, provider, why, result["error-codes"], hostname, stringValue(result["challenge_ts"]))
 	}
 	if !boolMap(result, "success") {
-		return false, nil
+		return rejected("success=false")
 	}
 	site, err := s.store.Setting(ctx, "site_url", s.cfg.FrontendOrigin)
 	if err != nil {
 		return false, err
 	}
 	parsed, err := url.Parse(site)
-	if err != nil || parsed.Hostname() == "" || !strings.EqualFold(stringValue(result["hostname"]), parsed.Hostname()) {
-		return false, nil
+	if err != nil || parsed.Hostname() == "" {
+		return rejected("site_url has no hostname")
+	}
+	hostnameKnown := !(provider == "hcaptcha" && hostname == hcaptchaHostnameNotProvided)
+	if hostnameKnown && !strings.EqualFold(hostname, parsed.Hostname()) {
+		return rejected("hostname differs from site_url " + parsed.Hostname())
 	}
 	issued, err := time.Parse(time.RFC3339, stringValue(result["challenge_ts"]))
 	if err != nil || time.Since(issued) > 5*time.Minute || issued.After(time.Now().Add(30*time.Second)) {
-		return false, nil
+		return rejected("challenge time missing or outside five minutes")
 	}
 	if provider == "turnstile" && stringValue(result["action"]) != "telegram_join_verify" {
-		return false, nil
+		return rejected("action differs")
 	}
 	if provider == "recaptcha_v3" {
 		expected, _ := s.store.Setting(ctx, "recaptcha_action", "telegram_join_verify")
 		if expected != "" && stringValue(result["action"]) != expected {
-			return false, nil
+			return rejected("action differs")
 		}
 		minimumText, _ := s.store.Setting(ctx, "recaptcha_min_score", "0.5")
 		minimum, _ := strconv.ParseFloat(minimumText, 64)
 		score, _ := strconv.ParseFloat(fmt.Sprint(result["score"]), 64)
-		return score >= minimum, nil
+		if score < minimum {
+			return rejected(fmt.Sprintf("score %.2f below %.2f", score, minimum))
+		}
+		return true, nil
 	}
 	return true, nil
 }

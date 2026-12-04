@@ -14,6 +14,7 @@ export default function TurnstileStep({
   const [loading, setLoading] = useState(false)
   const [scriptReady, setScriptReady] = useState(false)
   const hcaptchaRef = useRef(null)
+  const hcaptchaWidget = useRef(null)
   const verifying = useRef(false)
 
   async function handleSuccess(responseToken, action = '') {
@@ -24,6 +25,10 @@ export default function TurnstileStep({
       await quizApi.captchaVerify(token, responseToken, provider, action)
       onNext()
     } catch (err) {
+      // A token is single-use: offer a fresh challenge after a rejection.
+      if (provider === 'hcaptcha' && hcaptchaWidget.current !== null) {
+        try { window.hcaptcha?.reset?.(hcaptchaWidget.current) } catch { /* widget already gone */ }
+      }
       onError(err.message)
     } finally {
       verifying.current = false
@@ -34,11 +39,10 @@ export default function TurnstileStep({
   useEffect(() => {
     setScriptReady(false)
     if (!siteKey || provider === 'turnstile') return
-    const scriptId = provider === 'recaptcha_v3' ? 'google-recaptcha-v3-script' : 'hcaptcha-script'
-    const src = provider === 'recaptcha_v3'
-      ? `https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(siteKey)}`
-      : 'https://js.hcaptcha.com/1/api.js?render=explicit'
-    loadScript(scriptId, src).then(() => setScriptReady(true)).catch(() => onError('人机验证脚本加载失败'))
+    const ready = provider === 'recaptcha_v3'
+      ? loadScript('google-recaptcha-v3-script', `https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(siteKey)}`)
+      : loadHcaptcha()
+    ready.then(() => setScriptReady(true)).catch(() => onError('人机验证脚本加载失败'))
   }, [provider, siteKey, onError])
 
   useEffect(() => {
@@ -50,7 +54,9 @@ export default function TurnstileStep({
       'error-callback': () => onError('hCaptcha 验证失败'),
       'expired-callback': () => onError('hCaptcha 验证已过期，请重试')
     })
+    hcaptchaWidget.current = widgetId
     return () => {
+      hcaptchaWidget.current = null
       try {
         window.hcaptcha?.remove?.(widgetId)
       } catch {
@@ -100,6 +106,27 @@ function providerLabel(provider) {
   if (provider === 'recaptcha_v3') return 'Google reCAPTCHA v3'
   if (provider === 'hcaptcha') return 'hCaptcha'
   return 'Cloudflare Turnstile'
+}
+
+// hCaptcha's api.js keeps loading after its script element fires "load";
+// render() is only safe once the API calls the onload callback.
+const HCAPTCHA_ONLOAD = '__nmVerifyHcaptchaOnload'
+let hcaptchaApi = null
+
+function loadHcaptcha() {
+  if (hcaptchaApi) return hcaptchaApi
+  hcaptchaApi = new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => fail(new Error('hCaptcha API did not finish loading')), 20000)
+    function fail(err) {
+      window.clearTimeout(timer)
+      hcaptchaApi = null
+      document.getElementById('hcaptcha-script')?.remove()
+      reject(err)
+    }
+    window[HCAPTCHA_ONLOAD] = () => { window.clearTimeout(timer); resolve() }
+    loadScript('hcaptcha-script', `https://js.hcaptcha.com/1/api.js?render=explicit&onload=${HCAPTCHA_ONLOAD}`).catch(fail)
+  })
+  return hcaptchaApi
 }
 
 function loadScript(id, src) {

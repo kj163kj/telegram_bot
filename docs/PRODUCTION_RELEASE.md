@@ -1,6 +1,41 @@
-# Production Release: 2026-12-03
+# Production Release: 2026-12-04
 
-## Latest Release: Code Review Fixes CR-001 to CR-009
+## Latest Release: hCaptcha Verification Fix
+
+Application revision: `e2bc473150e4f218903cd76aef5f8bc0d9c5ba34` for API, bot
+and frontend. Cutover at `2026-12-04T12:58:36Z` (20:58:36 Asia/Shanghai) at
+the owner's request; previous revision `1d2744e` for all three.
+
+- Cause: the captcha provider was switched from Turnstile to hCaptcha
+  between 2026-11-28 and 2026-12-03 (database backups). From 12-03 about
+  11:00 CST every captcha check was rejected (108 of 108 after the 12-03
+  restart), so join requests timed out and were declined (124 on 12-04 by
+  20:00). The widget loaded and the secret was valid; the server logged
+  only `<nil>` as the reason.
+- Rejections now record the provider's error codes, hostname and challenge
+  time. hCaptcha requests carry the `sitekey` parameter; the documented
+  hostname `not-provided` is accepted, any other hostname must still match
+  `site_url`. The frontend renders hCaptcha from its `onload` callback and
+  resets the widget after a rejected token.
+- No database change; schema stays at 47; production `.env` unchanged.
+  Preflight, image build (18 Go test packages, no failure) and rehearsal on
+  a disposable MySQL 8.4.6 passed. Live state before and after: reviews
+  (93), models (1), actions (72117 before the rehearsal, 72123 after the
+  cutover from new bot activity), unresolved actions (237), failed updates
+  (161), failed deletions (9); schema `569 1174271036056` unchanged.
+- Cutover took 15 seconds; all services healthy with zero restarts and no
+  error entries. Public checks: frontend and `/api/health` 200, anonymous
+  admin and unsigned webhook 401, upload directory 404; the four served
+  JS/CSS assets match the container and include the hCaptcha onload
+  callback.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/47337558203 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261204-e2bc473`.
+- Rollback (images, source and markers):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261204-e2bc473/rollback.sh`.
+
+
+## Previous Release: Code Review Fixes CR-001 to CR-009
 
 Application revision: `1d2744e70a7d8222d8e66f994f1eb914be4feb8c` for API, bot
 and frontend. Cutover at `2026-12-03T09:50:46Z` (17:50:46 Asia/Shanghai) at

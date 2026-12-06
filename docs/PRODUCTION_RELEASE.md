@@ -1,6 +1,44 @@
 # Production Release: 2026-12-06
 
-## Latest Release: Deleted Account Cleanup
+## Latest Release: /dban on an Already Banned Member
+
+Application revision: `05550146b8c069b1a7766d76003d59ed73060f75` (fix
+`0555014`) for API, bot and frontend. Cutover at `2026-12-06T11:43:59Z`
+(19:43:59 Asia/Shanghai) at the owner's request; previous revision
+`d47768a`.
+
+- In 🐬海豚测速 (`-1002246080207`) an administrator banned two users with
+  /dban and then replied /dban to their older messages; each later /dban
+  stopped with "目标权限无法确认或目标是管理员". /dban on a member who is
+  already banned now deletes the replied message without banning again;
+  /ban, /kick, /mute and /warn on such a member answer "该用户已被封禁，
+  无需重复操作"; administrators and failed lookups keep the old reply.
+- No database change; schema stays at 49 (65 tables, columns
+  `599 1241947999745`); production `.env` unchanged. Images built on the
+  development machine (19 Go test packages, no failure) and loaded on the
+  server; layer digests match.
+- **First cutover attempt failed and rolled back.** At 11:37:39Z the
+  restart answered one webhook delivery with 502 (11:37:47Z). The bot's
+  readiness stays failed for five minutes after a reported delivery error,
+  longer than the 210-second `compose --wait`, so the cutover gave up and
+  the rollback restored the previous images; the rollback also waited 210
+  seconds and stopped before restoring the three source files. The bot
+  served throughout and Telegram kept no backlog (pending updates 0).
+  Records are kept as `attempt1-*`. With `--wait-timeout 420` in cutover
+  and rollback, the second attempt was healthy in 16 seconds.
+- All services healthy with zero restarts, no error entries or panics.
+  Live state before and after: 93, 1, 74369, 238, 157, 0. Public checks:
+  frontend, `/admin` and `/api/health` 200; anonymous admin,
+  `/api/admin/mtproto` and an unsigned webhook 401; `/api/uploads/` 404;
+  the four served JS/CSS assets match the container.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/47644023513 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261206-0555014`.
+- Rollback (images, source and markers; no schema change):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261206-0555014/rollback.sh`.
+
+
+## Previous Release: Deleted Account Cleanup
 
 Application revision: `d47768a55a3df26a7470db9a0b16d2201c75e412` (features
 `9646827`, `35bae55`, `1d82e9d`, `39baa23`, `d47768a`) for API, bot and

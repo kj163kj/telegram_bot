@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net/http"
 	"net/url"
@@ -603,15 +604,8 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 	if message.From.IsBot && !truthy(settings["include_bots"]) {
 		return false, nil
 	}
-	gate := stringValue(settings["keyword_gate_mode"])
-	keywords := strings.Split(strings.ToLower(stringValue(settings["keyword_gate_keywords"])), "\n")
-	matched := false
-	for _, keyword := range keywords {
-		if strings.TrimSpace(keyword) != "" && strings.Contains(strings.ToLower(text), strings.TrimSpace(keyword)) {
-			matched = true
-			break
-		}
-	}
+	gate := settings["keyword_gate_mode"]
+	matched := keywordGateMatched(settings, text)
 	if gate == "whitelist" && matched {
 		return false, nil
 	}
@@ -1178,4 +1172,24 @@ func aiPromptInput(text string, rules any, matcher bool) map[string]any {
 		input["rules"] = rules
 	}
 	return input
+}
+
+// keywordGateMatched reports whether a message matches the AI review keyword
+// gate, matched as keyword replies are: keywords (fuzzy or exact) or
+// regular expressions. A list saved before it could be checked may hold a
+// bad expression; that one never matches.
+func keywordGateMatched(settings map[string]string, text string) bool {
+	kind := firstNonEmpty(settings["keyword_gate_match_type"], "keyword")
+	mode := firstNonEmpty(settings["keyword_gate_match_mode"], "fuzzy")
+	for _, pattern := range matching.Patterns(settings["keyword_gate_keywords"], kind) {
+		matched, err := matching.Match(text, pattern, kind, mode)
+		if err != nil {
+			slog.Warn("AI review keyword gate pattern invalid", "pattern", pattern, "error", err)
+			continue
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
 }

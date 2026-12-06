@@ -403,6 +403,7 @@ export const adminApi = {
   }),
   spamFilter: async (chatId, signal) => { const data = await request(`/api/admin/groups/${chatId}/spam-filter`, { headers: authHeaders(), signal }); data.settings = attachRow(`/api/admin/groups/${chatId}/spam-filter/settings`, data.settings); return data },
   saveSpamFilterSettings: (chatId, payload) => saveRow(`/api/admin/groups/${chatId}/spam-filter/settings`, payload),
+  spamKeywordPreview: (chatId, payload) => request(`/api/admin/groups/${chatId}/spam-filter/keyword-preview`, { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload) }),
   updateSpamFilterRule: (id, payload) => request(`/api/admin/spam-filter/rules/${id}`, {
     method: 'PUT',
     headers: authHeaders(),

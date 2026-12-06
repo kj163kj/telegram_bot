@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"telegram-verify/go-backend/internal/matching"
 
 	"github.com/go-chi/chi/v5"
 
@@ -37,6 +38,7 @@ func (s *Server) registerManagementRoutes(router chi.Router) {
 	router.Delete("/admin-users/{adminID}", s.deleteAdminUser)
 	router.Get("/groups/{chatID}/spam-filter", s.getSpamFilter)
 	router.Put("/groups/{chatID}/spam-filter/settings", s.saveSpamFilterSettings)
+	router.Post("/groups/{chatID}/spam-filter/keyword-preview", s.spamKeywordPreview)
 	router.Put("/spam-filter/rules/{ruleID}", s.saveSpamFilterRule)
 	router.Get("/groups/{chatID}/bot-admins", s.listGroupBotAdmins)
 	router.Post("/groups/{chatID}/bot-admins", s.createGroupBotAdmin)
@@ -96,7 +98,7 @@ func (s *Server) getSpamFilter(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	settings, err := s.store.QueryMap(r.Context(), "SELECT version,chat_id, enabled, use_context, context_length, reply_text, include_bots, skip_admins, keyword_gate_mode, keyword_gate_keywords FROM spam_filter_settings WHERE chat_id = ?", chatID)
+	settings, err := s.store.QueryMap(r.Context(), "SELECT version,chat_id, enabled, use_context, context_length, reply_text, include_bots, skip_admins, keyword_gate_mode, keyword_gate_keywords, keyword_gate_match_type, keyword_gate_match_mode FROM spam_filter_settings WHERE chat_id = ?", chatID)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -151,9 +153,32 @@ func (s *Server) saveSpamFilterSettings(w http.ResponseWriter, r *http.Request) 
 		webutil.Detail(w, http.StatusBadRequest, "invalid keyword gate mode")
 		return
 	}
+	// Matched as keyword replies are: keyword or regex, fuzzy or exact.
+	matchType := stringDefault(payload["keyword_gate_match_type"], "keyword")
+	matchMode := stringDefault(payload["keyword_gate_match_mode"], "fuzzy")
+	if matchType != "keyword" && matchType != "regex" {
+		webutil.Detail(w, http.StatusBadRequest, "invalid keyword gate match type")
+		return
+	}
+	if matchMode != "fuzzy" && matchMode != "exact" {
+		webutil.Detail(w, http.StatusBadRequest, "invalid keyword gate match mode")
+		return
+	}
+	if matchType == "regex" {
+		matchMode = "fuzzy"
+	}
+	keywords := stringValue(payload["keyword_gate_keywords"])
+	if len(keywords) > 4096 {
+		webutil.Detail(w, http.StatusBadRequest, "筛选关键词不能超过 4096 个字符")
+		return
+	}
+	if err := matching.ValidatePatterns(keywords, matchType); err != nil {
+		webutil.Detail(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	_, err = s.rowExec(r, "spam_filter_settings", "chat_id", chatID, `
-UPDATE spam_filter_settings SET enabled=?, use_context=?, context_length=?, reply_text=?, include_bots=?, skip_admins=?, keyword_gate_mode=?, keyword_gate_keywords=? WHERE chat_id=?`,
-		boolAny(payload["enabled"]), boolDefault(payload["use_context"], true), boundedAny(payload["context_length"], 5, 0, 30), truncate(stringValue(payload["reply_text"]), 4096), boolAny(payload["include_bots"]), boolDefault(payload["skip_admins"], true), mode, truncate(stringValue(payload["keyword_gate_keywords"]), 4096), chatID)
+UPDATE spam_filter_settings SET enabled=?, use_context=?, context_length=?, reply_text=?, include_bots=?, skip_admins=?, keyword_gate_mode=?, keyword_gate_keywords=?, keyword_gate_match_type=?, keyword_gate_match_mode=? WHERE chat_id=?`,
+		boolAny(payload["enabled"]), boolDefault(payload["use_context"], true), boundedAny(payload["context_length"], 5, 0, 30), truncate(stringValue(payload["reply_text"]), 4096), boolAny(payload["include_bots"]), boolDefault(payload["skip_admins"], true), mode, keywords, matchType, matchMode, chatID)
 	if err != nil {
 		configurationError(w, err)
 		return

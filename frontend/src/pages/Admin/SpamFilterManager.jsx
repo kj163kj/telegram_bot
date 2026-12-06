@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Bot, BrainCircuit, Clock3, ListFilter, MessageSquareReply, Power, ShieldAlert, ShieldCheck, Tags, X } from 'lucide-react'
 import { adminApi } from '../../api.js'
-import { SettingRow, SettingSheet } from './SettingSheet.jsx'
+import { ChoiceRow, SettingRow, SettingSheet } from './SettingSheet.jsx'
 import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
 const actions = [
@@ -19,7 +19,18 @@ const keywordGateModes = [
   { value: 'blacklist', label: '黑名单关键词', description: '只有命中任一关键词时才进入 AI 审查' }
 ]
 
-const stringSettingKeys = new Set(['reply_text', 'keyword_gate_mode', 'keyword_gate_keywords'])
+// The keyword gate matches as keyword replies do.
+const matchTypes = [
+  { value: 'keyword', label: '关键词' },
+  { value: 'regex', label: '正则' }
+]
+
+const matchModes = [
+  { value: 'fuzzy', label: '模糊匹配' },
+  { value: 'exact', label: '精准匹配' }
+]
+
+const stringSettingKeys = new Set(['reply_text', 'keyword_gate_mode', 'keyword_gate_keywords', 'keyword_gate_match_type', 'keyword_gate_match_mode'])
 
 export default function SpamFilterManager({ chatId = 0, group }) {
   const [settings, setSettings] = useState({
@@ -30,12 +41,15 @@ export default function SpamFilterManager({ chatId = 0, group }) {
     include_bots: 0,
     skip_admins: 1,
     keyword_gate_mode: 'off',
-    keyword_gate_keywords: ''
+    keyword_gate_keywords: '',
+    keyword_gate_match_type: 'keyword',
+    keyword_gate_match_mode: 'fuzzy'
   })
   const [rules, setRules] = useState([])
   const [outage, setOutage] = useState(null)
   const [editor, setEditor] = useState(null)
   const [settingEditor, setSettingEditor] = useState(null)
+  const [gateEditor, setGateEditor] = useState(null)
   const [error, setError] = useState('')
 
   async function load() {
@@ -50,16 +64,28 @@ export default function SpamFilterManager({ chatId = 0, group }) {
   }, [chatId])
 
   useEffect(() => {
-    if (!editor && !settingEditor) return
+    if (!editor && !settingEditor && !gateEditor) return
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
         if (editor) setEditor(null)
         if (settingEditor) setSettingEditor(null)
+        if (gateEditor) setGateEditor(null)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [editor, settingEditor])
+  }, [editor, settingEditor, gateEditor])
+
+  async function saveGate(draft) {
+    const saved = await adminApi.saveSpamFilterSettings(chatId, {
+      ...settings,
+      keyword_gate_keywords: draft.keywords,
+      keyword_gate_match_type: draft.match_type,
+      keyword_gate_match_mode: draft.match_type === 'regex' ? 'fuzzy' : draft.match_mode
+    })
+    setSettings(saved)
+    setGateEditor(null)
+  }
 
   async function saveSettingsValue(value) {
     const next = { ...settings, [settingEditor.key]: value }
@@ -126,13 +152,12 @@ export default function SpamFilterManager({ chatId = 0, group }) {
         <SettingRow
           icon={Tags}
           title="筛选关键词"
-          description="每行一个关键词，也支持使用逗号分隔"
-          value={keywordSummary(settings.keyword_gate_keywords)}
-          onClick={() => setSettingEditor({
-            key: 'keyword_gate_keywords',
-            title: '筛选关键词',
-            description: '匹配时不区分大小写，并检查消息中是否包含关键词。',
-            type: 'textarea'
+          description="关键词（模糊或精准）或正则表达式，与关键词回复的匹配方式相同"
+          value={keywordSummary(settings)}
+          onClick={() => setGateEditor({
+            keywords: settings.keyword_gate_keywords || '',
+            match_type: settings.keyword_gate_match_type || 'keyword',
+            match_mode: settings.keyword_gate_match_mode || 'fuzzy'
           })}
         />
         <SettingRow
@@ -183,6 +208,7 @@ export default function SpamFilterManager({ chatId = 0, group }) {
         onConfirm={saveSettingsValue}
       />
       <DialogPresence open={!!editor}>{editor && <RuleEditor rule={editor} onChange={setEditor} onClose={() => setEditor(null)} onSave={saveRule} />}</DialogPresence>
+      <DialogPresence open={!!gateEditor}>{gateEditor && <KeywordGateEditor chatId={chatId} initial={gateEditor} onClose={() => setGateEditor(null)} onSave={saveGate} />}</DialogPresence>
     </div>
   )
 }
@@ -252,9 +278,99 @@ function keywordGateModeLabel(value) {
   return keywordGateModes.find((item) => item.value === value)?.label || keywordGateModes[0].label
 }
 
-function keywordSummary(value) {
-  const count = String(value || '').split(/[\r\n,，;；]+/).map((item) => item.trim()).filter(Boolean).length
-  return count ? `${count} 个关键词` : '未设置'
+// Lists split as the server splits them: regular expressions one per line,
+// keywords also by commas or semicolons.
+function gatePatterns(value, matchType) {
+  const separator = matchType === 'regex' ? /[\r\n]+/ : /[\r\n,，;；]+/
+  return String(value || '').split(separator).map((item) => item.trim()).filter(Boolean)
+}
+
+function keywordSummary(settings) {
+  const matchType = settings.keyword_gate_match_type || 'keyword'
+  const count = gatePatterns(settings.keyword_gate_keywords, matchType).length
+  if (!count) return '未设置'
+  if (matchType === 'regex') return `${count} 条正则`
+  return `${count} 个关键词 · ${matchModes.find((item) => item.value === settings.keyword_gate_match_mode)?.label || '模糊匹配'}`
+}
+
+function KeywordGateEditor({ chatId, initial, onClose, onSave }) {
+  const [draft, setDraft] = useState(initial)
+  const [sample, setSample] = useState('')
+  const [result, setResult] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const regex = draft.match_type === 'regex'
+  const update = (key, value) => { setDraft((prev) => ({ ...prev, [key]: value })); setResult('') }
+
+  async function tryMatch() {
+    setResult('')
+    try {
+      const outcome = await adminApi.spamKeywordPreview(chatId, { text: sample, keywords: draft.keywords, match_type: draft.match_type, match_mode: draft.match_mode })
+      setResult(outcome.matched ? `命中：${outcome.pattern}` : '未命中')
+    } catch (err) {
+      setResult(err.message)
+    }
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    if (saving) return
+    setSaving(true)
+    setError('')
+    try {
+      await onSave(draft)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const modal = (
+    <DialogBackdrop className="sheet-backdrop keyword-backdrop" onMouseDown={onClose}>
+      <form className="setting-sheet question-sheet keyword-sheet user-sheet spam-rule-sheet" role="dialog" aria-modal="true" aria-label="筛选关键词" onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
+        <header>
+          <div>
+            <h2>筛选关键词</h2>
+            <p>决定哪些消息进入 AI 审查，匹配方式与关键词回复相同，不区分大小写。</p>
+          </div>
+          <button className="icon-button" type="button" onClick={onClose} title="关闭"><X size={18} /></button>
+        </header>
+        <div className="spam-rule-sheet-body">
+          <section className="nm-form-list keyword-choice-list">
+            <strong className="nm-form-list-title">匹配</strong>
+            <ChoiceRow title="匹配类型" description="关键词或正则表达式" options={matchTypes} value={draft.match_type} onChange={(value) => update('match_type', value)} />
+            {!regex && (
+              <ChoiceRow title="匹配模式" description="模糊命中或完整等值命中" options={matchModes} value={draft.match_mode} onChange={(value) => update('match_mode', value)} />
+            )}
+          </section>
+          <section className="nm-form-list">
+            <label className="nm-form-item nm-form-item-input keyword-textarea-item">
+              <span>
+                <strong>{regex ? '正则表达式' : '关键词'}</strong>
+                <small>{regex ? '每行一条，任一条命中即视为命中' : '每行一个，也可用逗号或分号分隔，任一个命中即视为命中'}</small>
+              </span>
+              <textarea rows="6" value={draft.keywords} onChange={(event) => update('keywords', event.target.value)} autoFocus />
+            </label>
+          </section>
+          <section className="nm-form-list keyword-choice-list">
+            <div className="keyword-try-match-row">
+              <input className="keyword-try-match-input" placeholder="试匹配文本" value={sample} onChange={(event) => setSample(event.target.value)} />
+              <button className="secondary-button compact" type="button" onClick={tryMatch}>试匹配</button>
+            </div>
+            {result && <p className="keyword-try-match-result" role="status">{result}</p>}
+          </section>
+          {error && <p className="error-text" role="alert">{error}</p>}
+        </div>
+        <div className="keyword-sheet-actions">
+          <button className="primary-button" type="submit" disabled={saving}>{saving ? '正在保存…' : '保存关键词'}</button>
+        </div>
+      </form>
+    </DialogBackdrop>
+  )
+
+  const modalRoot = typeof document === 'undefined' ? null : document.getElementById('admin-feature-modal-root')
+  return modalRoot ? createPortal(modal, modalRoot) : modal
 }
 
 function formatOutageTime(value) {

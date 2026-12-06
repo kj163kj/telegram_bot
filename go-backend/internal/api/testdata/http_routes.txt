@@ -86,6 +86,7 @@ PUT /api/admin/admin-users/{adminID}
 DELETE /api/admin/admin-users/{adminID}
 GET /api/admin/groups/{chatID}/spam-filter
 PUT /api/admin/groups/{chatID}/spam-filter/settings
+POST /api/admin/groups/{chatID}/spam-filter/keyword-preview
 PUT /api/admin/spam-filter/rules/{ruleID}
 GET /api/admin/groups/{chatID}/bot-admins
 POST /api/admin/groups/{chatID}/bot-admins

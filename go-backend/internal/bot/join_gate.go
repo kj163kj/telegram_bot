@@ -35,15 +35,16 @@ func (r *Runtime) handleDirectJoin(ctx context.Context, event *ChatMemberEvent) 
 	if status := event.NewChatMember.Status; status == "creator" || status == "administrator" {
 		return nil
 	}
-	if enabled, err := r.groupEnabled(ctx, chat.ID); err != nil || !enabled {
-		return err
-	}
-	settings, _, _, err := r.store.VersionedSettings(ctx, &chat.ID)
+	// The cached settings keep a join cheap in groups that use join requests.
+	settings, err := r.groupSettings(ctx, chat.ID)
 	if err != nil {
 		return err
 	}
 	if settings["join_gate_mode"] != joinGateMute {
 		return nil
+	}
+	if enabled, err := r.groupEnabled(ctx, chat.ID); err != nil || !enabled {
+		return err
 	}
 	mode := firstNonEmpty(settings["verification_mode"], "full_quiz")
 	requireChannel := truthy(settings["require_channel_join"])

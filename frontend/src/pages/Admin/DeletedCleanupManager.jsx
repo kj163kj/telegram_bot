@@ -17,7 +17,8 @@ const actionLabels = { unban: '移出已移除用户列表', kick: '移出群' }
 /**
  * A group's deleted account cleanup: the schedule (global default or this
  * group's own), the latest run and the accounts it cleared. The Telegram
- * user account doing the work is managed in 总设置 → 清理账号.
+ * user account that finds them is managed in 总设置 → 清理账号; the bot
+ * removes them.
  */
 export default function DeletedCleanupManager({ chatId = 0, group }) {
   const [values, setValues] = useState({})

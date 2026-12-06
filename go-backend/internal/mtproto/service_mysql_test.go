@@ -134,6 +134,7 @@ func TestMySQLRunDueCleansDueGroupsOnly(t *testing.T) {
 	group := &fakeGroup{}
 	group.removed = []fakeMember{person(1, true), person(2, false)}
 	group.members = []fakeMember{person(3, true)}
+	remover := &fakeRemover{}
 	connections := 0
 	service.cleanupConn = func(ctx context.Context, account Account, fn func(context.Context, groupAPI, map[int64]int64) error) error {
 		connections++
@@ -141,7 +142,7 @@ func TestMySQLRunDueCleansDueGroupsOnly(t *testing.T) {
 	}
 
 	// Not logged in: nothing runs.
-	if err := service.RunDue(ctx, data); err != nil || connections != 0 {
+	if err := service.RunDue(ctx, data, remover); err != nil || connections != 0 {
 		t.Fatalf("ran without a login: %v %d", err, connections)
 	}
 	if err := service.store.begin(ctx, 1, "0123456789abcdef0123456789abcdef", "+8613800000000"); err != nil {
@@ -150,7 +151,7 @@ func TestMySQLRunDueCleansDueGroupsOnly(t *testing.T) {
 	if err := service.store.activate(ctx, 42, "Cleaner"); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.RunDue(ctx, data); err != nil || connections != 1 {
+	if err := service.RunDue(ctx, data, remover); err != nil || connections != 1 {
 		t.Fatalf("run: %v connections %d", err, connections)
 	}
 	runs := map[int64]string{}
@@ -183,9 +184,17 @@ func TestMySQLRunDueCleansDueGroupsOnly(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM deleted_account_cleanups WHERE chat_id=? AND status='done'", due).Scan(&recorded); err != nil || recorded != 2 {
 		t.Fatalf("records %d err %v", recorded, err)
 	}
+	// The bot did the removals, in the groups that were due.
+	removedIn := map[int64]int{}
+	for _, call := range remover.calls {
+		removedIn[call.chatID]++
+	}
+	if len(removedIn) != 2 || removedIn[due] != 2 || removedIn[requested] != 2 {
+		t.Fatalf("removals by group: %v", removedIn)
+	}
 
 	// Nothing is due now: no connection at all.
-	if err := service.RunDue(ctx, data); err != nil || connections != 1 {
+	if err := service.RunDue(ctx, data, remover); err != nil || connections != 1 {
 		t.Fatalf("second run: %v connections %d", err, connections)
 	}
 
@@ -196,7 +205,7 @@ func TestMySQLRunDueCleansDueGroupsOnly(t *testing.T) {
 	service.cleanupConn = func(context.Context, Account, func(context.Context, groupAPI, map[int64]int64) error) error {
 		return tgerr.New(401, "AUTH_KEY_UNREGISTERED")
 	}
-	if err := service.RunDue(ctx, data); err != nil {
+	if err := service.RunDue(ctx, data, remover); err != nil {
 		t.Fatal(err)
 	}
 	account, _ := service.Account(ctx)
@@ -212,7 +221,7 @@ func TestMySQLRunDueCleansDueGroupsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := service.RunDue(ctx, data); err != nil {
+	if err := service.RunDue(ctx, data, remover); err != nil {
 		t.Fatalf("busy account: %v", err)
 	}
 	release()

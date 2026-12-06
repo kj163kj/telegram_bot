@@ -361,7 +361,7 @@ func (r *Runtime) runTasks(ctx context.Context) {
 			if r.mtproto == nil {
 				return nil
 			}
-			return r.mtproto.RunDue(ctx, r.store)
+			return r.mtproto.RunDue(ctx, r.store, deletedCleanupRemover{r})
 		})
 	})
 	start(func(ctx context.Context) { r.runInterval(ctx, 5*time.Second, "warning_recovery", r.recoverWarnings) })

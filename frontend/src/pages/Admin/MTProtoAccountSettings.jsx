@@ -78,7 +78,8 @@ export default function MTProtoAccountSettings() {
         <ul>
           {account?.configured && <li>当前凭据：api_id {account.api_id} · 手机号 {account.phone}</li>}
           <li>api_id 和 api_hash 在 https://my.telegram.org/apps 申请。</li>
-          <li>这个账号需要加入要清理的群，并且是有“封禁用户”权限的管理员。</li>
+          <li>这个账号只读取群成员和已移除用户列表，不做任何修改；它需要是群管理员（查看已移除用户需要管理员身份）。</li>
+          <li>移出和解封由机器人通过 Bot API 执行，机器人需要“封禁用户”权限。</li>
           <li>登录会话加密保存在服务器上，持有会话即可操作这个账号，建议使用专门的管理账号。</li>
         </ul>
       </section>

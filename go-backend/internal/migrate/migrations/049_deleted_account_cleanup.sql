@@ -1,6 +1,7 @@
--- The Telegram user account (MTProto) that cleans deleted accounts out of
--- groups. One row, id 1. The api hash, login code hash and session are
--- encrypted with a key derived from JWT_SECRET.
+-- The Telegram user account (MTProto) that finds deleted accounts in groups.
+-- It only reads the lists and the bot removes what it finds. One row, id 1.
+-- The api hash, login code hash and session are encrypted with a key derived
+-- from JWT_SECRET.
 -- (The statement splitter is not comment aware: no semicolons or quotes here.)
 CREATE TABLE IF NOT EXISTS mtproto_account (
     id TINYINT NOT NULL PRIMARY KEY,
@@ -30,8 +31,8 @@ CREATE TABLE IF NOT EXISTS deleted_cleanup_runs (
     last_error TEXT NULL
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
--- One row per deleted account the cleanup acted on: unban clears it from
--- the removed users list, kick removes it from the members.
+-- One row per deleted account the bot acted on: unban clears it from the
+-- removed users list, kick removes it from the members.
 CREATE TABLE IF NOT EXISTS deleted_account_cleanups (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     chat_id BIGINT NOT NULL,

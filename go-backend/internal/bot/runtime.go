@@ -24,8 +24,8 @@ import (
 	"telegram-verify/go-backend/internal/database"
 	"telegram-verify/go-backend/internal/groupguard"
 	"telegram-verify/go-backend/internal/migrate"
-	"telegram-verify/go-backend/internal/safehttp"
 	"telegram-verify/go-backend/internal/mtproto"
+	"telegram-verify/go-backend/internal/safehttp"
 	"telegram-verify/go-backend/internal/store"
 	"telegram-verify/go-backend/internal/telegram"
 )
@@ -357,7 +357,9 @@ func (r *Runtime) runTasks(ctx context.Context) {
 	start(r.adminSyncLoop)
 	start(r.telegramConfigLoop)
 	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Minute, "retention", r.retentionMaintenance) })
-	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Minute, "task_backlog", r.taskBacklogMaintenance) })
+	start(func(ctx context.Context) {
+		r.runInterval(ctx, 10*time.Minute, "task_backlog", r.taskBacklogMaintenance)
+	})
 	start(func(ctx context.Context) { r.runInterval(ctx, time.Minute, "webhook", r.checkWebhook) })
 	start(func(ctx context.Context) { r.runInterval(ctx, 3*time.Second, "dban_history", r.processDBanHistory) })
 	start(func(ctx context.Context) {

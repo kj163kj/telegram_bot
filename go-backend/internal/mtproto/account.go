@@ -41,17 +41,17 @@ var ErrBusy = errors.New("Telegram 用户账号正在执行其他操作，请稍
 
 // Account is the stored account without its secrets.
 type Account struct {
-	APIID       int
-	Phone       string
-	Status      string
-	UserID      int64
-	Name        string
-	LastError   string
-	UpdatedAt   time.Time
-	apiHash     string
-	codeHash    string
-	hasSession  bool
-	configured  bool
+	APIID      int
+	Phone      string
+	Status     string
+	UserID     int64
+	Name       string
+	LastError  string
+	UpdatedAt  time.Time
+	apiHash    string
+	codeHash   string
+	hasSession bool
+	configured bool
 }
 
 // Configured reports whether api credentials were ever saved.

@@ -451,4 +451,3 @@ func truthy(value string) bool {
 	}
 	return false
 }
-

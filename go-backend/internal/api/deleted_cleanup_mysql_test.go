@@ -76,7 +76,7 @@ func TestMySQLDeletedCleanupGroupPage(t *testing.T) {
 		Account struct {
 			Status string `json:"status"`
 		} `json:"account"`
-		Run map[string]any `json:"run"`
+		Run    map[string]any `json:"run"`
 		Totals struct {
 			Unbanned json.Number `json:"unbanned"`
 			Kicked   json.Number `json:"kicked"`

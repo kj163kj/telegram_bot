@@ -1,0 +1,223 @@
+package mtproto
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gotd/td/tg"
+	"github.com/gotd/td/tgerr"
+
+	"telegram-verify/go-backend/internal/config"
+	"telegram-verify/go-backend/internal/database"
+	"telegram-verify/go-backend/internal/migrate"
+	"telegram-verify/go-backend/internal/store"
+)
+
+func mysqlService(t *testing.T) (context.Context, *database.DB, *store.Store, *Service) {
+	t.Helper()
+	if os.Getenv("NMVERIFY_RUN_MYSQL_TESTS") != "1" {
+		t.Skip("requires isolated MySQL")
+	}
+	ctx := context.Background()
+	db, err := database.Open(ctx, config.Load())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := migrate.Run(ctx, db.DB); err != nil {
+		t.Fatal(err)
+	}
+	service, err := New(db, "isolated-mtproto-test-secret", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ctx, db, store.New(db, time.Millisecond), service
+}
+
+func TestMySQLAccountSecretsAreEncrypted(t *testing.T) {
+	ctx, db, _, service := mysqlService(t)
+	if _, err := db.ExecContext(ctx, "DELETE FROM mtproto_account"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.ExecContext(ctx, "DELETE FROM mtproto_account") })
+	const apiHash = "0123456789abcdef0123456789abcdef"
+	if err := service.store.begin(ctx, 12345, apiHash, "+8613800000000"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.store.codeSent(ctx, "code-hash-value"); err != nil {
+		t.Fatal(err)
+	}
+	storage := sessionStorage{service.store}
+	if err := storage.StoreSession(ctx, []byte(`{"auth_key":"secret-session"}`)); err != nil {
+		t.Fatal(err)
+	}
+	var rawHash, rawCode, rawSession string
+	if err := db.QueryRowContext(ctx, "SELECT api_hash,phone_code_hash,session FROM mtproto_account WHERE id=1").Scan(&rawHash, &rawCode, &rawSession); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{rawHash, rawCode, rawSession} {
+		if strings.Contains(raw, apiHash) || strings.Contains(raw, "code-hash") || strings.Contains(raw, "secret-session") {
+			t.Fatalf("secret stored in the clear: %s", raw)
+		}
+	}
+	account, err := service.Account(ctx)
+	if err != nil || account.apiHash != apiHash || account.codeHash != "code-hash-value" || account.Status != StatusCodeSent || !account.Configured() {
+		t.Fatalf("account %+v err %v", account, err)
+	}
+	if data, err := storage.LoadSession(ctx); err != nil || string(data) != `{"auth_key":"secret-session"}` {
+		t.Fatalf("session %q err %v", data, err)
+	}
+	// Another JWT_SECRET cannot read the stored login.
+	other, err := New(db, "a-different-secret", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.Account(ctx); err == nil {
+		t.Fatal("a different key decrypted the account")
+	}
+	if err := service.store.signedOut(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := storage.LoadSession(ctx); err == nil {
+		t.Fatal("session kept after logout")
+	}
+	if account, _ := service.Account(ctx); account.Status != StatusLoggedOut || account.apiHash != apiHash {
+		t.Fatalf("logout should keep the credentials: %+v", account)
+	}
+}
+
+func TestMySQLRunDueCleansDueGroupsOnly(t *testing.T) {
+	ctx, db, data, service := mysqlService(t)
+	noPause(t)
+	const (
+		due       = int64(-1000009701001)
+		recent    = int64(-1000009701002)
+		off       = int64(-1000009701003)
+		notJoined = int64(-1000009701004)
+		requested = int64(-1000009701005)
+		basic     = int64(-9701006)
+	)
+	chats := []int64{due, recent, off, notJoined, requested, basic}
+	clean := func() {
+		for _, chatID := range chats {
+			for _, query := range []string{"DELETE FROM deleted_cleanup_runs WHERE chat_id=?", "DELETE FROM deleted_account_cleanups WHERE chat_id=?", "DELETE FROM group_settings WHERE chat_id=?", "DELETE FROM `groups` WHERE chat_id=?"} {
+				db.ExecContext(ctx, query, chatID)
+			}
+		}
+		db.ExecContext(ctx, "DELETE FROM mtproto_account")
+	}
+	clean()
+	t.Cleanup(clean)
+	for _, chatID := range chats {
+		if _, err := db.ExecContext(ctx, "INSERT INTO `groups` (chat_id,title,enabled) VALUES (?,'Cleanup',1)", chatID); err != nil {
+			t.Fatal(err)
+		}
+		enabled := "1"
+		if chatID == off {
+			enabled = "0"
+		}
+		if err := data.UpdateGroupSettings(ctx, chatID, map[string]string{"deleted_cleanup_enabled": enabled, "deleted_cleanup_interval_hours": "24"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO deleted_cleanup_runs (chat_id,started_at,finished_at,status) VALUES (?,UTC_TIMESTAMP()-INTERVAL 1 HOUR,UTC_TIMESTAMP()-INTERVAL 1 HOUR,'done'),(?,UTC_TIMESTAMP()-INTERVAL 1 HOUR,UTC_TIMESTAMP()-INTERVAL 1 HOUR,'done')", recent, requested); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE deleted_cleanup_runs SET requested_at=UTC_TIMESTAMP() WHERE chat_id=?", requested); err != nil {
+		t.Fatal(err)
+	}
+
+	group := &fakeGroup{}
+	group.removed = []fakeMember{person(1, true), person(2, false)}
+	group.members = []fakeMember{person(3, true)}
+	connections := 0
+	service.cleanupConn = func(ctx context.Context, account Account, fn func(context.Context, groupAPI, map[int64]int64) error) error {
+		connections++
+		return fn(ctx, group, map[int64]int64{9701001: 1, 9701002: 2, 9701003: 3, 9701005: 5})
+	}
+
+	// Not logged in: nothing runs.
+	if err := service.RunDue(ctx, data); err != nil || connections != 0 {
+		t.Fatalf("ran without a login: %v %d", err, connections)
+	}
+	if err := service.store.begin(ctx, 1, "0123456789abcdef0123456789abcdef", "+8613800000000"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.store.activate(ctx, 42, "Cleaner"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.RunDue(ctx, data); err != nil || connections != 1 {
+		t.Fatalf("run: %v connections %d", err, connections)
+	}
+	runs := map[int64]string{}
+	rows, err := db.QueryContext(ctx, "SELECT chat_id,CONCAT(status,' ',unbanned,' ',kicked,' ',COALESCE(last_error,''),' ',requested_at IS NULL) FROM deleted_cleanup_runs WHERE chat_id IN (?,?,?,?,?,?)", due, recent, off, notJoined, requested, basic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var chatID int64
+		var summary string
+		if err := rows.Scan(&chatID, &summary); err != nil {
+			t.Fatal(err)
+		}
+		runs[chatID] = summary
+	}
+	rows.Close()
+	if !strings.HasPrefix(runs[due], "done 1 1") || !strings.HasPrefix(runs[requested], "done 1 1") || !strings.HasSuffix(runs[requested], " 1") {
+		t.Fatalf("due groups: %v", runs)
+	}
+	if runs[recent] != "done 0 0  1" {
+		t.Fatalf("a group run an hour ago ran again: %q", runs[recent])
+	}
+	if _, ok := runs[off]; ok {
+		t.Fatalf("a group with the cleanup off ran: %v", runs)
+	}
+	if !strings.HasPrefix(runs[notJoined], "failed 0 0 Telegram 用户账号不在这个群里") || !strings.HasPrefix(runs[basic], "failed 0 0 只有超级群") {
+		t.Fatalf("groups the account cannot clean: %v", runs)
+	}
+	var recorded int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM deleted_account_cleanups WHERE chat_id=? AND status='done'", due).Scan(&recorded); err != nil || recorded != 2 {
+		t.Fatalf("records %d err %v", recorded, err)
+	}
+
+	// Nothing is due now: no connection at all.
+	if err := service.RunDue(ctx, data); err != nil || connections != 1 {
+		t.Fatalf("second run: %v connections %d", err, connections)
+	}
+
+	// A lost login signs the account out instead of retrying forever.
+	if _, err := db.ExecContext(ctx, "UPDATE deleted_cleanup_runs SET requested_at=UTC_TIMESTAMP() WHERE chat_id=?", due); err != nil {
+		t.Fatal(err)
+	}
+	service.cleanupConn = func(context.Context, Account, func(context.Context, groupAPI, map[int64]int64) error) error {
+		return tgerr.New(401, "AUTH_KEY_UNREGISTERED")
+	}
+	if err := service.RunDue(ctx, data); err != nil {
+		t.Fatal(err)
+	}
+	account, _ := service.Account(ctx)
+	if account.Status != StatusLoggedOut || !strings.Contains(account.LastError, "重新登录") {
+		t.Fatalf("account after a lost login: %+v", account)
+	}
+
+	// The account in use elsewhere: the run waits for the next tick.
+	if err := service.store.activate(ctx, 42, "Cleaner"); err != nil {
+		t.Fatal(err)
+	}
+	release, err := service.lock(ctx, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.RunDue(ctx, data); err != nil {
+		t.Fatalf("busy account: %v", err)
+	}
+	release()
+	if _, err := service.SignIn(ctx, "12345"); !errors.As(err, new(LoginError)) {
+		t.Fatalf("sign-in without a code request: %v", err)
+	}
+	_ = tg.InputChannel{}
+}

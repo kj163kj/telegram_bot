@@ -1,6 +1,68 @@
 # Production Release: 2026-12-06
 
-## Latest Release: Join Gate (Mute on Join)
+## Latest Release: Deleted Account Cleanup
+
+Application revision: `d47768a55a3df26a7470db9a0b16d2201c75e412` (features
+`9646827`, `35bae55`, `1d82e9d`, `39baa23`, `d47768a`) for API, bot and
+frontend. Cutover at `2026-12-06T10:54:40Z` (18:54:40 Asia/Shanghai) at the
+owner's request; previous revision `7b8c36e`.
+
+- Group menu -> 注销账号清理 (off by default, interval 24 hours, global
+  default and per-group override) and 总设置 -> 清理账号 (super
+  administrators). A Telegram user account (the owner's api_id/api_hash,
+  shown as an iPad) only reads a group's removed users and members over
+  MTProto (gotd/td) and finds deleted accounts; the bot removes them
+  through the Bot API (unbanChatMember for the removed users list,
+  banChatMember then unbanChatMember for members). No account is logged
+  in yet, so nothing runs until a super administrator logs one in and a
+  group turns the cleanup on.
+- Migration 049 creates `mtproto_account` (api hash, login code hash and
+  session encrypted with a key derived from `JWT_SECRET`),
+  `deleted_cleanup_runs` and `deleted_account_cleanups`. Schema 48 → 49,
+  tables 62 → 65, columns `571 1177673687739` → `599 1241947999745`;
+  production `.env` unchanged.
+- **Incident during the release.** The first image build ran on the
+  production server (from 10:21Z). Compiling the Go tests with gotd/td ran
+  the 8 GB server, which has no swap, out of memory: from about 10:27Z the
+  database stopped answering, the bot could not open it and restarted 8
+  times, and at 10:35:00Z the kernel OOM-killed mysqld. MySQL restarted at
+  10:35:05Z (crash recovery finished, `CHECK TABLE` OK on the main tables,
+  schema and counts intact); the bot was healthy again at 10:40:27Z after
+  Telegram's webhook delivery error aged out. The kill also ended the
+  build, so no cutover ran. Impact: about 8 minutes without bot processing
+  (18:27–18:35 Asia/Shanghai) and one more failed update (156 → 157); API
+  and frontend stayed up but database requests failed in that window.
+- Images are now built off the server: on the development machine (8
+  cores, 16 GB) from the same `release.tar.gz` (19 Go test packages, no
+  failure), saved, uploaded and loaded. The layer digests on the server
+  match the build (image IDs differ only by the storage driver). Future
+  releases must not compile on the production server.
+- Preflight: the 28 changed files matched the deployed source; backups
+  taken (SQL dump, source, environment, uploads, rollback images
+  `nmverify-rollback-*:20261206-d47768a`). Rehearsal on a fresh dump
+  (disposable MySQL 8.4.6, internal network, production grants): exactly
+  the 28 columns of the three new tables, the cleanup off everywhere, no
+  account, and reviews (93), models (1), actions, unresolved actions (238),
+  failed updates (157) and failed deletions (0) unchanged.
+- Cutover took 15 seconds; all services healthy with zero restarts, no
+  error entries or panics. Live state before and after: 93, 1, 74306, 238,
+  157, 0. Remaining warnings predate the release: historical overdue
+  join-request tokens, the scheduled restriction of `-1002841268851` that
+  needs manual review (logged since 08:18Z), and an admin sync of
+  `-2072726998415` whose member list is inaccessible.
+- Public checks: frontend, `/admin` and `/api/health` 200; anonymous
+  admin, settings write, `/api/admin/mtproto`, its code step and a group's
+  cleanup page, and an unsigned webhook 401; `/api/uploads/` 404; the four
+  served JS/CSS assets match the container.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/47636656744 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261206-d47768a`.
+- Rollback (images, source and markers; the three new tables stay and are
+  ignored by the previous code):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261206-d47768a/rollback.sh`.
+
+
+## Previous Release: Join Gate (Mute on Join)
 
 Application revision: `7b8c36e46340162ac558570368d37da4ba27033b` (features
 `77b606f`, `0b7a9e1`, `bc3fc7d`, `17396db`, `7b8c36e`) for API, bot and

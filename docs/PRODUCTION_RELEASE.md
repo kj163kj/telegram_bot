@@ -1,6 +1,35 @@
 # Production Release: 2026-12-06
 
-## Latest Release: Verified Captcha Configuration Changes
+## Latest Release: hCaptcha Parent Domain
+
+Application revision: `c8becffe652d486e5e232815844bea274c3d6981` (fix
+`6150e4b`) for API, bot and frontend. Cutover at `2026-12-06T06:51:00Z`
+(14:51:00 Asia/Shanghai) at the owner's request; previous revision `a7c4af4`.
+
+- hCaptcha's hostname is accepted when it is the site's hostname or a
+  parent domain with at least two labels (production: `091014.xyz` for
+  `tgbot.091014.xyz`), or `not-provided`. Unrelated domains, a bare
+  top-level domain and sibling subdomains are still rejected; Turnstile and
+  reCAPTCHA keep the exact match. This applies to join requests and to the
+  captcha check before saving a new configuration.
+- No database change; schema stays at 47; production `.env` unchanged.
+  Preflight and rehearsal passed. The first image build stopped on a false
+  check: the unchanged frontend reused its cached build step, which prints
+  no "built in". `build.sh` in this release folder now accepts a cached
+  frontend step and builds the Go image with `--no-cache`, so the 18 Go
+  test packages ran in the image build. Live state before and after:
+  reviews (93), models (1), actions (74050), unresolved actions (238),
+  failed updates (156), failed deletions (0); schema `569 1174271036056`.
+- Cutover took 15 seconds; all services healthy with zero restarts and no
+  error entries. Public checks passed; the four served JS/CSS assets match
+  the container.
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261206-c8becff`.
+- Rollback (images, source and markers):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261206-c8becff/rollback.sh`.
+
+
+## Previous Release: Verified Captcha Configuration Changes
 
 Application revision: `a7c4af41441d5ca44f4acb316a0e18d72ff41816` for API, bot
 and frontend. Cutover at `2026-12-06T06:33:12Z` (14:33:12 Asia/Shanghai) at

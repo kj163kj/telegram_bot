@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ListChecks, RefreshCw } from 'lucide-react'
 import { adminApi } from '../../api.js'
-import { modes } from './GroupManager.jsx'
+import { joinGates, modes } from './GroupManager.jsx'
 import { strategies } from './PolicySetting.jsx'
 
 const labels = {
   quiz_count: '题目数量', required_correct_count: '最低答对数量', pass_rate: '通过比例', cooldown_minutes: '验证失败冷却时间', quiz_expires_minutes: '验证有效期',
-  welcome_message: '私聊验证邀请', group_welcome_message: '群内验证邀请', group_cooldown_message: '群内冷却提醒', notice_content: '答题须知', verification_mode: '验证模式',
+  welcome_message: '私聊验证邀请', group_welcome_message: '群内验证邀请', group_cooldown_message: '群内冷却提醒', notice_content: '答题须知', verification_mode: '验证模式', join_gate_mode: '入群方式',
   leave_notice_enabled: '退群提醒', leave_notice_template: '退群提醒内容', leave_ban_enabled: '退群封禁', leave_ban_duration_minutes: '退群封禁时长',
   require_channel_join: '要求加入频道', required_channel_chat_id: '验证频道', required_channel_url: '频道链接',
   raid_alert_enabled: '入群申请量告警', raid_window_seconds: '申请统计窗口', raid_threshold: '申请告警门槛',
@@ -23,6 +23,7 @@ function labelFor(key) {
 // for durations and counts. Long texts are shortened.
 const optionLabels = {
   verification_mode: Object.fromEntries(modes.map((mode) => [mode.value, mode.label])),
+  join_gate_mode: Object.fromEntries(joinGates.map((gate) => [gate.value, gate.label])),
   observation_action: Object.fromEntries(strategies.map((item) => [item.value, item.label])),
   duplicate_ad_action: Object.fromEntries(strategies.map((item) => [item.value, item.label]))
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { BellRing, Clock3, FileText, Hash, Link2, ListChecks, MessageCircle, MessageSquareText, Power, RadioTower, ScrollText, ShieldAlert, ShieldCheck, Timer, Users } from 'lucide-react'
+import { BellRing, Clock3, DoorOpen, FileText, Hash, Link2, ListChecks, MessageCircle, MessageSquareText, Power, RadioTower, ScrollText, ShieldAlert, ShieldCheck, Timer, Users } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import VerificationSuccessEditor from './VerificationSuccessEditor.jsx'
@@ -14,7 +14,13 @@ export const modes = [
   { value: 'auto_approve', label: '自动批准', description: '无需打开 Mini App' }
 ]
 
+export const joinGates = [
+  { value: 'join_request', label: 'Telegram 入群审批', description: '需开启 Telegram“批准新成员”' },
+  { value: 'mute_on_join', label: '进群后禁言验证', description: '进群即禁言，验证通过后解禁' }
+]
+
 const settingRows = [
+  { key: 'join_gate_mode', title: '入群方式', description: '新成员如何进入验证；入群申请在两种方式下都会验证', type: 'select', icon: DoorOpen, options: joinGates },
   { key: 'verification_mode', title: '验证模式', description: '决定用户申请入群后的流程', type: 'select', icon: ShieldCheck, options: modes },
   { key: 'required_channel_chat_id', title: '目标频道或群组', description: '填写数字 Chat ID 或 @username，用于核验成员身份', type: 'text', icon: RadioTower },
   { key: 'required_channel_url', title: '加入链接', description: '填写公开链接或私有邀请链接，例如 https://t.me/example', type: 'url', icon: Link2 },
@@ -126,7 +132,7 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
             disabled={!group || Number(chatId) === 0 || statusLocked || statusUpdate?.saving}
             onClick={onToggleGroup}
           />
-          {settingRows.slice(0, 3).map((row) => (
+          {settingRows.slice(0, 4).map((row) => (
             <SettingRow
               key={row.key}
               icon={row.icon}
@@ -145,7 +151,7 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
             active={enabled(values.require_channel_join)}
             onClick={toggleChannelJoin}
           />
-          {settingRows.slice(3).map((row) => (
+          {settingRows.slice(4).map((row) => (
             <SettingRow
               key={row.key}
               icon={row.icon}
@@ -289,8 +295,8 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
 
 function displayValue(row, value) {
   if (!value) return '未设置'
-  if (row.key === 'verification_mode') {
-    return modes.find((mode) => mode.value === value)?.label || value
+  if (row.options) {
+    return row.options.find((option) => option.value === value)?.label || value
   }
   if (row.key === 'required_correct_count') {
     return `${value} 题`

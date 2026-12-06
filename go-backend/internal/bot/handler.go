@@ -493,18 +493,14 @@ func (r *Runtime) handleCallback(ctx context.Context, callback *CallbackQuery) e
 			return err
 		}
 		defer release()
-		var token, joinMethod string
-		if err := r.db.QueryRowContext(ctx, "SELECT token,COALESCE(tg_user_chat_id,user_id),COALESCE(private_message_id,0),join_method FROM quiz_tokens WHERE user_id=? AND chat_id=? AND used=0 AND group_message_id=? ORDER BY created_at DESC LIMIT 1", userID, chatID, callback.Message.MessageID).Scan(&token, &privateChatID, &privateMessageID, &joinMethod); err != nil {
+		var token string
+		if err := r.db.QueryRowContext(ctx, "SELECT token,COALESCE(tg_user_chat_id,user_id),COALESCE(private_message_id,0) FROM quiz_tokens WHERE user_id=? AND chat_id=? AND used=0 AND group_message_id=? ORDER BY created_at DESC LIMIT 1", userID, chatID, callback.Message.MessageID).Scan(&token, &privateChatID, &privateMessageID); err != nil {
 			return nil
 		}
 		if err := verification.Decide(verification.WithManualApproval(ctx), r.db, r.tg, token, "approve"); err != nil {
 			return err
 		}
-		answer := "已通过该用户的入群申请"
-		if joinMethod == verification.JoinMethodMute {
-			answer = "已跳过验证并解除该用户的禁言"
-		}
-		_ = r.tg.AnswerCallback(ctx, callback.ID, answer, false)
+		_ = r.tg.AnswerCallback(ctx, callback.ID, "已通过该用户的入群申请", false)
 		return r.logValues(ctx, "verification", "skip_verify", chatID, &callback.From, map[string]any{
 			"actor_user_id": callback.From.ID, "target_user_id": userID, "action": "approve", "result": "approved",
 		})
@@ -534,11 +530,11 @@ func (r *Runtime) handleVerificationReject(ctx context.Context, callback *Callba
 	}
 	defer release()
 	var userID, chatID, privateChatID, groupMessageID, privateMessageID int64
-	var username, firstName, joinMethod string
+	var username, firstName string
 	err = r.db.QueryRowContext(ctx, `
 SELECT user_id,chat_id,COALESCE(tg_user_chat_id,user_id),
-	       COALESCE(group_message_id,0),COALESCE(private_message_id,0),COALESCE(username,''),COALESCE(first_name,''),join_method
-FROM quiz_tokens WHERE token=? AND used=0`, token).Scan(&userID, &chatID, &privateChatID, &groupMessageID, &privateMessageID, &username, &firstName, &joinMethod)
+	       COALESCE(group_message_id,0),COALESCE(private_message_id,0),COALESCE(username,''),COALESCE(first_name,'')
+FROM quiz_tokens WHERE token=? AND used=0`, token).Scan(&userID, &chatID, &privateChatID, &groupMessageID, &privateMessageID, &username, &firstName)
 	if err == sql.ErrNoRows {
 		_ = r.tg.AnswerCallback(ctx, callback.ID, "该入群申请已处理或已失效", true)
 		return nil
@@ -553,11 +549,7 @@ FROM quiz_tokens WHERE token=? AND used=0`, token).Scan(&userID, &chatID, &priva
 	if err := verification.Decide(ctx, r.db, r.tg, token, "decline"); err != nil {
 		return err
 	}
-	answer := "已拒绝该用户的入群申请"
-	if joinMethod == verification.JoinMethodMute {
-		answer = "已拒绝该用户，已移出群组并进入冷却期"
-	}
-	_ = r.tg.AnswerCallback(ctx, callback.ID, answer, false)
+	_ = r.tg.AnswerCallback(ctx, callback.ID, "已拒绝该用户的入群申请", false)
 	return r.logValues(ctx, "verification", "manual_decline", chatID, &callback.From, map[string]any{
 		"actor_user_id":  callback.From.ID,
 		"target_user_id": userID,

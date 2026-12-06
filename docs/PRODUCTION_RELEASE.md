@@ -1,6 +1,52 @@
 # Production Release: 2026-12-06
 
-## Latest Release: hCaptcha Parent Domain
+## Latest Release: Join Gate (Mute on Join)
+
+Application revision: `7b8c36e46340162ac558570368d37da4ba27033b` (features
+`77b606f`, `0b7a9e1`, `bc3fc7d`, `17396db`, `7b8c36e`) for API, bot and
+frontend. Cutover at `2026-12-06T08:18:40Z` (16:18:40 Asia/Shanghai) at the
+owner's request; previous revision `c8becff`.
+
+- New setting 入群相关设置 → 入群方式 (`join_gate_mode`, global default and
+  per-group override): Telegram 入群审批 (`join_request`, default, the
+  existing flow) or 进群后禁言验证 (`mute_on_join`: a member who joins a
+  supergroup directly is muted until verified; failing, timing out or a
+  rejection removes them until the cooldown ends). Join requests keep their
+  flow in both modes; all other settings and reply texts are shared and
+  unchanged. Every group stays on `join_request` until an admin switches it.
+- Migration 048 is additive: `quiz_tokens.join_method` (default `request`)
+  and `member_restriction_snapshots.source` (default `moderation`). Schema
+  47 → 48; columns `569 1174271036056` → `571 1177673687739`; production
+  `.env` unchanged.
+- Preflight: the 16 changed files matched the deployed source; backups taken
+  (SQL dump, source, environment, uploads, rollback images
+  `nmverify-rollback-*:20261206-7b8c36e`). Image build ran 18 Go test
+  packages with no failure. Rehearsal on the fresh dump (disposable MySQL
+  8.4.6, internal network, production grants): exactly the two columns
+  added, `join_gate_mode` default `join_request` with no other override, and
+  reviews (93), models (1), actions (74145), unresolved actions (238),
+  failed updates (156), failed deletions (0) unchanged. The first rehearsal
+  run passed every check but stopped on a `comm` collation error in its
+  summary line; `env.sh` was fixed and the rehearsal rerun in full. The live
+  cutover produced the same columns.
+- Cutover took 15 seconds; all services healthy with zero restarts, no
+  error entries or panics. Bot warnings come only from the 27 historical
+  overdue join-request tokens (expired 2026-10-11 to 2026-12-04) whose
+  members Telegram reports as not found. Live state before and after:
+  93, 1, 74151, 238, 156, 0.
+- Public checks: frontend, `/admin` and `/api/health` 200, anonymous admin,
+  anonymous settings write and unsigned webhook 401, `/api/uploads/` 404;
+  the four served JS/CSS assets match the container.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/47626357421 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261206-7b8c36e`.
+- Rollback (images, source and markers; the additive schema stays and is
+  ignored by the previous code; members muted by a pending mute-on-join
+  verification would need an admin to lift the mute):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261206-7b8c36e/rollback.sh`.
+
+
+## Previous Release: hCaptcha Parent Domain
 
 Application revision: `c8becffe652d486e5e232815844bea274c3d6981` (fix
 `6150e4b`) for API, bot and frontend. Cutover at `2026-12-06T06:51:00Z`

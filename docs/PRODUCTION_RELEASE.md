@@ -1,6 +1,48 @@
-# Production Release: 2026-12-06
+# Production Release: 2026-12-07
 
-## Latest Release: /dban on an Already Banned Member
+## Latest Release: /dban History Deletion and AI Keyword Match Modes
+
+Application revision: `5e94eac23bbe9e6ac4892b150b5555528a54fb5d` (features
+`06e2277`, `ea07786`, `5e94eac`; formatting `0c90109`) for API, bot and
+frontend. Cutover at `2026-12-06T16:57:01Z` (2026-12-07 00:57:01
+Asia/Shanghai) at the owner's request; previous revision `0555014`.
+
+- `/dban N` and `/dban all` also delete the target's latest N, or all (up
+  to 20000), messages in the group. The Telegram user account (清理账号)
+  only finds them; the bot deletes them with deleteMessages, in a
+  background job, and reports the count. Without the account logged in and
+  in the group, /dban still bans and deletes the replied message only. The
+  deleted account cleanup now holds the account only while it reads lists.
+- The AI review keyword gate matches as keyword replies do: keywords
+  (fuzzy or exact) or regular expressions, validated on save, with a
+  try-match. Only `-1002246080207` uses the gate (white list, one keyword
+  without separators), so splitting keywords on commas changes nothing.
+- Migration 050 creates `dban_history_jobs`; 051 adds
+  `keyword_gate_match_type` (default keyword) and `keyword_gate_match_mode`
+  (default fuzzy) to `spam_filter_settings`. Schema 49 → 51, tables
+  65 → 66, columns `599 1241947999745` → `616 1275785664656`; production
+  `.env` unchanged.
+- Images built on the development machine (19 Go test packages, no
+  failure) and loaded on the server; layer digests match. Preflight: the
+  29 changed files matched the deployed source; backups taken. Rehearsal on
+  the fresh dump: exactly the expected 17 columns and one table, every gate
+  still fuzzy keywords, no jobs, state unchanged.
+- Cutover (run detached, `--wait-timeout 420`) took 17 seconds; all
+  services healthy with zero restarts, no error entries, panics or new
+  warnings; the dban_history and deleted_account_cleanup tasks run without
+  errors. Live state before and after: 93, 1, 74744, 238, 157, 0.
+- Public checks: frontend, `/admin` and `/api/health` 200; anonymous
+  admin, keyword preview, `/api/admin/mtproto` and an unsigned webhook 401;
+  `/api/uploads/` 404; the four served JS/CSS assets match the container.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/47674729457 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261207-5e94eac`.
+- Rollback (images, source and markers; the new table and columns stay and
+  are ignored by the previous code):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261207-5e94eac/rollback.sh`.
+
+
+## Previous Release: /dban on an Already Banned Member
 
 Application revision: `05550146b8c069b1a7766d76003d59ed73060f75` (fix
 `0555014`) for API, bot and frontend. Cutover at `2026-12-06T11:43:59Z`

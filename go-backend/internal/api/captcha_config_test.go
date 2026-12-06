@@ -73,6 +73,8 @@ func TestCheckCaptchaUsesTheGivenConfigurationAndExplainsRejections(t *testing.T
 	now := time.Now().UTC().Format(time.RFC3339)
 	hcaptcha := captchaConfig{Provider: "hcaptcha", SiteKey: "new-site", Secret: "hc-s3cr3t-9", SiteURL: "https://example.test"}
 	turnstile := captchaConfig{Provider: "turnstile", SiteKey: "t-site", Secret: "ts-s3cr3t-9", SiteURL: "https://example.test"}
+	hcaptchaSubdomain := captchaConfig{Provider: "hcaptcha", SiteKey: "new-site", Secret: "hc-s3cr3t-9", SiteURL: "https://tgbot.091014.xyz"}
+	turnstileSubdomain := captchaConfig{Provider: "turnstile", SiteKey: "t-site", Secret: "ts-s3cr3t-9", SiteURL: "https://tgbot.091014.xyz"}
 	recaptcha := captchaConfig{Provider: "recaptcha_v3", SiteKey: "r-site", Secret: "rc-s3cr3t-9", SiteURL: "https://example.test", RecaptchaAction: "admin_check", RecaptchaMinScore: "0.7"}
 	for _, tc := range []struct {
 		name   string
@@ -85,6 +87,12 @@ func TestCheckCaptchaUsesTheGivenConfigurationAndExplainsRejections(t *testing.T
 		{"wrong secret", turnstile, map[string]any{"success": false, "error-codes": []string{"invalid-input-secret"}}, "Secret 无效"},
 		{"unknown code", turnstile, map[string]any{"success": false, "error-codes": []string{"internal-error"}}, "错误码：internal-error"},
 		{"other hostname", hcaptcha, map[string]any{"success": true, "hostname": "admin.other.test", "challenge_ts": now}, "验证在 admin.other.test 完成，与公开站点地址的域名 example.test 不一致"},
+		{"hCaptcha reports the registered parent domain", hcaptchaSubdomain, map[string]any{"success": true, "hostname": "091014.xyz", "challenge_ts": now}, ""},
+		{"hCaptcha hostname not provided", hcaptchaSubdomain, map[string]any{"success": true, "hostname": "not-provided", "challenge_ts": now}, ""},
+		{"hCaptcha unrelated domain", hcaptchaSubdomain, map[string]any{"success": true, "hostname": "evil-091014.xyz", "challenge_ts": now}, "验证在 evil-091014.xyz 完成"},
+		{"hCaptcha top-level domain only", hcaptchaSubdomain, map[string]any{"success": true, "hostname": "xyz", "challenge_ts": now}, "验证在 xyz 完成"},
+		{"hCaptcha a sibling subdomain", hcaptchaSubdomain, map[string]any{"success": true, "hostname": "other.091014.xyz", "challenge_ts": now}, "验证在 other.091014.xyz 完成"},
+		{"Turnstile parent domain stays rejected", turnstileSubdomain, map[string]any{"success": true, "hostname": "091014.xyz", "challenge_ts": now, "action": "telegram_join_verify"}, "验证在 091014.xyz 完成"},
 		{"no hostname", turnstile, map[string]any{"success": true, "challenge_ts": now, "action": "telegram_join_verify"}, "没有返回完成验证的域名"},
 		{"old answer", hcaptcha, map[string]any{"success": true, "hostname": "example.test", "challenge_ts": time.Now().Add(-10 * time.Minute).UTC().Format(time.RFC3339)}, "已过期"},
 		{"Turnstile action", turnstile, map[string]any{"success": true, "hostname": "example.test", "challenge_ts": now, "action": "other"}, "action"},

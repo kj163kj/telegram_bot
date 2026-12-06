@@ -162,8 +162,7 @@ func (s *Server) checkCaptcha(ctx context.Context, cfg captchaConfig, token, rem
 	if err != nil || parsed.Hostname() == "" {
 		return rejected("site_url has no hostname", "公开站点地址未设置或无效")
 	}
-	hostnameKnown := !(cfg.Provider == "hcaptcha" && hostname == hcaptchaHostnameNotProvided)
-	if hostnameKnown && !strings.EqualFold(hostname, parsed.Hostname()) {
+	if !captchaHostnameMatches(cfg.Provider, hostname, parsed.Hostname()) {
 		hint := fmt.Sprintf("验证在 %s 完成，与公开站点地址的域名 %s 不一致，请通过公开站点地址打开后台再试", hostname, parsed.Hostname())
 		if hostname == "" {
 			hint = fmt.Sprintf("验证服务没有返回完成验证的域名，无法确认与公开站点地址的域名 %s 一致", parsed.Hostname())
@@ -188,6 +187,28 @@ func (s *Server) checkCaptcha(ctx context.Context, cfg captchaConfig, token, rem
 		}
 	}
 	return true, nil
+}
+
+// captchaHostnameMatches reports whether the hostname a provider returned
+// stands for the site at siteHost. Turnstile and reCAPTCHA return the page's
+// own hostname. hCaptcha returns the domain registered for the sitekey: in
+// production "091014.xyz" for pages on "tgbot.091014.xyz" (163 of 163
+// answers after 2026-12-04), or "not-provided". Its hostname is accepted when
+// it is the site's hostname or a parent domain of it (at least two labels,
+// so a bare top-level domain never matches).
+func captchaHostnameMatches(provider, reported, siteHost string) bool {
+	if strings.EqualFold(reported, siteHost) {
+		return true
+	}
+	if provider != "hcaptcha" {
+		return false
+	}
+	if reported == hcaptchaHostnameNotProvided {
+		return true
+	}
+	domain := strings.ToLower(strings.TrimSuffix(reported, "."))
+	site := strings.ToLower(strings.TrimSuffix(siteHost, "."))
+	return strings.Contains(domain, ".") && !strings.HasPrefix(domain, ".") && strings.HasSuffix(site, "."+domain)
 }
 
 // providerCodesHint explains a provider's error codes to an administrator.

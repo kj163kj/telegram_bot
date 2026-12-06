@@ -3,6 +3,7 @@ import { Bot, BrainCircuit, ChevronRight, Globe2, Image, KeyRound, Palette, Plus
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import GroupGuardSettings from './GroupGuardSettings.jsx'
+import MTProtoAccountSettings from './MTProtoAccountSettings.jsx'
 import CaptchaConfigSheet from './CaptchaConfigSheet.jsx'
 import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
@@ -190,6 +191,10 @@ const sectionCopy = {
   ai_models: {
     title: 'AI模型',
     subtitle: '管理群组审核使用的模型。'
+  },
+  mtproto: {
+    title: '清理账号',
+    subtitle: '注销账号清理使用的 Telegram 用户账号。机器人无法读取群成员和已移除用户，需要由这个账号完成清理。'
   }
 }
 
@@ -310,6 +315,8 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
         />
       ) : currentSection === 'ai_models' ? (
         <AiModelSettings />
+      ) : currentSection === 'mtproto' ? (
+        <MTProtoAccountSettings />
       ) : (
         <section className="settings-list">
           <SettingRow

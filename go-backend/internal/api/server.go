@@ -68,8 +68,10 @@ func New(cfg config.Config, data *store.Store) *Server {
 		},
 		captchaSeen: cache.NewTTL[string, bool](24 * time.Hour),
 	}
-	if service, err := mtproto.New(data.DB(), cfg.JWTSecret, server.proxySetting); err == nil {
-		server.mtproto = service
+	if data != nil {
+		if service, err := mtproto.New(data.DB(), cfg.JWTSecret, server.proxySetting); err == nil {
+			server.mtproto = service
+		}
 	}
 	return server
 }

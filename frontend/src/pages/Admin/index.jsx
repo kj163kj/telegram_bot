@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, ClipboardList, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, PlugZap, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Terminal, Trash2, UserCog, UserRound, Users } from 'lucide-react'
+import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, ClipboardList, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, PlugZap, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Smartphone, Terminal, Trash2, UserCog, UserRound, Users, UserX } from 'lucide-react'
 import { adminApi, cancelAdminReads } from '../../api.js'
 import Login from './Login.jsx'
 import Dashboard from './Dashboard.jsx'
@@ -15,6 +15,7 @@ import UserManager from './UserManager.jsx'
 import ScheduledRestrictionManager from './ScheduledRestrictionManager.jsx'
 import ProfileManager from './ProfileManager.jsx'
 import LeaveSettingsManager from './LeaveSettingsManager.jsx'
+import DeletedCleanupManager from './DeletedCleanupManager.jsx'
 import MessageControlManager from './MessageControlManager.jsx'
 import BulkSettings from './BulkSettings.jsx'
 import useDraftProtection from './useDraftProtection.js'
@@ -37,7 +38,8 @@ const groupFeatures = [
   { key: 'spam_filter', label: 'AI识别', description: '识别广告、骚扰及其他违规信息', icon: BrainCircuit },
   { key: 'bot_admins', label: '群组管理员', description: '配置群级通知接收人', icon: UserCog },
   { key: 'rules', label: '入群相关设置', description: '配置当前群验证流程', icon: ShieldCheck },
-  { key: 'leave_settings', label: '退群相关设置', description: '退群提醒与重新入群限制', icon: LogOut }
+  { key: 'leave_settings', label: '退群相关设置', description: '退群提醒与重新入群限制', icon: LogOut },
+  { key: 'deleted_cleanup', label: '注销账号清理', description: '定期清除已注销的账号', icon: UserX }
 ]
 
 const rootSections = [
@@ -54,7 +56,8 @@ const settingsFeatures = [
   { key: 'self_delete', label: '自删功能', description: '机器人消息定时删除', icon: Trash2 },
   { key: 'group_guard', label: '防拉群', description: '新群加入与超级管理员审批', icon: ShieldAlert },
   { key: 'captcha', label: '人机验证', description: 'Turnstile / reCAPTCHA / hCaptcha', icon: ShieldCheck },
-  { key: 'ai_models', label: 'AI模型', description: 'OpenAI / Anthropic', icon: BrainCircuit }
+  { key: 'ai_models', label: 'AI模型', description: 'OpenAI / Anthropic', icon: BrainCircuit },
+  { key: 'mtproto', label: '清理账号', description: '注销账号清理用的 Telegram 账号', icon: Smartphone }
 ]
 
 const GROUP_ORDER_KEY = 'admin_group_order_v1'
@@ -568,6 +571,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
             {rootSection === 'groups' && feature === 'spam_filter' && <SpamFilterManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'bot_admins' && <GroupBotAdminsManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'leave_settings' && <LeaveSettingsManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'deleted_cleanup' && <DeletedCleanupManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'rules' && (
               <GroupManager
                 key={chatId}
@@ -656,6 +660,7 @@ function featureSubtitle(feature, group) {
     spam_filter: `使用 AI 识别 ${name} 的广告、诈骗、博彩等骚扰内容，并按类型处罚。`,
     bot_admins: `维护 ${name} 的群级 Bot 管理员，供 AI 识别和后续功能发送人工确认通知。`,
     leave_settings: `配置 ${name} 的主动退群提醒，以及退群后的临时或永久封禁规则。`,
+    deleted_cleanup: `定期清除 ${name} 已移除用户列表和成员中已注销的 Telegram 账号。`,
     rules: `配置 ${name} 的验证模式、冷却时间、须知和群内提示。`
   }[feature] || name
 }
@@ -669,6 +674,7 @@ function settingsSubtitle(feature) {
     self_delete: '最高优先级的全局消息自删规则，机器人发送后按设定时间删除。',
     group_guard: '限制 Bot 被添加到新群，并由超级管理员在私聊或后台处理待审批群组。',
     captcha: '选择人机验证服务并填写密钥。保存前需要用新配置完成一次验证，通过后才会用于入群申请。',
-    ai_models: '审核模型与调用限额'
+    ai_models: '审核模型与调用限额',
+    mtproto: '登录用于清理注销账号的 Telegram 用户账号，设备显示为 iPad。'
   }[feature] || '修改跨群安全配置，所有群即时读取数据库配置。'
 }

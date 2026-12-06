@@ -3,7 +3,6 @@ package mtproto
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -19,10 +18,13 @@ import (
 	"telegram-verify/go-backend/internal/store"
 )
 
-// groupAPI is the part of the Telegram API the account uses: it only reads
-// a group's lists. *tg.Client implements it; tests use a fake.
+// groupAPI is the part of the Telegram API the account uses. It only reads:
+// a group's lists for the cleanup, and a member's messages for /dban.
+// *tg.Client implements it; tests use a fake.
 type groupAPI interface {
 	ChannelsGetParticipants(ctx context.Context, request *tg.ChannelsGetParticipantsRequest) (tg.ChannelsChannelParticipantsClass, error)
+	ChannelsGetMessages(ctx context.Context, request *tg.ChannelsGetMessagesRequest) (tg.MessagesMessagesClass, error)
+	MessagesSearch(ctx context.Context, request *tg.MessagesSearchRequest) (tg.MessagesMessagesClass, error)
 }
 
 // Remover carries out the removals through the bot (Bot API), so the user
@@ -80,46 +82,66 @@ type listed struct {
 	admin bool
 }
 
-// cleanGroup clears deleted accounts out of a supergroup. The account reads
-// the removed users and the members; the remover lifts the ban of deleted
-// removed users and removes deleted members. Each removal is passed to
-// record. A failure about one user is recorded and the cleanup goes on.
-func cleanGroup(ctx context.Context, api groupAPI, channel tg.InputChannelClass, chatID int64, remover Remover, record func(action) error) (outcome, error) {
-	var result outcome
+// listing is what the account found in one group: the deleted accounts in
+// its removed users list and among its members (administrators excluded).
+type listing struct {
+	chatID                         int64
+	removedChecked, membersChecked int
+	removed, members               []int64
+	err                            error
+}
+
+// listDeleted reads a supergroup's removed users and members and keeps the
+// deleted accounts. Each list is read in full before anything changes it:
+// removals shift the paging offsets.
+func listDeleted(ctx context.Context, api groupAPI, channel tg.InputChannelClass) (listing, error) {
+	var result listing
 	removed, err := listParticipants(ctx, api, channel, &tg.ChannelParticipantsKicked{})
 	if err != nil {
 		return result, err
 	}
-	result.RemovedChecked = len(removed)
+	result.removedChecked = len(removed)
 	for _, item := range removed {
-		if !item.user.Deleted {
-			continue
-		}
-		if err := sleep(ctx, actionPause); err != nil {
-			return result, err
-		}
-		err := remover.Unban(ctx, chatID, item.user.ID)
-		if err := settle(record, action{item.user.ID, ActionUnban, err}); err != nil {
-			return result, err
-		}
-		if err == nil {
-			result.Unbanned++
+		if item.user.Deleted {
+			result.removed = append(result.removed, item.user.ID)
 		}
 	}
 	members, err := listParticipants(ctx, api, channel, &tg.ChannelParticipantsRecent{})
 	if err != nil {
 		return result, err
 	}
-	result.MembersChecked = len(members)
+	result.membersChecked = len(members)
 	for _, item := range members {
-		if !item.user.Deleted || item.admin {
-			continue
+		if item.user.Deleted && !item.admin {
+			result.members = append(result.members, item.user.ID)
 		}
+	}
+	return result, nil
+}
+
+// removeDeleted has the bot lift the ban of the deleted removed users and
+// remove the deleted members the account found. Each removal is passed to
+// record. A failure about one user is recorded and the cleanup goes on.
+func removeDeleted(ctx context.Context, found listing, remover Remover, record func(action) error) (outcome, error) {
+	result := outcome{RemovedChecked: found.removedChecked, MembersChecked: found.membersChecked}
+	for _, userID := range found.removed {
 		if err := sleep(ctx, actionPause); err != nil {
 			return result, err
 		}
-		err := remover.Kick(ctx, chatID, item.user.ID)
-		if err := settle(record, action{item.user.ID, ActionKick, err}); err != nil {
+		err := remover.Unban(ctx, found.chatID, userID)
+		if err := settle(record, action{userID, ActionUnban, err}); err != nil {
+			return result, err
+		}
+		if err == nil {
+			result.Unbanned++
+		}
+	}
+	for _, userID := range found.members {
+		if err := sleep(ctx, actionPause); err != nil {
+			return result, err
+		}
+		err := remover.Kick(ctx, found.chatID, userID)
+		if err := settle(record, action{userID, ActionKick, err}); err != nil {
 			return result, err
 		}
 		if err == nil {
@@ -208,11 +230,11 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// cleanupConn connects the account and runs fn with the API and the
+// accountConn connects the account and runs fn with the API and the
 // supergroups the account belongs to (channel ID -> access hash).
-type cleanupConn func(ctx context.Context, account Account, fn func(ctx context.Context, api groupAPI, channels map[int64]int64) error) error
+type accountConn func(ctx context.Context, account Account, fn func(ctx context.Context, api groupAPI, channels map[int64]int64) error) error
 
-func (s *Service) connectForCleanup(ctx context.Context, account Account, fn func(context.Context, groupAPI, map[int64]int64) error) error {
+func (s *Service) connectAccount(ctx context.Context, account Account, fn func(context.Context, groupAPI, map[int64]int64) error) error {
 	return s.dial(ctx, account, func(ctx context.Context, client *telegram.Client) error {
 		channels, err := dialogChannels(ctx, client.API())
 		if err != nil {
@@ -242,41 +264,133 @@ func dialogChannels(ctx context.Context, api *tg.Client) (map[int64]int64, error
 }
 
 // RunDue cleans every group whose cleanup is due. It returns at once when
-// no group is due, the account is not logged in, or it is busy.
+// no group is due, the account is not logged in, or it is busy. The account
+// is held only while it reads the lists; the bot's removals follow after it
+// is released, so a /dban history lookup does not wait for them.
 func (s *Service) RunDue(ctx context.Context, data *store.Store, remover Remover) error {
 	due, err := s.dueGroups(ctx, data)
 	if err != nil || len(due) == 0 {
 		return err
 	}
+	runCtx, cancel := context.WithTimeout(ctx, runTimeout)
+	defer cancel()
+	found, err := s.listDue(runCtx, due)
+	if err != nil || found == nil {
+		return err
+	}
+	for _, group := range found {
+		if err := s.finishGroup(runCtx, group, remover); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// listDue reads every due group's lists under the account lock. A nil
+// result means the account is busy or not logged in.
+func (s *Service) listDue(ctx context.Context, due []int64) ([]listing, error) {
 	release, err := s.lock(ctx, 0)
 	if errors.Is(err, ErrBusy) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer release()
 	account, err := s.store.load(ctx)
 	if err != nil || account.Status != StatusActive {
-		return err
+		return nil, err
 	}
-	runCtx, cancel := context.WithTimeout(ctx, runTimeout)
-	defer cancel()
-	err = s.cleanupConn(runCtx, account, func(ctx context.Context, api groupAPI, channels map[int64]int64) error {
+	var found []listing
+	err = s.accountConn(ctx, account, func(ctx context.Context, api groupAPI, channels map[int64]int64) error {
 		for _, chatID := range due {
-			if err := s.cleanChat(ctx, api, channels, chatID, remover); err != nil {
+			if _, err := s.db.ExecContext(ctx, `INSERT INTO deleted_cleanup_runs (chat_id,started_at,status) VALUES (?,UTC_TIMESTAMP(),'running')
+ON DUPLICATE KEY UPDATE started_at=UTC_TIMESTAMP(),status='running',requested_at=NULL`, chatID); err != nil {
 				return err
 			}
+			group := listing{chatID: chatID}
+			channel, err := channelOf(chatID, channels)
+			if err == nil {
+				group, err = listDeleted(ctx, api, channel)
+				group.chatID = chatID
+			}
+			// Telegram limits, a lost login or a lost connection stop the run;
+			// anything else concerns this group only.
+			if _, flood := tgerr.AsFloodWait(err); flood || auth.IsUnauthorized(err) || ctx.Err() != nil {
+				found = append(found, listing{chatID: chatID, err: err})
+				return err
+			}
+			group.err = err
+			found = append(found, group)
 		}
 		return nil
 	})
 	if auth.IsUnauthorized(err) {
-		return s.store.signedOut(ctx, "Telegram 用户账号的登录已失效（可能已在其他设备上被移除），请在总设置中重新登录")
+		return found, s.store.signedOut(ctx, "Telegram 用户账号的登录已失效（可能已在其他设备上被移除），请在总设置中重新登录")
 	}
 	if err != nil {
 		s.store.fail(ctx, describe(err))
+		// Groups listed before the failure are still cleaned; the one that
+		// failed is recorded as failed.
+		if len(found) == 0 || found[len(found)-1].err == nil {
+			return found, err
+		}
 	}
-	return err
+	return found, nil
+}
+
+// channelOf turns a supergroup's chat ID (-100 followed by the channel ID)
+// into the channel the account knows, if it is in the group.
+func channelOf(chatID int64, channels map[int64]int64) (*tg.InputChannel, error) {
+	channelID := -chatID - 1_000_000_000_000
+	if channelID <= 0 {
+		return nil, ErrHistoryUnavailable{"只有超级群可以使用"}
+	}
+	accessHash, ok := channels[channelID]
+	if !ok {
+		return nil, ErrHistoryUnavailable{"Telegram 用户账号不在这个群里，请把它拉进群并设为管理员（查看已移除用户需要管理员身份）"}
+	}
+	return &tg.InputChannel{ChannelID: channelID, AccessHash: accessHash}, nil
+}
+
+// finishGroup has the bot remove what was found in one group and records
+// the run. It returns an error only when the run cannot go on.
+func (s *Service) finishGroup(ctx context.Context, found listing, remover Remover) error {
+	finish := func(result outcome, failure error) error {
+		status, detail := "done", any(nil)
+		if failure != nil {
+			status, detail = "failed", truncate(describe(failure), 2000)
+		}
+		_, err := s.db.ExecContext(ctx, "UPDATE deleted_cleanup_runs SET finished_at=UTC_TIMESTAMP(),status=?,removed_checked=?,members_checked=?,unbanned=?,kicked=?,last_error=? WHERE chat_id=?",
+			status, result.RemovedChecked, result.MembersChecked, result.Unbanned, result.Kicked, detail, found.chatID)
+		return err
+	}
+	if found.err != nil {
+		return finish(outcome{RemovedChecked: found.removedChecked, MembersChecked: found.membersChecked}, found.err)
+	}
+	record := func(item action) error {
+		status, detail := "done", any(nil)
+		if item.Err != nil {
+			status, detail = "failed", truncate(describe(item.Err), 2000)
+		}
+		_, err := s.db.ExecContext(ctx, "INSERT INTO deleted_account_cleanups (chat_id,user_id,action,status,error) VALUES (?,?,?,?,?)", found.chatID, item.UserID, item.Kind, status, detail)
+		return err
+	}
+	result, err := removeDeleted(ctx, found, remover, record)
+	if finishErr := finish(result, err); finishErr != nil {
+		return finishErr
+	}
+	if err == nil {
+		slog.Info("deleted account cleanup finished", "chat_id", found.chatID, "unbanned", result.Unbanned, "kicked", result.Kicked)
+		return nil
+	}
+	// The bot's missing rights in one group do not stop the others; its rate
+	// limits or a lost connection stop the run.
+	var run StopRunError
+	if errors.As(err, &run) || ctx.Err() != nil {
+		return err
+	}
+	return nil
 }
 
 // dueGroups lists the enabled groups with the cleanup on whose next run is
@@ -328,60 +442,6 @@ FROM `+"`groups`"+` g LEFT JOIN deleted_cleanup_runs r ON r.chat_id=g.chat_id WH
 		}
 	}
 	return due, nil
-}
-
-// cleanChat runs one group's cleanup and records it. It returns an error
-// only when the run cannot go on (Telegram limits or a lost login).
-func (s *Service) cleanChat(ctx context.Context, api groupAPI, channels map[int64]int64, chatID int64, remover Remover) error {
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO deleted_cleanup_runs (chat_id,started_at,status) VALUES (?,UTC_TIMESTAMP(),'running')
-ON DUPLICATE KEY UPDATE started_at=UTC_TIMESTAMP(),status='running',requested_at=NULL`, chatID); err != nil {
-		return err
-	}
-	finish := func(result outcome, failure error) error {
-		status, detail := "done", any(nil)
-		if failure != nil {
-			status, detail = "failed", truncate(describe(failure), 2000)
-		}
-		_, err := s.db.ExecContext(ctx, "UPDATE deleted_cleanup_runs SET finished_at=UTC_TIMESTAMP(),status=?,removed_checked=?,members_checked=?,unbanned=?,kicked=?,last_error=? WHERE chat_id=?",
-			status, result.RemovedChecked, result.MembersChecked, result.Unbanned, result.Kicked, detail, chatID)
-		return err
-	}
-	// Supergroup IDs are -100 followed by the channel ID.
-	channelID := -chatID - 1_000_000_000_000
-	if channelID <= 0 {
-		return finish(outcome{}, errors.New("只有超级群可以清理"))
-	}
-	accessHash, ok := channels[channelID]
-	if !ok {
-		return finish(outcome{}, errors.New("Telegram 用户账号不在这个群里，请把它拉进群并设为管理员（查看已移除用户需要管理员身份）"))
-	}
-	record := func(item action) error {
-		status, detail := "done", any(nil)
-		if item.Err != nil {
-			status, detail = "failed", truncate(describe(item.Err), 2000)
-		}
-		_, err := s.db.ExecContext(ctx, "INSERT INTO deleted_account_cleanups (chat_id,user_id,action,status,error) VALUES (?,?,?,?,?)", chatID, item.UserID, item.Kind, status, detail)
-		return err
-	}
-	result, err := cleanGroup(ctx, api, &tg.InputChannel{ChannelID: channelID, AccessHash: accessHash}, chatID, remover, record)
-	if finishErr := finish(result, err); finishErr != nil {
-		return finishErr
-	}
-	if err == nil {
-		slog.Info("deleted account cleanup finished", "chat_id", chatID, "unbanned", result.Unbanned, "kicked", result.Kicked)
-		return nil
-	}
-	// One group's missing rights do not stop the others. Telegram limits, a
-	// lost login or a lost connection stop the run.
-	var run StopRunError
-	if _, flood := tgerr.AsFloodWait(err); flood || errors.As(err, &run) || auth.IsUnauthorized(err) || ctx.Err() != nil {
-		return err
-	}
-	var group StopGroupError
-	if _, rpc := tgerr.As(err); !rpc && !errors.As(err, &group) {
-		return fmt.Errorf("deleted account cleanup of %d: %w", chatID, err)
-	}
-	return nil
 }
 
 func truthy(value string) bool {

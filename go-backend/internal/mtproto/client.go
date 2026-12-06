@@ -31,8 +31,9 @@ type Service struct {
 	store *accountStore
 	// proxyURL returns the configured Telegram proxy (telegram_proxy_url).
 	proxyURL func(context.Context) (string, error)
-	// cleanupConn connects the account for a cleanup; tests replace it.
-	cleanupConn cleanupConn
+	// accountConn connects the account for a cleanup or a history lookup;
+	// tests replace it.
+	accountConn accountConn
 }
 
 // New builds the service. secret is JWT_SECRET, which keys the encryption
@@ -43,7 +44,7 @@ func New(db *database.DB, secret string, proxyURL func(context.Context) (string,
 		return nil, err
 	}
 	service := &Service{db: db, store: s, proxyURL: proxyURL}
-	service.cleanupConn = service.connectForCleanup
+	service.accountConn = service.connectAccount
 	return service, nil
 }
 

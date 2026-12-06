@@ -52,6 +52,25 @@ func (g *fakeGroup) ChannelsGetParticipants(ctx context.Context, request *tg.Cha
 	return page, nil
 }
 
+func (g *fakeGroup) ChannelsGetMessages(context.Context, *tg.ChannelsGetMessagesRequest) (tg.MessagesMessagesClass, error) {
+	return nil, errors.New("not used by the cleanup")
+}
+
+func (g *fakeGroup) MessagesSearch(context.Context, *tg.MessagesSearchRequest) (tg.MessagesMessagesClass, error) {
+	return nil, errors.New("not used by the cleanup")
+}
+
+// cleanGroup runs both halves of a group's cleanup, as RunDue does: the
+// account lists, then the bot removes.
+func cleanGroup(ctx context.Context, api groupAPI, channel tg.InputChannelClass, chatID int64, remover Remover, record func(action) error) (outcome, error) {
+	found, err := listDeleted(ctx, api, channel)
+	if err != nil {
+		return outcome{RemovedChecked: found.removedChecked, MembersChecked: found.membersChecked}, err
+	}
+	found.chatID = chatID
+	return removeDeleted(ctx, found, remover, record)
+}
+
 // fakeRemover stands for the bot: it records each removal it is asked for.
 type fakeRemover struct {
 	calls []removal

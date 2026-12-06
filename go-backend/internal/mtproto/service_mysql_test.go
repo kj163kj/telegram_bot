@@ -136,7 +136,7 @@ func TestMySQLRunDueCleansDueGroupsOnly(t *testing.T) {
 	group.members = []fakeMember{person(3, true)}
 	remover := &fakeRemover{}
 	connections := 0
-	service.cleanupConn = func(ctx context.Context, account Account, fn func(context.Context, groupAPI, map[int64]int64) error) error {
+	service.accountConn = func(ctx context.Context, account Account, fn func(context.Context, groupAPI, map[int64]int64) error) error {
 		connections++
 		return fn(ctx, group, map[int64]int64{9701001: 1, 9701002: 2, 9701003: 3, 9701005: 5})
 	}
@@ -202,7 +202,7 @@ func TestMySQLRunDueCleansDueGroupsOnly(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "UPDATE deleted_cleanup_runs SET requested_at=UTC_TIMESTAMP() WHERE chat_id=?", due); err != nil {
 		t.Fatal(err)
 	}
-	service.cleanupConn = func(context.Context, Account, func(context.Context, groupAPI, map[int64]int64) error) error {
+	service.accountConn = func(context.Context, Account, func(context.Context, groupAPI, map[int64]int64) error) error {
 		return tgerr.New(401, "AUTH_KEY_UNREGISTERED")
 	}
 	if err := service.RunDue(ctx, data, remover); err != nil {
@@ -229,4 +229,57 @@ func TestMySQLRunDueCleansDueGroupsOnly(t *testing.T) {
 		t.Fatalf("sign-in without a code request: %v", err)
 	}
 	_ = tg.InputChannel{}
+}
+
+func TestMySQLUserMessagesNeedsTheAccountInTheGroup(t *testing.T) {
+	ctx, db, _, service := mysqlService(t)
+	if _, err := db.ExecContext(ctx, "DELETE FROM mtproto_account"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.ExecContext(ctx, "DELETE FROM mtproto_account") })
+	const chatID = int64(-1000009706001)
+	history := newHistory(12)
+	connections := 0
+	service.accountConn = func(ctx context.Context, account Account, fn func(context.Context, groupAPI, map[int64]int64) error) error {
+		connections++
+		return fn(ctx, history, map[int64]int64{9706001: 1})
+	}
+	var unavailable ErrHistoryUnavailable
+	if _, err := service.UserMessages(ctx, chatID, 77, 120, 5); !errors.As(err, &unavailable) || connections != 0 {
+		t.Fatalf("not logged in: %v connections %d", err, connections)
+	}
+	if active, err := service.Active(ctx); err != nil || active {
+		t.Fatalf("active before login: %v %v", active, err)
+	}
+	if err := service.store.begin(ctx, 1, "0123456789abcdef0123456789abcdef", "+8613800000000"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.store.activate(ctx, 42, "Cleaner"); err != nil {
+		t.Fatal(err)
+	}
+	if active, err := service.Active(ctx); err != nil || !active {
+		t.Fatalf("active after login: %v %v", active, err)
+	}
+	ids, err := service.UserMessages(ctx, chatID, 77, 120, 5)
+	if err != nil || len(ids) != 5 || ids[0] != 120 {
+		t.Fatalf("latest 5: %v err %v", ids, err)
+	}
+	if ids, err := service.UserMessages(ctx, chatID, 77, 120, 0); err != nil || len(ids) != 12 {
+		t.Fatalf("all: %d err %v", len(ids), err)
+	}
+	if _, err := service.UserMessages(ctx, -1000009706002, 77, 120, 0); !errors.As(err, &unavailable) {
+		t.Fatalf("a group the account is not in: %v", err)
+	}
+	// Busy with a cleanup: the lookup waits, then reports it.
+	release, err := service.lock(ctx, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	_, err = service.UserMessages(waitCtx, chatID, 77, 120, 5)
+	cancel()
+	release()
+	if err == nil {
+		t.Fatal("a lookup ran while the account was in use")
+	}
 }

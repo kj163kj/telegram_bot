@@ -1,6 +1,37 @@
-# Production Release: 2026-12-04
+# Production Release: 2026-12-06
 
-## Latest Release: hCaptcha Verification Fix
+## Latest Release: Verified Captcha Configuration Changes
+
+Application revision: `a7c4af41441d5ca44f4acb316a0e18d72ff41816` for API, bot
+and frontend. Cutover at `2026-12-06T06:33:12Z` (14:33:12 Asia/Shanghai) at
+the owner's request; previous revision `e2bc473` for all three.
+
+- Changing the captcha provider, keys, reCAPTCHA action or minimum score in
+  总设置 → 人机验证 is saved only after a captcha answer made with the new
+  configuration passes the same checks as a join request. The captcha
+  widget is shared by the join page and the settings sheet.
+- Rejections logged since e2bc473 show why hCaptcha still failed: 163
+  answers with success and no error codes, all with hostname `091014.xyz`
+  for the site `tgbot.091014.xyz`; the exact hostname check rejected every
+  one (no join request passed, 272 declined). Fixed in `6150e4b`, not part
+  of this release.
+- No database change; schema stays at 47; production `.env` unchanged.
+  Preflight, image build (18 Go test packages, no failure) and rehearsal on
+  a disposable MySQL 8.4.6 passed. Live state before and after cutover:
+  reviews (93), models (1), actions (74031), unresolved actions (238),
+  failed updates (156), failed deletions (0); schema `569 1174271036056`.
+- Cutover took 15 seconds; all services healthy with zero restarts and no
+  error entries. Public checks: frontend, `/admin` and `/api/health` 200,
+  anonymous admin, anonymous settings write and unsigned webhook 401,
+  upload directory 404; the four served JS/CSS assets match the container.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/47616194523 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261205-a7c4af4`.
+- Rollback (images, source and markers):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261205-a7c4af4/rollback.sh`.
+
+
+## Previous Release: hCaptcha Verification Fix
 
 Application revision: `e2bc473150e4f218903cd76aef5f8bc0d9c5ba34` for API, bot
 and frontend. Cutover at `2026-12-04T12:58:36Z` (20:58:36 Asia/Shanghai) at

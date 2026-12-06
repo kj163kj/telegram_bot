@@ -22,6 +22,7 @@ import (
 	"telegram-verify/go-backend/internal/auth"
 	"telegram-verify/go-backend/internal/cache"
 	"telegram-verify/go-backend/internal/config"
+	"telegram-verify/go-backend/internal/mtproto"
 	"telegram-verify/go-backend/internal/store"
 	"telegram-verify/go-backend/internal/telegram"
 	webutil "telegram-verify/go-backend/internal/web"
@@ -42,11 +43,15 @@ type Server struct {
 	quizMu           sync.Mutex
 	quizIPAttempts   map[string]quizIPWindow
 	quizUserAttempts map[string]loginWindow
+
+	// mtproto is the user account for the deleted account cleanup; nil
+	// without JWT_SECRET, which keys its encryption.
+	mtproto *mtproto.Service
 }
 
 func New(cfg config.Config, data *store.Store) *Server {
 	authService := auth.New(cfg.JWTSecret, data)
-	return &Server{
+	server := &Server{
 		cfg:      cfg,
 		store:    data,
 		auth:     authService,
@@ -63,6 +68,10 @@ func New(cfg config.Config, data *store.Store) *Server {
 		},
 		captchaSeen: cache.NewTTL[string, bool](24 * time.Hour),
 	}
+	if service, err := mtproto.New(data.DB(), cfg.JWTSecret, server.proxySetting); err == nil {
+		server.mtproto = service
+	}
+	return server
 }
 
 func (s *Server) Handler() http.Handler {
@@ -196,6 +205,13 @@ func (s *Server) protectedAdminRoutes(router chi.Router) {
 	router.Get("/groups/{chatID}/settings", s.getGroupSettings)
 	router.Put("/groups/{chatID}/settings", s.saveGroupSettings)
 	router.Patch("/groups/{chatID}/status", s.setGroupStatus)
+	router.Get("/groups/{chatID}/deleted-cleanup", s.deletedCleanupOverview)
+	router.Post("/groups/{chatID}/deleted-cleanup/run", s.runDeletedCleanup)
+	router.Get("/mtproto", s.mtprotoAccount)
+	router.Post("/mtproto/code", s.mtprotoSendCode)
+	router.Post("/mtproto/sign-in", s.mtprotoSignIn)
+	router.Post("/mtproto/password", s.mtprotoPassword)
+	router.Post("/mtproto/logout", s.mtprotoLogout)
 	s.registerQuestionRoutes(router)
 	s.registerRuleRoutes(router)
 	s.reviewRoutes(router)

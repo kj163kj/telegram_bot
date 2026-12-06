@@ -25,6 +25,7 @@ import (
 	"telegram-verify/go-backend/internal/groupguard"
 	"telegram-verify/go-backend/internal/migrate"
 	"telegram-verify/go-backend/internal/safehttp"
+	"telegram-verify/go-backend/internal/mtproto"
 	"telegram-verify/go-backend/internal/store"
 	"telegram-verify/go-backend/internal/telegram"
 )
@@ -49,6 +50,8 @@ type Runtime struct {
 	groupTouchMu        sync.Mutex
 	groupTouches        map[int64]time.Time
 	identity            botIdentity
+	// mtproto cleans deleted accounts out of groups; nil without JWT_SECRET.
+	mtproto *mtproto.Service
 }
 
 func NewRuntime(cfg config.Config, db *database.DB, data *store.Store) *Runtime {
@@ -73,6 +76,11 @@ func NewRuntime(cfg config.Config, db *database.DB, data *store.Store) *Runtime 
 		spamRulesCache:      cache.NewTTL[int64, []map[string]any](cfg.CacheTTL),
 		moderationCache:     cache.NewTTL[int64, map[string]string](cfg.CacheTTL),
 		groupTouches:        map[int64]time.Time{},
+	}
+	if service, err := mtproto.New(db, cfg.JWTSecret, func(ctx context.Context) (string, error) {
+		return data.Setting(ctx, "telegram_proxy_url", "")
+	}); err == nil {
+		runtime.mtproto = service
 	}
 	runtime.queue = NewQueue(db.DB, tg, HandlerFunc(runtime.handle), QueueConfig{
 		ShardCount:      envInt("BOT_SHARDS", 32),
@@ -348,6 +356,14 @@ func (r *Runtime) runTasks(ctx context.Context) {
 	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Minute, "retention", r.retentionMaintenance) })
 	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Minute, "task_backlog", r.taskBacklogMaintenance) })
 	start(func(ctx context.Context) { r.runInterval(ctx, time.Minute, "webhook", r.checkWebhook) })
+	start(func(ctx context.Context) {
+		r.runInterval(ctx, time.Minute, "deleted_account_cleanup", func(ctx context.Context) error {
+			if r.mtproto == nil {
+				return nil
+			}
+			return r.mtproto.RunDue(ctx, r.store)
+		})
+	})
 	start(func(ctx context.Context) { r.runInterval(ctx, 5*time.Second, "warning_recovery", r.recoverWarnings) })
 	start(func(ctx context.Context) {
 		r.runInterval(ctx, 5*time.Second, "review_decisions", r.processReviewDecisions)

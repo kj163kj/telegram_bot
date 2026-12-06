@@ -91,6 +91,15 @@ func (r *Runtime) migrateGroup(ctx context.Context, oldID, newID int64) error {
 				return err
 			}
 		}
+		if _, err := tx.ExecContext(ctx, "UPDATE IGNORE deleted_cleanup_runs SET chat_id=? WHERE chat_id=?", newID, oldID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM deleted_cleanup_runs WHERE chat_id=?", oldID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE deleted_account_cleanups SET chat_id=? WHERE chat_id=?", newID, oldID); err != nil {
+			return err
+		}
 		// Old message IDs cannot authorize deletion in the upgraded group.
 		if _, err := tx.ExecContext(ctx, "UPDATE moderation_reviews SET decision_status='failed',decision_error='群升级后需重新取得消息证据，旧工单不能直接处罚' WHERE chat_id=? AND origin_chat_id IS NOT NULL AND source<>'appeal' AND message_id>0 AND status IN ('pending','in_progress')", newID); err != nil {
 			return err

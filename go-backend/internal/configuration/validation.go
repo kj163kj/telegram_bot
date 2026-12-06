@@ -74,7 +74,7 @@ func validate(values map[string]string, partial bool) error {
 			return fmt.Errorf("invalid %s", key)
 		}
 	}
-	ranges := map[string][2]int64{"quiz_count": {1, 100}, "required_correct_count": {1, 100}, "cooldown_minutes": {1, 43200}, "quiz_expires_minutes": {1, 1440}, "leave_ban_duration_minutes": {0, 43200}, "self_delete_minutes": {1, 2880}}
+	ranges := map[string][2]int64{"quiz_count": {1, 100}, "required_correct_count": {1, 100}, "cooldown_minutes": {1, 43200}, "quiz_expires_minutes": {1, 1440}, "leave_ban_duration_minutes": {0, 43200}, "deleted_cleanup_interval_hours": {1, 720}, "self_delete_minutes": {1, 2880}}
 	for key, bounds := range ranges {
 		if value, ok := values[key]; ok {
 			n, err := strconv.ParseInt(value, 10, 64)

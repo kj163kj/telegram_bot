@@ -336,6 +336,12 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 	if err != nil {
 		return err
 	}
+	return r.sendVerificationInvites(ctx, token, event.Chat, event.From, firstNonZero(event.UserChatID, event.From.ID), settings, expires, cooldownMinutes)
+}
+
+// sendVerificationInvites posts the verification links for a current, still
+// undecided token: privately when privateChatID is set, and in the group.
+func (r *Runtime) sendVerificationInvites(ctx context.Context, token string, chat Chat, from User, privateChatID int64, settings map[string]string, expires, cooldownMinutes int) error {
 	var currentToken string
 	var tokenUsed bool
 	var privateMessageID, groupMessageID int64
@@ -350,13 +356,11 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 	// A successful send whose database write failed can be recovered from the
 	// action ledger without sending a second copy.
 	ctx = actions.WithEvent(ctx, r.db, "verify:"+token+":welcome")
-	site, _ := r.store.Setting(ctx, "site_url", "")
-	verifyURL := strings.TrimRight(site, "/") + "/quiz?token=" + token
-	privateText := render(firstNonEmpty(settings["welcome_message"], defaultWelcomeMessage), templateValues(event.From, event.Chat.Title, nil))
-	privateMarkup := verificationMarkup(verifyURL)
-	privateChatID := firstNonZero(event.UserChatID, event.From.ID)
-	if privateMessageID == 0 {
-		privateSent, privateErr := r.tg.SendMessage(ctx, privateChatID, privateText, map[string]any{"parse_mode": "HTML", "reply_markup": privateMarkup})
+	if privateMessageID == 0 && privateChatID != 0 {
+		site, _ := r.store.Setting(ctx, "site_url", "")
+		verifyURL := strings.TrimRight(site, "/") + "/quiz?token=" + token
+		privateText := render(firstNonEmpty(settings["welcome_message"], defaultWelcomeMessage), templateValues(from, chat.Title, nil))
+		privateSent, privateErr := r.tg.SendMessage(ctx, privateChatID, privateText, map[string]any{"parse_mode": "HTML", "reply_markup": verificationMarkup(verifyURL)})
 		if privateErr == nil {
 			if err := verification.RecordMessage(ctx, r.db, token, "private", privateChatID, telegram.Int64(privateSent["message_id"])); err != nil {
 				return err
@@ -366,12 +370,12 @@ func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest)
 	if groupMessageID > 0 {
 		return nil
 	}
-	groupText := render(firstNonEmpty(settings["group_welcome_message"], defaultGroupWelcomeMessage), templateValues(event.From, event.Chat.Title, map[string]any{"token_expires": fmt.Sprintf("%d 分钟", expires), "cooldown": fmt.Sprintf("%d 分钟", cooldownMinutes)}))
+	groupText := render(firstNonEmpty(settings["group_welcome_message"], defaultGroupWelcomeMessage), templateValues(from, chat.Title, map[string]any{"token_expires": fmt.Sprintf("%d 分钟", expires), "cooldown": fmt.Sprintf("%d 分钟", cooldownMinutes)}))
 	username, _ := r.botUsername(ctx)
-	markup := groupVerificationMarkup(username, token, event.From.ID, event.Chat.ID)
-	sent, sendErr := r.tg.SendMessage(ctx, event.Chat.ID, groupText, map[string]any{"parse_mode": "HTML", "reply_markup": markup})
+	markup := groupVerificationMarkup(username, token, from.ID, chat.ID)
+	sent, sendErr := r.tg.SendMessage(ctx, chat.ID, groupText, map[string]any{"parse_mode": "HTML", "reply_markup": markup})
 	if sendErr == nil {
-		return verification.RecordMessage(ctx, r.db, token, "group", event.Chat.ID, telegram.Int64(sent["message_id"]))
+		return verification.RecordMessage(ctx, r.db, token, "group", chat.ID, telegram.Int64(sent["message_id"]))
 	}
 	return sendErr
 }
@@ -432,6 +436,9 @@ func (r *Runtime) handleChatMember(ctx context.Context, event *ChatMemberEvent) 
 			if err := r.noteJoined(ctx, event.Chat.ID, event.NewChatMember.User.ID, event.Date); err != nil {
 				return err
 			}
+			if err := r.handleDirectJoin(ctx, event); err != nil {
+				return err
+			}
 		}
 		return r.markChannelMembership(ctx, event.NewChatMember.User.ID, event.Chat.ID, event.Chat.Username)
 	}
@@ -486,14 +493,18 @@ func (r *Runtime) handleCallback(ctx context.Context, callback *CallbackQuery) e
 			return err
 		}
 		defer release()
-		var token string
-		if err := r.db.QueryRowContext(ctx, "SELECT token,COALESCE(tg_user_chat_id,user_id),COALESCE(private_message_id,0) FROM quiz_tokens WHERE user_id=? AND chat_id=? AND used=0 AND group_message_id=? ORDER BY created_at DESC LIMIT 1", userID, chatID, callback.Message.MessageID).Scan(&token, &privateChatID, &privateMessageID); err != nil {
+		var token, joinMethod string
+		if err := r.db.QueryRowContext(ctx, "SELECT token,COALESCE(tg_user_chat_id,user_id),COALESCE(private_message_id,0),join_method FROM quiz_tokens WHERE user_id=? AND chat_id=? AND used=0 AND group_message_id=? ORDER BY created_at DESC LIMIT 1", userID, chatID, callback.Message.MessageID).Scan(&token, &privateChatID, &privateMessageID, &joinMethod); err != nil {
 			return nil
 		}
 		if err := verification.Decide(verification.WithManualApproval(ctx), r.db, r.tg, token, "approve"); err != nil {
 			return err
 		}
-		_ = r.tg.AnswerCallback(ctx, callback.ID, "已通过该用户的入群申请", false)
+		answer := "已通过该用户的入群申请"
+		if joinMethod == verification.JoinMethodMute {
+			answer = "已跳过验证并解除该用户的禁言"
+		}
+		_ = r.tg.AnswerCallback(ctx, callback.ID, answer, false)
 		return r.logValues(ctx, "verification", "skip_verify", chatID, &callback.From, map[string]any{
 			"actor_user_id": callback.From.ID, "target_user_id": userID, "action": "approve", "result": "approved",
 		})
@@ -523,11 +534,11 @@ func (r *Runtime) handleVerificationReject(ctx context.Context, callback *Callba
 	}
 	defer release()
 	var userID, chatID, privateChatID, groupMessageID, privateMessageID int64
-	var username, firstName string
+	var username, firstName, joinMethod string
 	err = r.db.QueryRowContext(ctx, `
 SELECT user_id,chat_id,COALESCE(tg_user_chat_id,user_id),
-	       COALESCE(group_message_id,0),COALESCE(private_message_id,0),COALESCE(username,''),COALESCE(first_name,'')
-FROM quiz_tokens WHERE token=? AND used=0`, token).Scan(&userID, &chatID, &privateChatID, &groupMessageID, &privateMessageID, &username, &firstName)
+	       COALESCE(group_message_id,0),COALESCE(private_message_id,0),COALESCE(username,''),COALESCE(first_name,''),join_method
+FROM quiz_tokens WHERE token=? AND used=0`, token).Scan(&userID, &chatID, &privateChatID, &groupMessageID, &privateMessageID, &username, &firstName, &joinMethod)
 	if err == sql.ErrNoRows {
 		_ = r.tg.AnswerCallback(ctx, callback.ID, "该入群申请已处理或已失效", true)
 		return nil
@@ -542,7 +553,11 @@ FROM quiz_tokens WHERE token=? AND used=0`, token).Scan(&userID, &chatID, &priva
 	if err := verification.Decide(ctx, r.db, r.tg, token, "decline"); err != nil {
 		return err
 	}
-	_ = r.tg.AnswerCallback(ctx, callback.ID, "已拒绝该用户的入群申请", false)
+	answer := "已拒绝该用户的入群申请"
+	if joinMethod == verification.JoinMethodMute {
+		answer = "已拒绝该用户，已移出群组并进入冷却期"
+	}
+	_ = r.tg.AnswerCallback(ctx, callback.ID, answer, false)
 	return r.logValues(ctx, "verification", "manual_decline", chatID, &callback.From, map[string]any{
 		"actor_user_id":  callback.From.ID,
 		"target_user_id": userID,

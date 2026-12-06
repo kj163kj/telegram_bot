@@ -186,7 +186,8 @@ func (r *Runtime) expireToken(ctx context.Context, token string) error {
 	if err != nil {
 		return err
 	}
-	if activeMemberStatus(stringValue(member["status"]), boolValue(member["is_member"])) && stringValue(item["decision"]) != "approve" {
+	// A muted member is in the group by design; the timeout still removes them.
+	if stringValue(item["join_method"]) != verification.JoinMethodMute && activeMemberStatus(stringValue(member["status"]), boolValue(member["is_member"])) && stringValue(item["decision"]) != "approve" {
 		_, err = r.db.ExecContext(ctx, "UPDATE quiz_tokens SET used=1,status='already_member' WHERE token=?", token)
 		if err != nil {
 			return err

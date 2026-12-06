@@ -83,7 +83,7 @@ func validate(values map[string]string, partial bool) error {
 			}
 		}
 	}
-	enums := map[string][]string{"captcha_provider": {"turnstile", "recaptcha_v3", "hcaptcha"}, "verification_mode": {"full_quiz", "notice_turnstile", "turnstile_only", "auto_approve"}, "group_guard_mode": {"super_admin_only", "deny_all", "allow_all"}}
+	enums := map[string][]string{"captcha_provider": {"turnstile", "recaptcha_v3", "hcaptcha"}, "verification_mode": {"full_quiz", "notice_turnstile", "turnstile_only", "auto_approve"}, "join_gate_mode": {"join_request", "mute_on_join"}, "group_guard_mode": {"super_admin_only", "deny_all", "allow_all"}}
 	for key, options := range enums {
 		if value, ok := values[key]; ok {
 			valid := false

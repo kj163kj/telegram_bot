@@ -886,7 +886,10 @@ func (r *Runtime) restrict(ctx context.Context, chatID, userID int64, until *tim
 		prior = member
 	}
 	permissions := fullPermissions(false)
-	_, err = r.db.ExecContext(ctx, `INSERT IGNORE INTO member_restriction_snapshots (chat_id,user_id,permissions_json,applied_permissions_json,prior_until) VALUES (?,?,?,?,?)`, chatID, userID, mustJSON(prior), mustJSON(permissions), telegram.Int64(member["until_date"]))
+	// An existing snapshot keeps the earliest prior state. Taking it over from
+	// a pending verification stops that verification's approval from lifting
+	// this mute.
+	_, err = r.db.ExecContext(ctx, `INSERT INTO member_restriction_snapshots (chat_id,user_id,permissions_json,applied_permissions_json,prior_until,source) VALUES (?,?,?,?,?,'moderation') ON DUPLICATE KEY UPDATE source='moderation'`, chatID, userID, mustJSON(prior), mustJSON(permissions), telegram.Int64(member["until_date"]))
 	if err != nil {
 		return err
 	}

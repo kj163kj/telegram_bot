@@ -124,11 +124,17 @@ type ChatMember struct {
 }
 
 type ChatMemberEvent struct {
-	Chat          Chat       `json:"chat"`
-	From          User       `json:"from"`
-	Date          int64      `json:"date"`
-	OldChatMember ChatMember `json:"old_chat_member"`
-	NewChatMember ChatMember `json:"new_chat_member"`
+	Chat           Chat            `json:"chat"`
+	From           User            `json:"from"`
+	Date           int64           `json:"date"`
+	OldChatMember  ChatMember      `json:"old_chat_member"`
+	NewChatMember  ChatMember      `json:"new_chat_member"`
+	InviteLink     *ChatInviteLink `json:"invite_link"`
+	ViaJoinRequest bool            `json:"via_join_request"`
+}
+
+type ChatInviteLink struct {
+	CreatesJoinRequest bool `json:"creates_join_request"`
 }
 
 type CallbackQuery struct {

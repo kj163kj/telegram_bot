@@ -257,6 +257,14 @@ func (s *Server) initialSetup(w http.ResponseWriter, r *http.Request) {
 			delete(values, key)
 		}
 	}
+	if settings["setup_completed"] == "1" {
+		// Once set up, a working captcha configuration only changes in the
+		// settings page, which proves the new one with a real captcha answer.
+		if current, _, changed := s.captchaChange(settings, values); changed && current.usable() {
+			webutil.Detail(w, http.StatusBadRequest, "初始化已完成，请在「总设置 → 人机验证」中修改人机验证配置，保存前需要用新配置完成一次验证")
+			return
+		}
+	}
 	if values["bot_token"] == "" && settings["bot_token"] == "" {
 		webutil.Detail(w, http.StatusBadRequest, "Bot Token is required")
 		return

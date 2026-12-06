@@ -132,11 +132,13 @@ async function loadSettings(path, signal) {
   return values
 }
 
-async function saveSettings(path, values, inherit = []) {
+// `extra` adds fields to the request, such as the captcha answer that proves a
+// new captcha configuration.
+async function saveSettings(path, values, inherit = [], extra = {}) {
   const baseline = values[settingsSnapshot]
   if (!baseline || baseline.path !== path || !Number.isSafeInteger(values._version)) throw new Error('配置尚未加载，请刷新后重试')
   const patch = Object.fromEntries(Object.entries(values).filter(([key, value]) => !key.startsWith('_') && key !== 'has_secret' && baseline.values[key] !== value))
-  const result = await request(path, { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ values: patch, expected_version: values._version, inherit }) })
+  const result = await request(path, { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ values: patch, expected_version: values._version, inherit, ...extra }) })
   values._version = result.version
   for (const key of Object.keys(patch)) {
     if (values._overrides) values._overrides = { ...values._overrides, [key]: true }
@@ -317,7 +319,7 @@ export const adminApi = {
     headers: authHeaders()
   }),
   settings: (signal) => loadSettings('/api/admin/settings', signal),
-  saveSettings: (values) => saveSettings('/api/admin/settings', values),
+  saveSettings: (values, extra) => saveSettings('/api/admin/settings', values, [], extra),
   groupGuard: () => request('/api/admin/group-guard', { headers: authHeaders() }),
   keywordPreview: (payload) => request('/api/admin/keyword-preview', {method:'POST', headers:authHeaders(), body:JSON.stringify(payload)}),
   reviews: (chatId = 0, status = 'pending', signal, page = 1) => request(`/api/admin/reviews?chat_id=${encodeURIComponent(chatId)}&status=${encodeURIComponent(status)}&page=${page}&page_size=20`, { headers: authHeaders(), signal }),

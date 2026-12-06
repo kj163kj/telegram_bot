@@ -54,6 +54,11 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	var payload struct {
 		Values          map[string]any `json:"values"`
 		ExpectedVersion *int64         `json:"expected_version"`
+		// A captcha answer made with the new configuration; required when
+		// the patch changes how join requests are verified.
+		CaptchaVerification struct {
+			Token string `json:"token"`
+		} `json:"captcha_verification"`
 	}
 	if !decode(w, r, &payload) {
 		return
@@ -82,6 +87,19 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if err := s.validateChannelPatch(r.Context(), nil, values, nil); err != nil {
 		webutil.Detail(w, 400, err.Error())
 		return
+	}
+	if touchesCaptchaSettings(values) {
+		// The version check below rejects the write if these settings
+		// change before it.
+		stored, err := s.store.Settings(r.Context())
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		if message := s.verifyCaptchaChange(r, stored, values, payload.CaptchaVerification.Token); message != "" {
+			webutil.Detail(w, http.StatusBadRequest, message)
+			return
+		}
 	}
 	version, err := s.store.UpdateSettingsAtVersion(r.Context(), values, payload.ExpectedVersion)
 	if err != nil {

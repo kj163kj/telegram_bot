@@ -3,6 +3,7 @@ import { Bot, BrainCircuit, ChevronRight, Globe2, Image, KeyRound, Palette, Plus
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import GroupGuardSettings from './GroupGuardSettings.jsx'
+import CaptchaConfigSheet from './CaptchaConfigSheet.jsx'
 import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
 const fields = {
@@ -184,7 +185,7 @@ const sectionCopy = {
   },
   captcha: {
     title: '人机验证',
-    subtitle: '先选择验证码供应商，再填写该供应商需要的密钥。'
+    subtitle: '选择验证码供应商并填写密钥。保存前需要用新配置完成一次验证，通过后才会用于入群申请。'
   },
   ai_models: {
     title: 'AI模型',
@@ -195,6 +196,7 @@ const sectionCopy = {
 export default function Settings({ section = 'system', onAppearanceChange }) {
   const [values, setValues] = useState({})
   const [editor, setEditor] = useState(null)
+  const [captchaEditor, setCaptchaEditor] = useState(false)
   const [selectedProvider, setSelectedProvider] = useState('turnstile')
   const [uploading, setUploading] = useState('')
   const [error, setError] = useState('')
@@ -214,16 +216,23 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
   useEffect(() => {
     setError('')
     setEditor(null)
+    setCaptchaEditor(false)
   }, [currentSection])
 
   const activeProvider = useMemo(() => (
     captchaProviders.find((item) => item.value === selectedProvider) || captchaProviders[0]
   ), [selectedProvider])
 
-  async function saveSettings(next) {
+  async function saveSettings(next, extra) {
     setError('')
-    await adminApi.saveSettings(next)
+    await adminApi.saveSettings(next, extra)
     setValues(next)
+  }
+
+  // The server saves a new captcha configuration only with an answer that
+  // passes when checked against it.
+  async function saveCaptchaConfig(patch, responseToken) {
+    await saveSettings({ ...values, ...patch }, { captcha_verification: { token: responseToken } })
   }
 
   async function saveValue(value) {
@@ -262,11 +271,9 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
     }
   }
 
-  async function chooseProvider(provider) {
-    if (values.captcha_provider === provider.value) return
+  function chooseProvider(provider) {
     setError('')
-    const next = { ...values, captcha_provider: provider.value }
-    try { await saveSettings(next); setSelectedProvider(provider.value) } catch (err) { setError(err.message) }
+    setSelectedProvider(provider.value)
   }
 
   async function toggleSelfDelete() {
@@ -299,7 +306,7 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
           selectedProvider={selectedProvider}
           values={values}
           onChooseProvider={chooseProvider}
-          onEdit={setEditor}
+          onEdit={() => setCaptchaEditor(true)}
         />
       ) : currentSection === 'ai_models' ? (
         <AiModelSettings />
@@ -334,8 +341,21 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
         onClose={() => setEditor(null)}
         onConfirm={saveValue}
       />
+      <CaptchaConfigSheet
+        open={captchaEditor}
+        provider={activeProvider}
+        fields={fields}
+        values={values}
+        applied={activeProvider.value === appliedProvider(values)}
+        onClose={() => setCaptchaEditor(false)}
+        onSave={saveCaptchaConfig}
+      />
     </div>
   )
+}
+
+function appliedProvider(values) {
+  return values.captcha_provider || 'turnstile'
 }
 
 function TelegramProxySettings({ configured, onEdit }) {
@@ -761,6 +781,7 @@ function AiModelEditor({ editing, form, onClose, onSave, onUpdate, busy, error }
 }
 
 function CaptchaSettings({ activeProvider, selectedProvider, values, onChooseProvider, onEdit }) {
+  const applied = activeProvider.value === appliedProvider(values)
   return (
     <div className="captcha-settings-panel">
       <section className="captcha-provider-list">
@@ -776,7 +797,7 @@ function CaptchaSettings({ activeProvider, selectedProvider, values, onChoosePro
                 <span className="captcha-provider-icon"><ShieldCheck size={16} /></span>
                 <span>
                   <strong>{provider.title}</strong>
-                  <small>{provider.description}</small>
+                  <small>{provider.value === appliedProvider(values) ? `使用中 · ${provider.description}` : provider.description}</small>
                 </span>
                 <ChevronRight size={14} />
               </button>
@@ -788,7 +809,7 @@ function CaptchaSettings({ activeProvider, selectedProvider, values, onChoosePro
       <section className="settings-list captcha-current-list">
         <div className="captcha-current-header">
           <strong>{activeProvider.title}</strong>
-          <small>当前 Mini App 使用这一组配置</small>
+          <small>{applied ? '入群申请正在使用这一组配置' : '尚未启用：用这一组配置完成一次验证后才会用于入群申请'}</small>
         </div>
         {activeProvider.fields.map((key) => {
           const meta = fields[key]
@@ -799,10 +820,17 @@ function CaptchaSettings({ activeProvider, selectedProvider, values, onChoosePro
               title={meta.title}
               description={meta.description}
               value={values.has_secret?.[key] ? '已配置' : displayValue(values[key], meta)}
-              onClick={() => onEdit({ key, ...meta })}
+              onClick={onEdit}
             />
           )
         })}
+        <SettingRow
+          icon={ShieldCheck}
+          title={applied ? '修改配置' : '验证并启用'}
+          description={applied ? '填写新的密钥，验证通过后保存' : `用 ${activeProvider.title} 完成一次验证后启用`}
+          value=""
+          onClick={onEdit}
+        />
       </section>
     </div>
   )

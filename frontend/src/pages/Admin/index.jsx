@@ -668,7 +668,7 @@ function settingsSubtitle(feature) {
     telegram_proxy: '配置服务端向 Telegram 发送请求时使用的代理。',
     self_delete: '最高优先级的全局消息自删规则，机器人发送后按设定时间删除。',
     group_guard: '限制 Bot 被添加到新群，并由超级管理员在私聊或后台处理待审批群组。',
-    captcha: '选择一种人机验证服务，并只维护当前服务需要的密钥。',
+    captcha: '选择人机验证服务并填写密钥。保存前需要用新配置完成一次验证，通过后才会用于入群申请。',
     ai_models: '审核模型与调用限额'
   }[feature] || '修改跨群安全配置，所有群即时读取数据库配置。'
 }

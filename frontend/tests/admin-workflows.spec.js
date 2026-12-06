@@ -573,3 +573,75 @@ test('review queue empty state and tickets render on rounded cards', async ({ pa
   await expect(cards.first()).toHaveCSS('border-top-left-radius', '20px')
   await expect(cards.last()).toHaveCSS('border-bottom-left-radius', '20px')
 })
+
+test('captcha settings are saved only after the new configuration passes a captcha check', async ({ page }) => {
+  await page.route('**/js.hcaptcha.com/**', (route) => route.fulfill({ contentType: 'application/javascript', body: `(() => {
+    const onload = new URL(document.currentScript.src).searchParams.get('onload')
+    window.__hc = { renders: 0 }
+    window.hcaptcha = {
+      render(el, options) { window.__hc.renders++; window.__hc.options = options; el.textContent = 'fake hCaptcha'; return 'widget-' + window.__hc.renders },
+      reset() {},
+      remove() {}
+    }
+    setTimeout(() => window[onload](), 0)
+  })()` }))
+  const writes = []
+  let version = 3
+  let rejectNext = true
+  await adminFixture(page, async (route, url) => {
+    if (url.pathname !== '/api/admin/settings') return false
+    if (route.request().method() === 'PUT') {
+      writes.push(route.request().postDataJSON())
+      if (rejectNext) {
+        rejectNext = false
+        await route.fulfill({ status: 400, json: { detail: '新配置未通过验证，没有保存：Site Key 与 Secret 不是同一组' } })
+      } else {
+        version += 1
+        await route.fulfill({ json: { success: true, version } })
+      }
+    } else {
+      await route.fulfill({ json: {
+        _version: version, captcha_provider: 'turnstile', cf_turnstile_site_key: 'turnstile-site-key', hcaptcha_site_key: '',
+        has_secret: { cf_turnstile_secret: true, hcaptcha_secret: false }
+      } })
+    }
+    return true
+  }, { openGroup: false })
+
+  await page.locator('.root-section-list button').filter({ has: page.getByText('总设置', { exact: true }) }).click()
+  await page.getByRole('button', { name: '人机验证 Turnstile / reCAPTCHA / hCaptcha' }).click()
+  await expect(page.getByText('入群申请正在使用这一组配置')).toBeVisible()
+
+  await page.getByRole('button', { name: /^hCaptcha / }).click()
+  await expect(page.getByText('尚未启用：用这一组配置完成一次验证后才会用于入群申请')).toBeVisible()
+  expect(writes, 'choosing a provider only shows its settings').toHaveLength(0)
+
+  await page.getByRole('button', { name: /验证并启用/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'hCaptcha 配置' })
+  await sheet.getByRole('button', { name: '验证并保存' }).click()
+  await expect(sheet.getByText('请填写 Site Key')).toBeVisible()
+  await sheet.getByLabel('hCaptcha Site Key').fill('new-site-key')
+  await sheet.getByRole('button', { name: '验证并保存' }).click()
+  await expect(sheet.getByText('请填写 Secret')).toBeVisible()
+  await sheet.getByLabel('hCaptcha Secret').fill('new-secret')
+  await sheet.getByRole('button', { name: '验证并保存' }).click()
+
+  await expect(sheet.getByText('fake hCaptcha')).toBeVisible()
+  expect(await page.evaluate(() => window.__hc.options.sitekey), 'the check uses the entered site key').toBe('new-site-key')
+  expect(writes, 'nothing is saved before the check').toHaveLength(0)
+
+  await page.evaluate(() => window.__hc.options.callback('rejected-answer'))
+  await expect(sheet.getByText('新配置未通过验证，没有保存：Site Key 与 Secret 不是同一组')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__hc.renders), { message: 'a fresh challenge after a rejection' }).toBe(2)
+  await expect(page.getByText('尚未启用：用这一组配置完成一次验证后才会用于入群申请')).toBeAttached()
+
+  await page.evaluate(() => window.__hc.options.callback('passing-answer'))
+  await expect(sheet).toBeHidden()
+  await expect(page.getByText('入群申请正在使用这一组配置')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^hCaptcha 使用中/ })).toBeVisible()
+  const patch = { captcha_provider: 'hcaptcha', hcaptcha_site_key: 'new-site-key', hcaptcha_secret: 'new-secret' }
+  expect(writes).toEqual([
+    { values: patch, expected_version: 3, inherit: [], captcha_verification: { token: 'rejected-answer' } },
+    { values: patch, expected_version: 3, inherit: [], captcha_verification: { token: 'passing-answer' } }
+  ])
+})

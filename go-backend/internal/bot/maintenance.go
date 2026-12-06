@@ -43,6 +43,7 @@ func (r *Runtime) retentionMaintenance(ctx context.Context) error {
 		"DELETE FROM command_confirmations WHERE status='pending' AND expires_at<UTC_TIMESTAMP()-INTERVAL 1 DAY LIMIT 1000",
 		"DELETE FROM member_leave_events WHERE status='done' AND updated_at<UTC_TIMESTAMP()-INTERVAL 90 DAY LIMIT 1000",
 		"DELETE FROM deleted_account_cleanups WHERE created_at<UTC_TIMESTAMP()-INTERVAL 180 DAY LIMIT 1000",
+		"DELETE FROM dban_history_jobs WHERE status IN ('done','failed') AND updated_at<UTC_TIMESTAMP()-INTERVAL 30 DAY LIMIT 1000",
 		"DELETE FROM bot_message_delete_queue WHERE status='failed' AND updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY LIMIT 1000",
 		"UPDATE moderation_reviews SET evidence='',result_json=JSON_OBJECT('redacted',true) WHERE status IN ('resolved','rejected') AND updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY AND evidence<>'' LIMIT 1000",
 		"UPDATE review_reporters SET reason='' WHERE review_id IN (SELECT id FROM (SELECT DISTINCT r.id FROM moderation_reviews r JOIN review_reporters p ON p.review_id=r.id WHERE r.status IN ('resolved','rejected') AND r.updated_at<UTC_TIMESTAMP()-INTERVAL 7 DAY AND p.reason<>'' ORDER BY r.id LIMIT 1000) expired) AND reason<>''",

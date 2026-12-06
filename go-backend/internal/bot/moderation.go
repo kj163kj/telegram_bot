@@ -32,6 +32,10 @@ type pendingCommand struct {
 	Reason                string
 	DurationSeconds       int
 	CreatedAt             time.Time
+	// /dban N and /dban all: also delete the target's latest N, or all,
+	// messages in the group (see dban_history.go).
+	DeleteCount int  `json:",omitempty"`
+	DeleteAll   bool `json:",omitempty"`
 }
 
 func (r *Runtime) handleModerationCommand(ctx context.Context, message *Message, command string) error {
@@ -66,6 +70,11 @@ func (r *Runtime) handleModerationCommand(ctx context.Context, message *Message,
 	}
 	if command == "dban" {
 		pending.ReplyMessageID = message.ReplyToMessage.MessageID
+		count, all, rest, problem := dbanScope(reason)
+		if problem != "" {
+			return r.commandReply(ctx, message, problem)
+		}
+		pending.DeleteCount, pending.DeleteAll, pending.Reason = count, all, rest
 	}
 	if anonymousAdmin(message) {
 		if destructiveCommand(command) {
@@ -268,7 +277,21 @@ func (r *Runtime) executeModerationText(ctx context.Context, message *Message, p
 		text = fmt.Sprintf("🚫 <b>该用户已处于封禁状态</b>\n用户：%s\nID: %s", pending.TargetName, idHTML(targetID))
 		details["already_banned"] = true
 	}
-	if command == "dban" {
+	queued := false
+	if command == "dban" && dbanHistoryWanted(pending) {
+		var line string
+		queued, line, err = r.queueDBanHistory(ctx, message, pending)
+		if err != nil {
+			return "", err
+		}
+		text += "\n" + line
+		details["history_count"], details["history_all"], details["history_queued"] = pending.DeleteCount, pending.DeleteAll, queued
+	}
+	if command == "dban" && queued {
+		// The job deletes the replied message with the rest: the account
+		// needs it to identify the sender.
+		details["target_message_id"] = replyMessageID
+	} else if command == "dban" {
 		details["target_message_id"] = replyMessageID
 		deleteErr := r.deleteMessageErr(ctx, message.Chat.ID, replyMessageID)
 		switch {

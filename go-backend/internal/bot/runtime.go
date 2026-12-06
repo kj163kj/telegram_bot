@@ -52,6 +52,8 @@ type Runtime struct {
 	identity            botIdentity
 	// mtproto cleans deleted accounts out of groups; nil without JWT_SECRET.
 	mtproto *mtproto.Service
+	// history finds a member's messages for /dban N and /dban all.
+	history historyFinder
 }
 
 func NewRuntime(cfg config.Config, db *database.DB, data *store.Store) *Runtime {
@@ -81,6 +83,7 @@ func NewRuntime(cfg config.Config, db *database.DB, data *store.Store) *Runtime 
 		return data.Setting(ctx, "telegram_proxy_url", "")
 	}); err == nil {
 		runtime.mtproto = service
+		runtime.history = service
 	}
 	runtime.queue = NewQueue(db.DB, tg, HandlerFunc(runtime.handle), QueueConfig{
 		ShardCount:      envInt("BOT_SHARDS", 32),
@@ -310,7 +313,7 @@ func (r *Runtime) configureTelegram(ctx context.Context) error {
 	}
 	commands := []map[string]string{
 		{"command": "mute", "description": "禁言回复的用户"}, {"command": "warn", "description": "警告回复的用户"},
-		{"command": "ban", "description": "封禁回复的用户"}, {"command": "dban", "description": "封禁回复的用户并仅删除该消息"},
+		{"command": "ban", "description": "封禁回复的用户"}, {"command": "dban", "description": "封禁回复的用户并删除该消息，加数字或 all 可删除其历史消息"},
 		{"command": "kick", "description": "踢出回复的用户"}, {"command": "unmute", "description": "解除用户禁言"},
 		{"command": "unban", "description": "解除用户封禁"}, {"command": "unwarn", "description": "解除用户最近一次警告"},
 		{"command": "report", "description": "举报回复的消息"},
@@ -356,6 +359,7 @@ func (r *Runtime) runTasks(ctx context.Context) {
 	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Minute, "retention", r.retentionMaintenance) })
 	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Minute, "task_backlog", r.taskBacklogMaintenance) })
 	start(func(ctx context.Context) { r.runInterval(ctx, time.Minute, "webhook", r.checkWebhook) })
+	start(func(ctx context.Context) { r.runInterval(ctx, 3*time.Second, "dban_history", r.processDBanHistory) })
 	start(func(ctx context.Context) {
 		r.runInterval(ctx, time.Minute, "deleted_account_cleanup", func(ctx context.Context) error {
 			if r.mtproto == nil {

@@ -68,15 +68,18 @@ func (r *Runtime) handleModerationCommand(ctx context.Context, message *Message,
 		pending.ReplyMessageID = message.ReplyToMessage.MessageID
 	}
 	if anonymousAdmin(message) {
-		if destructiveCommand(command) && !r.mayPunish(ctx, message.Chat.ID, targetID) {
-			return r.commandReply(ctx, message, protectedTargetReply)
+		if destructiveCommand(command) {
+			if refusal := targetRefusal(command, r.targetStanding(ctx, message.Chat.ID, targetID)); refusal != "" {
+				return r.commandReply(ctx, message, refusal)
+			}
 		}
 		return r.confirmCommand(ctx, pending)
 	}
 	// The target is checked once, afresh, inside the member lock.
 	text, err := r.executeModerationText(ctx, message, pending)
-	if errors.Is(err, errProtectedTarget) {
-		return r.commandReply(ctx, message, protectedTargetReply)
+	var refused targetRefused
+	if errors.As(err, &refused) {
+		return r.commandReply(ctx, message, refused.reply)
 	}
 	if err != nil {
 		return err
@@ -86,9 +89,43 @@ func (r *Runtime) handleModerationCommand(ctx context.Context, message *Message,
 
 const protectedTargetReply = "目标权限无法确认或目标是管理员，已暂停操作"
 
+// alreadyBannedReply answers a command other than /dban aimed at a member
+// who is already banned.
+const alreadyBannedReply = "该用户已被封禁，无需重复操作"
+
 // errProtectedTarget reports a failed locked target check; the command was not
 // executed. Other callers keep treating it as a retryable error.
 var errProtectedTarget = errors.New("target permissions unknown or protected")
+
+// targetRefused is a locked target check that stopped a command, with the
+// reply to give. It matches errProtectedTarget.
+type targetRefused struct{ reply string }
+
+func (e targetRefused) Error() string        { return errProtectedTarget.Error() + ": " + e.reply }
+func (e targetRefused) Is(target error) bool { return target == errProtectedTarget }
+
+// targetRefusal is the reply that stops a destructive command on a target in
+// this standing, or "" when the command may run. A member who is already
+// banned takes only /dban, which then just deletes the replied message:
+// banning again changes nothing, and a kick or a mute would lift the ban.
+func targetRefusal(command string, standing memberStanding) string {
+	switch standing {
+	case standingPunishable:
+		return ""
+	case standingBanned:
+		if command == "dban" {
+			return ""
+		}
+		return alreadyBannedReply
+	}
+	return protectedTargetReply
+}
+
+// targetStanding looks the target up afresh; a failed lookup is unknown.
+func (r *Runtime) targetStanding(ctx context.Context, chatID, userID int64) memberStanding {
+	standing, _ := r.memberStanding(ctx, chatID, userID)
+	return standing
+}
 
 func destructiveCommand(command string) bool {
 	switch command {
@@ -170,18 +207,21 @@ func (r *Runtime) executeModerationText(ctx context.Context, message *Message, p
 	// Both rechecks query Telegram afresh inside the member lock. They are
 	// independent reads, so they run together instead of back to back.
 	var role string
-	targetAllowed := true
+	standing := standingPunishable
 	recheck := []func(){func() { role = r.operatorRole(ctx, message.Chat.ID, message) }}
 	if destructiveCommand(command) {
-		recheck = append(recheck, func() { targetAllowed = r.mayPunish(ctx, message.Chat.ID, targetID) })
+		recheck = append(recheck, func() { standing = r.targetStanding(ctx, message.Chat.ID, targetID) })
 	}
 	concurrently(recheck...)
 	if !roleAllowed(settings, command, role) {
 		return "", fmt.Errorf("command policy or operator authorization changed")
 	}
-	if !targetAllowed {
-		return "", errProtectedTarget
+	if refusal := targetRefusal(command, standing); refusal != "" {
+		return "", targetRefused{refusal}
 	}
+	// /dban on a member banned earlier (often by an earlier /dban) only
+	// deletes the replied message: the ban stands and was recorded then.
+	alreadyBanned := command == "dban" && standing == standingBanned
 	if command == "dban" {
 		if err := r.checkMessageCurrent(ctx); err != nil {
 			return "", err
@@ -194,7 +234,9 @@ func (r *Runtime) executeModerationText(ctx context.Context, message *Message, p
 	case "warn":
 		warningCount, err = r.addWarning(ctx, message.Chat.ID, targetID, reason)
 	case "ban", "dban":
-		err = r.tg.BanChatMember(ctx, message.Chat.ID, targetID, false)
+		if !alreadyBanned {
+			err = r.tg.BanChatMember(ctx, message.Chat.ID, targetID, false)
+		}
 	case "kick":
 		err = r.tg.BanChatMember(ctx, message.Chat.ID, targetID, false)
 		if err == nil {
@@ -215,13 +257,17 @@ func (r *Runtime) executeModerationText(ctx context.Context, message *Message, p
 		r.logCommand(ctx, message, command, targetID, reason, "failed", err.Error())
 		return "", err
 	}
-	if command == "mute" || command == "ban" || command == "dban" || command == "kick" || command == "warn" {
+	if !alreadyBanned && (command == "mute" || command == "ban" || command == "dban" || command == "kick" || command == "warn") {
 		if err := r.recordPenalty(ctx, message.Chat.ID, targetID, command, reason); err != nil {
 			return "", err
 		}
 	}
 	text := commandSuccess(command, pending.TargetName, targetID, reason, pending.DurationSeconds, warningCount, settings)
 	details := map[string]any{"error": "", "duration_seconds": pending.DurationSeconds}
+	if alreadyBanned {
+		text = fmt.Sprintf("🚫 <b>该用户已处于封禁状态</b>\n用户：%s\nID: %s", pending.TargetName, idHTML(targetID))
+		details["already_banned"] = true
+	}
 	if command == "dban" {
 		details["target_message_id"] = replyMessageID
 		deleteErr := r.deleteMessageErr(ctx, message.Chat.ID, replyMessageID)
@@ -403,9 +449,17 @@ func (r *Runtime) handleCommandConfirm(ctx context.Context, callback *CallbackQu
 	if err != nil {
 		return err
 	}
-	destructive := pending.Command == "ban" || pending.Command == "dban" || pending.Command == "kick" || pending.Command == "mute" || pending.Command == "warn"
-	if !enabled || !truthy(settings[pending.Command+"_enabled"]) || !roleAllowed(settings, pending.Command, r.precheckOperatorRole(ctx, pending.ChatID, message)) || destructive && !r.mayPunish(ctx, pending.ChatID, pending.TargetID) {
+	if !enabled || !truthy(settings[pending.Command+"_enabled"]) || !roleAllowed(settings, pending.Command, r.precheckOperatorRole(ctx, pending.ChatID, message)) {
 		return r.tg.AnswerCallback(ctx, callback.ID, "当前策略或目标权限已变化，操作暂停", true)
+	}
+	if destructiveCommand(pending.Command) {
+		switch targetRefusal(pending.Command, r.targetStanding(ctx, pending.ChatID, pending.TargetID)) {
+		case "":
+		case alreadyBannedReply:
+			return r.tg.AnswerCallback(ctx, callback.ID, alreadyBannedReply, true)
+		default:
+			return r.tg.AnswerCallback(ctx, callback.ID, "当前策略或目标权限已变化，操作暂停", true)
+		}
 	}
 	if _, err := r.db.ExecContext(ctx, "UPDATE command_confirmations SET status='running' WHERE token=?", parts[1]); err != nil {
 		return err

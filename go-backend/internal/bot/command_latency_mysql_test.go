@@ -24,6 +24,7 @@ const (
 	latencyActorID  = int64(937001)
 	latencyTargetID = int64(937002)
 	latencyAdminID  = int64(937003)
+	latencyBannedID = int64(937004)
 	latencyBotName  = "nm_latency_bot"
 )
 
@@ -59,6 +60,8 @@ func (f *latencyTelegram) ServeHTTP(w http.ResponseWriter, request *http.Request
 		status := "member"
 		if id := int64(payload["user_id"].(float64)); id == latencyActorID || id == latencyAdminID {
 			status = "administrator"
+		} else if id == latencyBannedID {
+			status = "kicked"
 		}
 		result = map[string]any{"status": status, "user": map[string]any{"id": payload["user_id"]}}
 	case "getChat":
@@ -359,6 +362,13 @@ func TestMySQLProtectedCommandTargetIsRefusedWithoutMutation(t *testing.T) {
 		{"protected mute target", "/mute 10m spam", nil, latencyAdminID, protectedTargetReply, nil},
 		{"anonymous admin protected target", "/ban spam", &Chat{ID: latencyChatID, Type: "supergroup"}, latencyAdminID, protectedTargetReply, nil},
 		{"member target", "/ban spam", nil, latencyTargetID, "🚫 <b>已封禁</b>", []string{"banChatMember"}},
+		// Cleaning up a banned member's other messages: /dban deletes the
+		// replied message and leaves the ban as it is.
+		{"banned target dban", "/dban spam", nil, latencyBannedID, "🚫 <b>该用户已处于封禁状态</b>", nil},
+		{"banned target ban", "/ban spam", nil, latencyBannedID, alreadyBannedReply, nil},
+		{"banned target kick", "/kick spam", nil, latencyBannedID, alreadyBannedReply, nil},
+		{"anonymous admin banned kick", "/kick spam", &Chat{ID: latencyChatID, Type: "supergroup"}, latencyBannedID, alreadyBannedReply, nil},
+		{"protected dban target", "/dban spam", nil, latencyAdminID, protectedTargetReply, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f.reset(t)
@@ -374,6 +384,15 @@ func TestMySQLProtectedCommandTargetIsRefusedWithoutMutation(t *testing.T) {
 			}
 			if got := mutations(calls); strings.Join(got, ",") != strings.Join(test.mutation, ",") {
 				t.Fatalf("Telegram mutations=%v, want %v", got, test.mutation)
+			}
+			deletedReply := false
+			for _, call := range calls {
+				if id, _ := call.Payload["message_id"].(float64); call.Method == "deleteMessage" && int64(id) == messageID-1 {
+					deletedReply = true
+				}
+			}
+			if wantDelete := test.name == "banned target dban"; deletedReply != wantDelete {
+				t.Fatalf("replied message deleted=%v, want %v", deletedReply, wantDelete)
 			}
 			var confirmations int
 			if err := f.db.QueryRowContext(f.ctx, "SELECT COUNT(*) FROM command_confirmations WHERE JSON_EXTRACT(payload_json,'$.ChatID')=?", latencyChatID).Scan(&confirmations); err != nil || confirmations != 0 {
@@ -443,5 +462,49 @@ func TestMySQLAnonymousConfirmationLooksUpClickerOncePerCheck(t *testing.T) {
 	var status string
 	if err := f.db.QueryRowContext(f.ctx, "SELECT status FROM command_confirmations WHERE token=?", token).Scan(&status); err != nil || status != "done" {
 		t.Fatalf("confirmation status=%q err=%v", status, err)
+	}
+}
+
+// An anonymous admin's /dban on a member who is already banned is confirmed
+// like any other, and then only deletes the replied message.
+func TestMySQLAnonymousDBanOnBannedMemberDeletesTheMessage(t *testing.T) {
+	f := newCommandPathFixture(t, 0)
+	f.reset(t)
+	anonymous := &Chat{ID: latencyChatID, Type: "supergroup"}
+	const updateID, messageID = int64(9373001), int64(7101)
+	if err := f.runtime.handle(f.ctx, f.command(updateID, messageID, "/dban spam", &User{ID: 1087968824, IsBot: true, FirstName: "Group"}, anonymous, latencyBannedID)); err != nil {
+		t.Fatalf("anonymous command: %v", err)
+	}
+	var token string
+	var confirmationID int64
+	if err := f.db.QueryRowContext(f.ctx, "SELECT token,message_id FROM command_confirmations WHERE JSON_EXTRACT(payload_json,'$.ChatID')=?", latencyChatID).Scan(&token, &confirmationID); err != nil {
+		t.Fatalf("confirmation not stored: %v", err)
+	}
+	started := time.Now()
+	update := Update{ID: updateID + 1, CallbackQuery: &CallbackQuery{ID: "callback-dban-banned", From: User{ID: latencyActorID, FirstName: "Clicker"},
+		Message: &Message{MessageID: confirmationID, Chat: Chat{ID: latencyChatID, Type: "supergroup"}}, Data: "mc:" + token + ":confirm"}}
+	if err := f.runtime.handle(f.ctx, update); err != nil {
+		t.Fatalf("confirmation click: %v", err)
+	}
+	var bans, deletes int
+	edited := ""
+	for _, call := range f.fake.callsSince(started) {
+		switch call.Method {
+		case "banChatMember", "unbanChatMember", "restrictChatMember":
+			bans++
+		case "deleteMessage":
+			if id, _ := call.Payload["message_id"].(float64); int64(id) == messageID-1 {
+				deletes++
+			}
+		case "editMessageText":
+			edited, _ = call.Payload["text"].(string)
+		}
+	}
+	if bans != 0 || deletes != 1 || !strings.Contains(edited, "该用户已处于封禁状态") || !strings.Contains(edited, "已删除被回复的消息") {
+		t.Fatalf("bans=%d deletes=%d edited=%q", bans, deletes, edited)
+	}
+	var penalties int
+	if err := f.db.QueryRowContext(f.ctx, "SELECT COUNT(*) FROM moderation_penalties WHERE chat_id=? AND user_id=?", latencyChatID, latencyBannedID).Scan(&penalties); err != nil || penalties != 0 {
+		t.Fatalf("an existing ban was recorded again: %d %v", penalties, err)
 	}
 }

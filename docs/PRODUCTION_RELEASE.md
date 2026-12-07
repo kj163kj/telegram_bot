@@ -1,6 +1,47 @@
 # Production Release: 2026-12-07
 
-## Latest Release: AI Model Failover and Probe
+## Latest Release: Admin Panel Layout (Frontend Only)
+
+Frontend revision: `b4a4a471a3814ce8581e8af8e3f57e34604e55dd` (features
+`d59a829`, `d1f9a5c`, `24649f2`, `c008f72`, `90fa86d`, `b57a4cf`; docs
+`536a2fe`, `b4a4a47`). Cutover at `2026-12-07T17:54:22Z` (2026-12-08
+01:54:22 Asia/Shanghai) at the owner's request. api and bot stay on
+`bac1c8f` and were not restarted, so `.release-commit` is `bac1c8f` and
+`.frontend-release-commit` is `b4a4a47`.
+
+- 日志 is a tab of 数据 and 题库 a tab of 入群相关设置; the tab rows scroll
+  sideways when they do not fit. The group feature list and the global
+  settings list are otherwise unchanged, as the owner asked.
+- Settings pages (third level) have titled sections and in-pane
+  second-level pages: 入群相关设置, 指令管理, AI识别 and 消息管控; the keyword
+  and scheduled restriction editors are grouped (高级 folded). Plan:
+  `docs/ADMIN_PANEL_REORG_PLAN.md`.
+- Scrolling fixes: the group feature list on short windows, sheet bodies
+  that swallowed the wheel or swipe, the verification message editor on
+  phones, and the settings pane running off the right edge between 901 and
+  1099 px.
+- No backend or database change; schema stays at 52 (68 tables). Frontend
+  image built on the development machine and loaded on the server; layer
+  digests match. Preflight: the 33 changed files matched the deployed
+  source; backups taken. No rehearsal (nothing touches the database).
+- Cutover (detached, `docker compose up --no-deps frontend`,
+  `--wait-timeout 420`) took 8 seconds. api and bot kept their containers
+  (started 11:00Z) and stayed healthy; zero restarts and no error entries
+  in any service. Live state before and after: 96, 2, 76921 → 76922
+  (one action from live traffic), 238, 158, 0.
+- Public checks: frontend, `/admin` and `/api/health` 200; anonymous admin
+  and an unsigned webhook 401; `/api/uploads/` 404; the four served JS/CSS
+  assets match the container and the served bundle is the new one.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/47882328405 (and
+  https://github.com/kj163kj/telegram_bot/actions/runs/47877512029 for the
+  first batch).
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261207-b4a4a47`.
+- Rollback (frontend image, source and frontend marker):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261207-b4a4a47/rollback.sh`.
+
+
+## Previous Release: AI Model Failover and Probe
 
 Application revision: `bac1c8fe32ac983a838cb0722c36ee253c1d7bdd` (features
 `b96f6e0`, `bac1c8f`) for API, bot and frontend. Cutover at

@@ -1,6 +1,53 @@
 # Production Release: 2026-12-07
 
-## Latest Release: Any Public AI Host
+## Latest Release: AI Model Failover and Probe
+
+Application revision: `bac1c8fe32ac983a838cb0722c36ee253c1d7bdd` (features
+`b96f6e0`, `bac1c8f`) for API, bot and frontend. Cutover at
+`2026-12-07T11:00:12Z` (19:00:12 Asia/Shanghai) at the owner's request;
+previous revision `3602411`.
+
+- The per-model circuit breaker is gone. A failed call marks its model down
+  at once and the same check moves on to the backup. Checks never call a
+  down model: the primary is used while it works, the backup while the
+  primary is down, and no model while both are down, when checks are
+  skipped (messages pass unreviewed) and counted per group. The bot probes
+  each down primary or backup every minute and switches back to the
+  primary as soon as it works. The super admins are told of each change of
+  the model in use once (to backup, AI unavailable, AI recovered, back to
+  the primary, backup recovered); the per-group outage notices are gone. A
+  manual model test also updates health and logs its failure. The model
+  list shows a down model and its last error instead of the breaker.
+- Migration 052 creates `ai_model_health` and `ai_service_state` (one
+  row). `ai_model_breakers` is no longer read and is kept so the previous
+  release still runs after a rollback; drop it in a later release. Schema
+  51 → 52, tables 66 → 68, columns `616 1275785664656` →
+  `629 1298924907662`; production `.env` unchanged.
+- Models at cutover: NVIDIA (id 4) primary, DeepSeek (id 1) backup, one
+  super admin with a linked Telegram account. The first probe found both
+  available (serving primary, nothing announced) and closed the stale open
+  outage of `-1003932174297` (9 skipped checks since 07:29Z).
+- Images built on the development machine (19 Go test packages, no
+  failure) and loaded on the server; layer digests match. Preflight: the
+  16 changed files matched the deployed source; backups taken. Rehearsal on
+  the fresh dump: exactly the two new tables (5 and 8 columns), the state
+  row, no health rows, the breaker table kept, state unchanged.
+- Cutover (run detached, `--wait-timeout 420`) took 16 seconds; all
+  services healthy with zero restarts, no error entries, panics or
+  warnings; the ai_probe task runs without errors. Live state before and
+  after: 96, 2, 76381, 238, 158, 0.
+- Public checks: frontend, `/admin` and `/api/health` 200; anonymous
+  admin, `/api/admin/ai-models` and an unsigned webhook 401;
+  `/api/uploads/` 404; the four served JS/CSS assets match the container.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/47804127969 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261207-bac1c8f`.
+- Rollback (images, source and markers; the new tables stay and are
+  ignored by the previous code):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261207-bac1c8f/rollback.sh`.
+
+
+## Previous Release: Any Public AI Host
 
 Application revision: `3602411cfaffed54e533847daa1622802d58fae0` (feature
 `3602411`; docs `1c6cd58`, `bf32486`) for API, bot and frontend. Cutover at

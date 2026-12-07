@@ -42,7 +42,16 @@ func publicIP(ip netip.Addr) bool {
 	return true
 }
 
+// allowedHost checks the optional AI_ALLOWED_HOSTS list. An empty list (or
+// "*") allows any host: the destination must still be a public address,
+// which ValidateURL and dialPublic enforce for every request.
 func allowedHost(host, hosts string) bool {
+	if host == "" {
+		return false
+	}
+	if list := strings.TrimSpace(hosts); list == "" || list == "*" {
+		return true
+	}
 	for _, candidate := range strings.Split(hosts, ",") {
 		if strings.EqualFold(host, strings.TrimSpace(candidate)) && host != "" {
 			return true

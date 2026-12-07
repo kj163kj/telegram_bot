@@ -228,7 +228,7 @@ docker compose up -d --build --remove-orphans
 - **拒绝弱口令默认启动**：空数据库初始化强制校验 16–72 字节强密码，无任何硬编码默认密码；登录接口内置按账号与来源 IP 的速率限制。
 - **高强度身份认证**：原生支持 WebAuthn / Passkey 无密码硬件级登录，以及基于官方签名校验的 Telegram Login / Mini App 身份认证。
 - **Webhook 签名鉴权**：自动启用 Telegram 官方 `X-Telegram-Bot-Api-Secret-Token` 校验（可自定义 `TELEGRAM_WEBHOOK_SECRET` 或由系统从 `JWT_SECRET` 自动派生），未授权请求在入队前直接拦截。
-- **AI 出站防 SSRF 保护**：AI 审查请求仅允许通过 HTTPS `443` 端口访问白名单域名（默认 `api.openai.com,api.anthropic.com`，自建中转可通过 `.env` 中的 `AI_ALLOWED_HOSTS` 显式配置完整主机名），严禁访问内网与保留地址。
+- **AI 出站防 SSRF 保护**：AI 审查请求只能通过 HTTPS `443` 端口访问公网地址，严禁访问内网与保留地址（域名解析结果同样校验）。默认不限制域名；如需限定，可在 `.env` 的 `AI_ALLOWED_HOSTS` 中填写允许的完整主机名（逗号分隔）。
 - **本地端口隔离**：Docker Compose 暴露端口默认仅绑定 `127.0.0.1`，避免绕过反向代理直接暴露至公网。
 
 ---

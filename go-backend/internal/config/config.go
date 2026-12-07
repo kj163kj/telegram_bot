@@ -71,7 +71,7 @@ func Load() Config {
 		BotListenAddr:        String("BOT_GATEWAY_LISTEN", ":8443"),
 		WebhookPath:          String("WEBHOOK_PATH", "/webhook/telegram"),
 		WebhookSecret:        webhookSecret,
-		AIAllowedHosts:       String("AI_ALLOWED_HOSTS", "api.openai.com,api.anthropic.com"),
+		AIAllowedHosts:       String("AI_ALLOWED_HOSTS", ""),
 		UploadDir:            String("UPLOAD_DIR", "/app/data/uploads"),
 		FrontendOrigin:       strings.TrimRight(String("FRONTEND_ORIGIN", String("SITE_URL", "http://localhost:5173")), "/"),
 		TrustedProxyCIDRs:    String("TRUSTED_PROXY_CIDRS", "127.0.0.0/8,::1/128"),

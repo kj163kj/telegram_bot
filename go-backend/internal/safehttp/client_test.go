@@ -77,3 +77,27 @@ func TestClientRejectsBeforeNetwork(t *testing.T) {
 		t.Fatal("AI traffic must not bypass IP checks through a proxy")
 	}
 }
+
+func TestValidateURLWithoutAHostList(t *testing.T) {
+	for _, hosts := range []string{"", " ", "*"} {
+		for _, raw := range []string{"https://www.kuaiaiapi.com/v1", "https://api.example-ai.net", "https://relay.example.org:443/v1"} {
+			if err := ValidateURL(raw, hosts); err != nil {
+				t.Fatalf("hosts %q: public URL %q rejected: %v", hosts, raw, err)
+			}
+		}
+		// Only the host list is gone: the rest of the protection stays.
+		for _, raw := range []string{
+			"http://api.example-ai.net/v1", "https://api.example-ai.net:8443/v1", "https://user:pass@api.example-ai.net",
+			"https://api.example-ai.net/v1?x=1", "https://127.0.0.1/v1", "https://10.0.0.5/v1", "https://169.254.169.254/latest",
+			"https://[::1]/v1", "file:///etc/passwd", "https:///v1",
+		} {
+			if ValidateURL(raw, hosts) == nil {
+				t.Fatalf("hosts %q: unsafe URL %q accepted", hosts, raw)
+			}
+		}
+	}
+	// A configured list still restricts.
+	if ValidateURL("https://api.example-ai.net/v1", "api.openai.com") == nil {
+		t.Fatal("a host outside a configured list was accepted")
+	}
+}

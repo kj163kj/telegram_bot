@@ -301,3 +301,10 @@
     box-sizing: border-box;
   }
 }
+
+/* The question bank inside 入群相关设置, below its tabs. */
+.tri-pane-shell .question-bank-embedded {
+  display: grid;
+  gap: var(--admin-space-8);
+  min-width: 0;
+}

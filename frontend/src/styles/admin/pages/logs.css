@@ -402,3 +402,10 @@
     flex-wrap: wrap;
   }
 }
+
+/* The log view inside 数据, below its tabs. */
+.tri-pane-shell .logs-embedded {
+  display: grid;
+  gap: var(--admin-space-8);
+  min-width: 0;
+}

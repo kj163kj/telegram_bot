@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test'
 
+async function openQuestionBank(page) {
+  await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
+  await page.getByRole('navigation', { name: '入群相关设置分类' }).getByRole('button', { name: '题库', exact: true }).click()
+}
+
 function gate() {
   let release
   const promise = new Promise((resolve) => { release = resolve })
@@ -221,7 +226,7 @@ test('CR021 Escape, close button and backdrop share one discard confirmation', a
     await route.fulfill({ json: { total: 1, pages: 1, items: [{ id: 1, version: 1, content: 'Saved question', options: ['a', 'b'], answer_index: 0, active: 1 }] } })
     return true
   })
-  await page.getByRole('button', { name: /题库 管理当前群/ }).click()
+  await openQuestionBank(page)
   await page.getByRole('button', { name: '编辑', exact: true }).click()
   const form = page.locator('form.question-sheet')
   await form.locator('input').first().fill('Unsaved question')
@@ -269,7 +274,8 @@ for (const kind of ['question', 'setting']) {
       }
       return true
     })
-    await page.getByRole('button', { name: kind === 'question' ? /题库 管理当前群/ : /入群相关设置 配置当前群/ }).click()
+    if (kind === 'question') await openQuestionBank(page)
+    else await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
     await page.getByRole('button', { name: kind === 'question' ? '编辑' : /^每次抽题数量/, exact: kind === 'question' }).click()
     const form = page.locator(kind === 'question' ? 'form.question-sheet' : 'form.nm-setting-sheet')
     const field = form.locator('input').first()

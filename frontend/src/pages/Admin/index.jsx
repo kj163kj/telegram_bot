@@ -1,16 +1,14 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, ClipboardList, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, PlugZap, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Smartphone, Terminal, Trash2, UserCog, UserRound, Users, UserX } from 'lucide-react'
+import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, PlugZap, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Smartphone, Terminal, Trash2, UserCog, UserRound, Users, UserX } from 'lucide-react'
 import { adminApi, cancelAdminReads } from '../../api.js'
 import Login from './Login.jsx'
 import Dashboard from './Dashboard.jsx'
-import QuestionManager from './QuestionManager.jsx'
 import Settings from './Settings.jsx'
 import GroupManager from './GroupManager.jsx'
 import KeywordManager from './KeywordManager.jsx'
 import SpamFilterManager from './SpamFilterManager.jsx'
 import GroupBotAdminsManager from './GroupBotAdminsManager.jsx'
 import CommandManager from './CommandManager.jsx'
-import LogManager from './LogManager.jsx'
 import UserManager from './UserManager.jsx'
 import ScheduledRestrictionManager from './ScheduledRestrictionManager.jsx'
 import ProfileManager from './ProfileManager.jsx'
@@ -28,16 +26,14 @@ function navigateAdmin(path) {
 }
 
 const groupFeatures = [
-  { key: 'dashboard', label: '数据', description: '查看审核状态和待审申请', icon: BarChart3 },
-  { key: 'questions', label: '题库', description: '管理当前群的验证题目', icon: ListChecks },
+  { key: 'dashboard', label: '数据', description: '查看审核状态、待审申请和日志', icon: BarChart3 },
   { key: 'keywords', label: '关键词', description: '检测违规内容并自动处罚', icon: ShieldAlert },
   { key: 'commands', label: '指令管理', description: '管理 /mute 等群内命令', icon: Terminal },
   { key: 'scheduled_restrictions', label: '定时限制', description: '按时间段限制群成员可发送类型', icon: CalendarClock },
   { key: 'message_control', label: '消息管控', description: '自动删除与发言频率限制', icon: ShieldAlert },
-  { key: 'logs', label: '日志', description: '查看验证、关键词和指令记录', icon: ClipboardList },
   { key: 'spam_filter', label: 'AI识别', description: '识别广告、骚扰及其他违规信息', icon: BrainCircuit },
   { key: 'bot_admins', label: '群组管理员', description: '配置群级通知接收人', icon: UserCog },
-  { key: 'rules', label: '入群相关设置', description: '配置当前群验证流程', icon: ShieldCheck },
+  { key: 'rules', label: '入群相关设置', description: '配置当前群验证流程与题库', icon: ShieldCheck },
   { key: 'leave_settings', label: '退群相关设置', description: '退群提醒与重新入群限制', icon: LogOut },
   { key: 'deleted_cleanup', label: '注销账号清理', description: '定期清除已注销的账号', icon: UserX }
 ]
@@ -562,12 +558,10 @@ export default function Admin({ appearance, onAppearanceChange }) {
             {rootSection === 'settings' && feature === 'bulk' && <BulkSettings groups={groups} />}
             {rootSection === 'settings' && feature !== 'bulk' && <Settings key={`settings-${feature}`} section={feature} onAppearanceChange={onAppearanceChange} />}
             {rootSection === 'groups' && feature === 'dashboard' && <Dashboard key={chatId} chatId={chatId || 0} group={selectedGroup} currentUser={currentUser} />}
-            {rootSection === 'groups' && feature === 'questions' && <QuestionManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'keywords' && <KeywordManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'commands' && <CommandManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'scheduled_restrictions' && <ScheduledRestrictionManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'message_control' && <MessageControlManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
-            {rootSection === 'groups' && feature === 'logs' && <LogManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'spam_filter' && <SpamFilterManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'bot_admins' && <GroupBotAdminsManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'leave_settings' && <LeaveSettingsManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
@@ -650,18 +644,16 @@ function groupInitial(value) {
 function featureSubtitle(feature, group) {
   const name = group?.title || '当前群'
   return {
-    dashboard: `查看 ${name} 的待审申请、审核结果和最近验证记录。`,
-    questions: `维护 ${name} 的专属题库，选项可自由增减。`,
+    dashboard: `查看 ${name} 的待审申请、审核结果、验证记录和日志。`,
     keywords: `检测 ${name} 的违规关键词或正则内容，并自动执行禁言、踢出或封禁。`,
     commands: `配置 ${name} 的群内管理指令，例如 /mute 是否启用、普通群员是否可用。`,
     scheduled_restrictions: `按时间段自动限制 ${name} 的普通成员发送权限，执行时通过 Telegram API 修改群默认权限。`,
     message_control: '管理消息删除、指令清理与发言频率限制。',
-    logs: `筛选查看 ${name} 的入群验证、关键词检测和指令使用记录。`,
     spam_filter: `使用 AI 识别 ${name} 的广告、诈骗、博彩等骚扰内容，并按类型处罚。`,
     bot_admins: `维护 ${name} 的群级 Bot 管理员，供 AI 识别和后续功能发送人工确认通知。`,
     leave_settings: `配置 ${name} 的主动退群提醒，以及退群后的临时或永久封禁规则。`,
     deleted_cleanup: `定期清除 ${name} 已移除用户列表和成员中已注销的 Telegram 账号。`,
-    rules: `配置 ${name} 的验证模式、冷却时间、须知和群内提示。`
+    rules: `配置 ${name} 的验证模式、冷却时间、须知、群内提示和题库。`
   }[feature] || name
 }
 

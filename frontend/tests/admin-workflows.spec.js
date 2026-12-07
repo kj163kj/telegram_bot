@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test'
 
+async function openQuestionBank(page) {
+  await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
+  await page.getByRole('navigation', { name: '入群相关设置分类' }).getByRole('button', { name: '题库', exact: true }).click()
+}
+
 async function adminFixture(page, handler, { openGroup = true } = {}) {
   await page.addInitScript(() => localStorage.setItem('admin_token', 'fixture'))
   await page.route('**/api/**', async (route) => {
@@ -143,7 +148,7 @@ test('dashboard statistics description and both tab groups fit and remain center
   const states = page.getByRole('navigation', { name: '工单状态' })
   const categories = page.getByRole('navigation', { name: '数据分类' })
   await expect(states).toHaveCount(0)
-  await expect(categories.getByRole('button')).toHaveCount(5)
+  await expect(categories.getByRole('button')).toHaveCount(6)
   await expect(categories.locator('small')).toHaveCount(0)
   async function assertTabsFit(nav) {
     const measurements = await nav.locator('button').evaluateAll(buttons => buttons.map(button => {
@@ -215,7 +220,7 @@ test('question pagination reaches item 101 and conflicts preserve the edited dra
     }
     return false
   })
-  await page.getByRole('button', { name: /题库 管理当前群/ }).click()
+  await openQuestionBank(page)
   await expect(page.getByText('Question 1', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(page.getByText('Question 101', { exact: true })).toBeVisible()
@@ -344,12 +349,12 @@ test('rapid group switching cannot apply the old group response', async ({ page 
     }
     return false
   })
-  await page.getByRole('button', { name: /题库 管理当前群/ }).click()
+  await openQuestionBank(page)
   await requested
   if (test.info().project.name === 'mobile') await page.getByRole('button', { name: '返回功能列表' }).click()
   await page.getByRole('button', { name: '返回群列表' }).click()
   await page.getByRole('button', { name: /Group Two 已启用/ }).click()
-  await page.getByRole('button', { name: /题库 管理当前群/ }).click()
+  await openQuestionBank(page)
   await expect(page.getByText('NEW GROUP QUESTION', { exact: true })).toBeVisible()
   release()
   await expect(page.getByText('OLD GROUP QUESTION', { exact: true })).toHaveCount(0)

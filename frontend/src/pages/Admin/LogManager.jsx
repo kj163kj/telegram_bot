@@ -59,7 +59,7 @@ const aiActionOptions = [
   ['review_hold', '等待人工复核']
 ]
 
-export default function LogManager({ chatId = 0, group }) {
+export default function LogManager({ chatId = 0, group, embedded = false, refreshNonce = 0 }) {
   const [category, setCategory] = useState('verification')
   const [filters, setFilters] = useState(defaultFilters())
   const [openSelect, setOpenSelect] = useState('')
@@ -93,6 +93,10 @@ export default function LogManager({ chatId = 0, group }) {
     load()
   }, [params])
 
+  useEffect(() => {
+    if (refreshNonce) load()
+  }, [refreshNonce])
+
   function update(key, value) {
     setFilters((current) => ({ ...current, [key]: value, page: 1 }))
     setOpenSelect('')
@@ -103,8 +107,8 @@ export default function LogManager({ chatId = 0, group }) {
   }
 
   return (
-    <div className="admin-page logs-page">
-      <header className="nm-manager-toolbar">
+    <div className={embedded ? 'logs-page logs-embedded' : 'admin-page logs-page'}>
+      {!embedded && <header className="nm-manager-toolbar">
         <div className="nm-manager-title">
           <span className="nm-manager-mini-icon"><ClipboardList size={16} /></span>
           <span>
@@ -115,7 +119,7 @@ export default function LogManager({ chatId = 0, group }) {
         <button className="nm-toolbar-icon-button icon-button" type="button" onClick={() => load()} title="刷新">
           <RefreshCw size={16} />
         </button>
-      </header>
+      </header>}
 
       <div className="log-category-tabs-wrap">
         <section className="keyword-mode-tabs log-category-tabs">

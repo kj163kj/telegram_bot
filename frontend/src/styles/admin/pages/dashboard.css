@@ -68,27 +68,55 @@
   font-weight: var(--font-weight-bold);
 }
 
+/* The tabs share the width while they fit and scroll sideways when they do
+   not (swipe, trackpad or mouse wheel, see SectionTabs.jsx). The edges fade
+   on the side that has more tabs. */
 .tri-pane-shell .dashboard-section-tabs {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  display: flex;
   gap: var(--admin-space-4);
   margin: 0 8px 12px;
   padding: var(--admin-space-4);
   background: var(--nm-setting-bg, #f7f5f0);
   border-radius: var(--admin-radius-20);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--admin-space-4);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.tri-pane-shell .dashboard-section-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tri-pane-shell .dashboard-section-tabs[data-scroll~="left"] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px);
+  mask-image: linear-gradient(to right, transparent 0, #000 28px);
+}
+
+.tri-pane-shell .dashboard-section-tabs[data-scroll~="right"] {
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 28px);
+  mask-image: linear-gradient(to left, transparent 0, #000 28px);
+}
+
+.tri-pane-shell .dashboard-section-tabs[data-scroll~="left"][data-scroll~="right"] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
 }
 
 .tri-pane-shell .dashboard-section-tabs > button {
-  min-width: 0;
+  flex: 1 0 auto;
+  min-width: max-content;
   min-height: 44px;
   display: flex;
   flex-direction: row;
   justify-content: center;
   align-items: center;
   gap: 5px;
-  padding: 8px 4px;
+  padding: 8px 12px;
+  scroll-snap-align: start;
   color: var(--nm-setting-value, #5a4f3d);
   text-align: center;
   white-space: nowrap;
@@ -263,21 +291,13 @@
 }
 
 @media (max-width: 600px) {
-  .tri-pane-shell .dashboard-section-tabs {
-    gap: var(--admin-space-2);
-  }
-
   .tri-pane-shell .dashboard-section-tabs > button {
     gap: var(--admin-space-4);
-    padding: 8px 2px;
+    padding: 8px 10px;
   }
 
   .tri-pane-shell .dashboard-section-tabs > button > svg {
     display: none;
-  }
-
-  .tri-pane-shell .dashboard-section-tabs strong {
-    font-size: var(--admin-font-12);
   }
 
   .tri-pane-shell .moderation-stat-grid {

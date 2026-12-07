@@ -6,6 +6,13 @@ import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import VerificationSuccessEditor from './VerificationSuccessEditor.jsx'
 import SettingsInheritance from './SettingsInheritance.jsx'
 import PolicySetting from './PolicySetting.jsx'
+import QuestionManager from './QuestionManager.jsx'
+import SectionTabs from './SectionTabs.jsx'
+
+const tabs = [
+  { key: 'settings', label: '验证设置', icon: ShieldCheck },
+  { key: 'questions', label: '题库', icon: ListChecks }
+]
 
 export const modes = [
   { value: 'full_quiz', label: '须知 + 人机验证 + 答题', description: '完整审核流程' },
@@ -39,6 +46,7 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
   const [editor, setEditor] = useState(null)
   const [error, setError] = useState('')
   const [successEditor, setSuccessEditor] = useState(null)
+  const [tab, setTab] = useState('settings')
   const statusLocked = !group?.enabled && Boolean(group?.status_locked)
   const statusText = statusLocked ? '不可启用' : group?.enabled ? '已启用' : '已停用'
 
@@ -111,10 +119,12 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
         </div>
         <span className={group?.enabled ? 'badge pass' : 'badge fail'}>{statusText}</span>
       </header>
+      <SectionTabs label="入群相关设置分类" items={tabs} value={tab} onChange={setTab} />
       {error && <p className="error-text">{error}</p>}
       {statusUpdate?.error && <p className="error-text" role="alert">{statusUpdate.error}</p>}
-      <SettingsInheritance chatId={chatId} values={values} onChange={setValues} />
-      <fieldset disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      {tab === 'questions' && <QuestionManager chatId={chatId} group={group} embedded />}
+      {tab === 'settings' && <SettingsInheritance chatId={chatId} values={values} onChange={setValues} />}
+      <fieldset hidden={tab !== 'settings'} disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div className="manager-layout single-column">
         <section className="settings-list">
           <div className="feature-intro compact-intro">

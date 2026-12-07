@@ -10,7 +10,7 @@ const blank = {
   active: 1
 }
 
-export default function QuestionManager({ chatId = 0, group }) {
+export default function QuestionManager({ chatId = 0, group, embedded = false }) {
   const [items, setItems] = useState([])
   const [form, setForm] = useState(blank)
   const [editing, setEditing] = useState(null)
@@ -152,7 +152,7 @@ export default function QuestionManager({ chatId = 0, group }) {
   }
 
   return (
-    <div className="admin-page">
+    <div className={embedded ? 'question-bank-embedded' : 'admin-page'}>
       <header className="page-header nm-manager-toolbar">
         <div className="nm-manager-title">
           <span className="nm-manager-mini-icon"><ListChecks size={16} /></span>

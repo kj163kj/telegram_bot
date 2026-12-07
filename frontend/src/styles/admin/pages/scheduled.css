@@ -263,3 +263,42 @@
     box-sizing: border-box;
   }
 }
+
+/* The permissions sit in two columns where there is room, so the editor is
+   not a single list of 14 rows. */
+.tri-pane-shell .restriction-permission-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tri-pane-shell .restriction-permission-grid .restriction-permission-row {
+  min-width: 0;
+  grid-template-columns: 26px minmax(0, 1fr) 46px;
+}
+
+.tri-pane-shell .restriction-permission-grid .restriction-permission-row:nth-child(odd) {
+  border-right: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+}
+
+.tri-pane-shell .restriction-permission-grid .restriction-permission-row:last-child,
+.tri-pane-shell .restriction-permission-grid .restriction-permission-row:nth-last-child(2):nth-child(odd) {
+  border-bottom: 0;
+}
+
+.tri-pane-shell .restriction-weekdays .restriction-weekday-list {
+  padding: 8px 12px;
+}
+
+@media (max-width: 520px) {
+  .tri-pane-shell .restriction-permission-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tri-pane-shell .restriction-permission-grid .restriction-permission-row:nth-child(odd) {
+    border-right: 0;
+  }
+
+  .tri-pane-shell .restriction-permission-grid .restriction-permission-row:nth-last-child(2):nth-child(odd) {
+    border-bottom: 1px solid var(--nm-setting-border, rgba(84, 72, 52, 0.11));
+  }
+}

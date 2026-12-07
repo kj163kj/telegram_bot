@@ -238,10 +238,24 @@ function TaskEditor({ task, saving, onChange, onClose, onDelete, onSave }) {
         </header>
 
         <section className="nm-form-list">
+          <strong className="nm-form-list-title">基本</strong>
           <label className="nm-form-item nm-form-item-input">
             <span><strong>任务名称</strong><small>后台列表显示的名称</small></span>
             <input value={task.name} placeholder="例如：夜间静默" onChange={(event) => onChange({ ...task, name: event.target.value })} />
           </label>
+          <label className="nm-form-item nm-form-item-input keyword-textarea-item">
+            <span><strong>备注</strong><small>可选，仅后台展示</small></span>
+            <textarea rows="2" value={task.note || ''} onChange={(event) => onChange({ ...task, note: event.target.value })} />
+          </label>
+        </section>
+
+        <button className={task.active ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onChange({ ...task, active: task.active ? 0 : 1 })}>
+          <span className="nm-toggle-copy"><strong>启用任务</strong><small>{task.active ? '到点自动执行' : '暂不参与定时限制'}</small></span>
+          <span className="nm-switch" aria-hidden="true"><i /></span>
+        </button>
+
+        <section className="nm-form-list restriction-weekdays">
+          <strong className="nm-form-list-title">时间</strong>
           <div className="restriction-time-grid">
             <label className="nm-form-item nm-form-item-input">
               <span><strong>开始时间</strong><small>按下方时区计算</small></span>
@@ -252,27 +266,7 @@ function TaskEditor({ task, saving, onChange, onClose, onDelete, onSave }) {
               <input type="time" value={task.end_time} onChange={(event) => onChange({ ...task, end_time: event.target.value })} />
             </label>
           </div>
-          <label className="nm-form-item nm-form-item-input">
-            <span><strong>时区偏移</strong><small>中国时间为 480 分钟</small></span>
-            <input type="number" min="-720" max="840" step="30" value={task.timezone_offset_minutes} onChange={(event) => onChange({ ...task, timezone_offset_minutes: event.target.value })} />
-          </label>
-          <label className="nm-form-item nm-form-item-input keyword-textarea-item">
-            <span><strong>生效后触发消息</strong><small>支持 Telegram HTML，以及 {'{task_name}'} {'{start_time}'} {'{end_time}'}；留空不发送</small></span>
-            <textarea rows="3" value={task.trigger_message || ''} placeholder={'定时限制“{task_name}”已生效'} onChange={(event) => onChange({ ...task, trigger_message: event.target.value })} />
-          </label>
-          <label className="nm-form-item nm-form-item-input keyword-textarea-item">
-            <span><strong>解除后触发消息</strong><small>支持 Telegram HTML，以及 {'{task_name}'} {'{start_time}'} {'{end_time}'}；留空不发送</small></span>
-            <textarea rows="3" value={task.release_message || ''} placeholder={'定时限制“{task_name}”已解除'} onChange={(event) => onChange({ ...task, release_message: event.target.value })} />
-          </label>
-          <label className="nm-form-item nm-form-item-input keyword-textarea-item">
-            <span><strong>备注</strong><small>可选，仅后台展示</small></span>
-            <textarea rows="3" value={task.note || ''} onChange={(event) => onChange({ ...task, note: event.target.value })} />
-          </label>
-        </section>
-
-        <section className="nm-form-list restriction-weekdays">
-          <strong className="nm-form-list-title">重复</strong>
-          <div className="restriction-weekday-list">
+          <div className="restriction-weekday-list" role="group" aria-label="重复">
             {weekdayOptions.map((day) => {
               const active = (task.weekdays || []).map(Number).includes(day.value)
               return (
@@ -287,29 +281,42 @@ function TaskEditor({ task, saving, onChange, onClose, onDelete, onSave }) {
               )
             })}
           </div>
+          <label className="nm-form-item nm-form-item-input">
+            <span><strong>时区偏移</strong><small>中国时间为 480 分钟</small></span>
+            <input type="number" min="-720" max="840" step="30" value={task.timezone_offset_minutes} onChange={(event) => onChange({ ...task, timezone_offset_minutes: event.target.value })} />
+          </label>
         </section>
 
-        <button className={task.active ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onChange({ ...task, active: task.active ? 0 : 1 })}>
-          <span className="nm-toggle-copy"><strong>启用任务</strong><small>{task.active ? '到点自动执行' : '暂不参与定时限制'}</small></span>
-          <span className="nm-switch" aria-hidden="true"><i /></span>
-        </button>
-
         <section className="nm-form-list restriction-permission-list">
-          <strong className="nm-form-list-title">允许群成员...</strong>
-          {permissionOptions.map((option) => (
-            <PermissionRow
-              key={option.key}
-              option={option}
-              active={!!task.permissions?.[option.key]}
-              onClick={() => onChange({
-                ...task,
-                permissions: {
-                  ...task.permissions,
-                  [option.key]: !task.permissions?.[option.key]
-                }
-              })}
-            />
-          ))}
+          <strong className="nm-form-list-title">限制内容 · 允许群成员...</strong>
+          <div className="restriction-permission-grid">
+            {permissionOptions.map((option) => (
+              <PermissionRow
+                key={option.key}
+                option={option}
+                active={!!task.permissions?.[option.key]}
+                onClick={() => onChange({
+                  ...task,
+                  permissions: {
+                    ...task.permissions,
+                    [option.key]: !task.permissions?.[option.key]
+                  }
+                })}
+              />
+            ))}
+          </div>
+        </section>
+
+        <section className="nm-form-list">
+          <strong className="nm-form-list-title">提示消息</strong>
+          <label className="nm-form-item nm-form-item-input keyword-textarea-item">
+            <span><strong>生效后触发消息</strong><small>支持 Telegram HTML，以及 {'{task_name}'} {'{start_time}'} {'{end_time}'}；留空不发送</small></span>
+            <textarea rows="3" value={task.trigger_message || ''} placeholder={'定时限制“{task_name}”已生效'} onChange={(event) => onChange({ ...task, trigger_message: event.target.value })} />
+          </label>
+          <label className="nm-form-item nm-form-item-input keyword-textarea-item">
+            <span><strong>解除后触发消息</strong><small>支持 Telegram HTML，以及 {'{task_name}'} {'{start_time}'} {'{end_time}'}；留空不发送</small></span>
+            <textarea rows="3" value={task.release_message || ''} placeholder={'定时限制“{task_name}”已解除'} onChange={(event) => onChange({ ...task, release_message: event.target.value })} />
+          </label>
         </section>
 
         <div className="keyword-sheet-actions restriction-sheet-actions">
@@ -326,7 +333,7 @@ function TaskEditor({ task, saving, onChange, onClose, onDelete, onSave }) {
 function PermissionRow({ option, active, onClick }) {
   const Icon = option.icon || ShieldCheck
   return (
-    <button className="restriction-permission-row" type="button" onClick={onClick}>
+    <button className="restriction-permission-row" type="button" aria-pressed={active} onClick={onClick}>
       <span className="setting-icon"><Icon size={15} /></span>
       <strong>{option.label}</strong>
       <span className={active ? 'nm-switch active' : 'nm-switch'} aria-hidden="true"><i /></span>

@@ -454,3 +454,77 @@
     min-height: 36px;
   }
 }
+
+/* The rule editor groups its fields; the advanced ones start folded and the
+   summary line shows what they hold. */
+.tri-pane-shell .keyword-choice-list > .keyword-try-match-row:last-child {
+  border-bottom: 0;
+}
+
+.tri-pane-shell .keyword-advanced {
+  display: grid;
+  gap: var(--admin-space-8);
+}
+
+.tri-pane-shell .keyword-advanced > summary {
+  min-height: 56px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: var(--admin-space-12);
+  padding: 10px 14px;
+  list-style: none;
+  cursor: pointer;
+  background: var(--nm-setting-bg, #f7f5f0);
+  border-radius: var(--admin-radius-20);
+}
+
+.tri-pane-shell .keyword-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tri-pane-shell .keyword-advanced > summary strong {
+  grid-column: 1;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: var(--admin-font-14);
+  font-weight: 430;
+}
+
+.tri-pane-shell .keyword-advanced > summary small {
+  grid-column: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nm-setting-value, #5a4f3d);
+  font-size: var(--admin-font-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.72;
+}
+
+.tri-pane-shell .keyword-advanced > summary::after {
+  content: "";
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  opacity: 0.5;
+  transform: rotate(-45deg);
+  transition: transform var(--motion-duration-s) var(--motion-ease-standard);
+}
+
+.tri-pane-shell .keyword-advanced[open] > summary::after {
+  transform: rotate(45deg);
+}
+
+.tri-pane-shell .keyword-advanced > summary:focus-visible {
+  outline: 2px solid var(--nm-link, #e8b923);
+  outline-offset: 2px;
+}
+
+.tri-pane-shell .keyword-advanced-body {
+  display: grid;
+  gap: var(--admin-space-8);
+}

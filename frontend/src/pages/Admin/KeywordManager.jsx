@@ -310,10 +310,8 @@ function KeywordEditor({
           </div>
           <button className="icon-button" type="button" onClick={onClose} title="关闭"><X size={18} /></button>
         </header>
-        <section className="nm-form-list">
-          <label className="nm-form-item nm-form-item-input"><span><strong>优先级</strong><small>数值越大越先匹配</small></span><input type="number" min="-100000" max="100000" value={form.priority ?? 0} onChange={(event) => onUpdate('priority', Number(event.target.value))} /></label>
-          <label className="nm-form-item nm-form-item-input"><span><strong>话题 ID</strong><small>0 为全群</small></span><input type="number" min="0" max="2147483647" value={form.topic_id ?? 0} onChange={(event) => onUpdate('topic_id', Number(event.target.value))} /></label>
-          {replyMode && <label className="nm-form-item nm-form-item-input"><span><strong>用户回复冷却（秒）</strong><small>0 表示不限制</small></span><input type="number" min="0" max="86400" value={form.cooldown_seconds ?? 0} onChange={(event) => onUpdate('cooldown_seconds', Number(event.target.value))} /></label>}
+        <section className="nm-form-list keyword-choice-list">
+          <strong className="nm-form-list-title">匹配</strong>
           <label className="nm-form-item nm-form-item-input">
             <span>
               <strong>{form.match_type === 'regex' ? '正则表达式' : '关键词'}</strong>
@@ -321,17 +319,6 @@ function KeywordEditor({
             </span>
             <input value={form.pattern} onChange={(e) => onUpdate('pattern', e.target.value)} autoFocus />
           </label>
-        </section>
-        <section className="nm-form-list keyword-choice-list">
-          <div className="keyword-try-match-row">
-            <input className="keyword-try-match-input" placeholder="试匹配文本" value={preview} onChange={(event) => setPreview(event.target.value)} />
-            <button className="secondary-button compact" type="button" onClick={async () => {
-              try { const result = await adminApi.keywordPreview({ chat_id: chatId, text: preview, pattern: form.pattern, match_type: form.match_type, match_mode: form.match_mode }); setPreviewResult(result.matched ? '直接匹配命中' : '直接匹配未命中') }
-              catch (err) { setPreviewResult(err.message) }
-            }}>试匹配</button>
-          </div>
-          {previewResult && <p className="keyword-try-match-result" role="status">{previewResult}</p>}
-          <strong className="nm-form-list-title">匹配</strong>
           <ChoiceRow title="匹配类型" description="关键词或正则表达式" options={matchTypes} value={form.match_type} onChange={onUpdateMatchType} />
           {form.match_type !== 'regex' && (
             <ChoiceRow
@@ -342,11 +329,19 @@ function KeywordEditor({
               onChange={(value) => onUpdate('match_mode', value)}
             />
           )}
+          <div className="keyword-try-match-row">
+            <input className="keyword-try-match-input" placeholder="试匹配文本" value={preview} onChange={(event) => setPreview(event.target.value)} />
+            <button className="secondary-button compact" type="button" onClick={async () => {
+              try { const result = await adminApi.keywordPreview({ chat_id: chatId, text: preview, pattern: form.pattern, match_type: form.match_type, match_mode: form.match_mode }); setPreviewResult(result.matched ? '直接匹配命中' : '直接匹配未命中') }
+              catch (err) { setPreviewResult(err.message) }
+            }}>试匹配</button>
+          </div>
+          {previewResult && <p className="keyword-try-match-result" role="status">{previewResult}</p>}
         </section>
         {replyMode ? (
           <>
             <section className="nm-form-list keyword-choice-list">
-              <strong className="nm-form-list-title">回复</strong>
+              <strong className="nm-form-list-title">回复内容</strong>
               <ChoiceRow title="格式" description="Telegram Bot API parse_mode" options={parseModes} value={form.parse_mode} onChange={(value) => onUpdate('parse_mode', value)} />
               <label className="nm-form-item nm-form-item-input keyword-textarea-item">
                 <span>
@@ -373,50 +368,39 @@ function KeywordEditor({
             </section>
           </>
         ) : (
-          <section className="nm-form-list keyword-choice-list">
-            <strong className="nm-form-list-title">处罚</strong>
-            <ChoiceRow title="触发动作" description="关键词命中后的自动处置" options={actions} value={form.action} onChange={(value) => onUpdate('action', value)} />
-            {form.action === 'temp_mute' && (
-              <label className="nm-form-item nm-form-item-input">
-                <span>
-                  <strong>禁言时间</strong>
-                  <small>临时禁言持续分钟数</small>
-                </span>
-                <input type="number" min="1" value={form.duration_minutes} onChange={(e) => onUpdate('duration_minutes', e.target.value)} />
-              </label>
-            )}
-            <label className="nm-form-item nm-form-item-input keyword-textarea-item">
-              <span>
-                <strong>触发回复</strong>
-                <small>支持 Telegram HTML，以及 {'{username}'} {'{user_id}'} {'{action}'} {'{warn_count}'}</small>
+          <>
+            <section className="nm-form-list keyword-choice-list">
+              <strong className="nm-form-list-title">处罚</strong>
+              <ChoiceRow title="触发动作" description="关键词命中后的自动处置" options={actions} value={form.action} onChange={(value) => onUpdate('action', value)} />
+              {form.action === 'temp_mute' && (
+                <label className="nm-form-item nm-form-item-input">
+                  <span>
+                    <strong>禁言时间</strong>
+                    <small>临时禁言持续分钟数</small>
+                  </span>
+                  <input type="number" min="1" value={form.duration_minutes} onChange={(e) => onUpdate('duration_minutes', e.target.value)} />
+                </label>
+              )}
+            </section>
+            <button className={form.delete_message ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onUpdate('delete_message', form.delete_message ? 0 : 1)}>
+              <span className="nm-toggle-copy">
+                <strong>删除违禁消息</strong>
+                <small>{form.delete_message ? '命中后删除原消息' : '保留原消息，仅执行处罚和回复'}</small>
               </span>
-              <textarea rows="4" value={form.reply_text || ''} placeholder="检测命中后由 Bot 发送的回复内容" onChange={(e) => onUpdate('reply_text', e.target.value)} />
-            </label>
-          </section>
+              <span className="nm-switch" aria-hidden="true"><i /></span>
+            </button>
+            <section className="nm-form-list keyword-choice-list">
+              <strong className="nm-form-list-title">回复内容</strong>
+              <label className="nm-form-item nm-form-item-input keyword-textarea-item">
+                <span>
+                  <strong>触发回复</strong>
+                  <small>支持 Telegram HTML，以及 {'{username}'} {'{user_id}'} {'{action}'} {'{warn_count}'}</small>
+                </span>
+                <textarea rows="4" value={form.reply_text || ''} placeholder="检测命中后由 Bot 发送的回复内容" onChange={(e) => onUpdate('reply_text', e.target.value)} />
+              </label>
+            </section>
+          </>
         )}
-        {!replyMode && (
-          <button className={form.delete_message ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onUpdate('delete_message', form.delete_message ? 0 : 1)}>
-            <span className="nm-toggle-copy">
-              <strong>删除违禁消息</strong>
-              <small>{form.delete_message ? '命中后删除原消息' : '保留原消息，仅执行处罚和回复'}</small>
-            </span>
-            <span className="nm-switch" aria-hidden="true"><i /></span>
-          </button>
-        )}
-        <button className={form.ai_enabled ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onUpdate('ai_enabled', form.ai_enabled ? 0 : 1)}>
-          <span className="nm-toggle-copy">
-            <strong>AI辅助检测</strong>
-            <small>{form.ai_enabled ? '传统规则未命中时交给当前启用 AI 模型判断' : '只使用关键词/正则规则判断'}</small>
-          </span>
-          <span className="nm-switch" aria-hidden="true"><i /></span>
-        </button>
-        <button className={form.ignore_admins ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onUpdate('ignore_admins', form.ignore_admins ? 0 : 1)}>
-          <span className="nm-toggle-copy">
-            <strong>忽略管理员</strong>
-            <small>{form.ignore_admins ? '群主和管理员消息不会触发这条规则' : '管理员消息也会参与这条规则匹配'}</small>
-          </span>
-          <span className="nm-switch" aria-hidden="true"><i /></span>
-        </button>
         <button className={form.active ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onUpdate('active', form.active ? 0 : 1)}>
           <span className="nm-toggle-copy">
             <strong>启用规则</strong>
@@ -424,12 +408,48 @@ function KeywordEditor({
           </span>
           <span className="nm-switch" aria-hidden="true"><i /></span>
         </button>
+        <details className="keyword-advanced">
+          <summary>
+            <strong>高级</strong>
+            <small>{advancedSummary(form, replyMode)}</small>
+          </summary>
+          <div className="keyword-advanced-body">
+            <section className="nm-form-list">
+              <label className="nm-form-item nm-form-item-input"><span><strong>优先级</strong><small>数值越大越先匹配</small></span><input type="number" min="-100000" max="100000" value={form.priority ?? 0} onChange={(event) => onUpdate('priority', Number(event.target.value))} /></label>
+              <label className="nm-form-item nm-form-item-input"><span><strong>话题 ID</strong><small>0 为全群</small></span><input type="number" min="0" max="2147483647" value={form.topic_id ?? 0} onChange={(event) => onUpdate('topic_id', Number(event.target.value))} /></label>
+              {replyMode && <label className="nm-form-item nm-form-item-input"><span><strong>用户回复冷却（秒）</strong><small>0 表示不限制</small></span><input type="number" min="0" max="86400" value={form.cooldown_seconds ?? 0} onChange={(event) => onUpdate('cooldown_seconds', Number(event.target.value))} /></label>}
+            </section>
+            <button className={form.ai_enabled ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onUpdate('ai_enabled', form.ai_enabled ? 0 : 1)}>
+              <span className="nm-toggle-copy">
+                <strong>AI辅助检测</strong>
+                <small>{form.ai_enabled ? '传统规则未命中时交给当前启用 AI 模型判断' : '只使用关键词/正则规则判断'}</small>
+              </span>
+              <span className="nm-switch" aria-hidden="true"><i /></span>
+            </button>
+            <button className={form.ignore_admins ? 'nm-toggle-row active' : 'nm-toggle-row'} type="button" onClick={() => onUpdate('ignore_admins', form.ignore_admins ? 0 : 1)}>
+              <span className="nm-toggle-copy">
+                <strong>忽略管理员</strong>
+                <small>{form.ignore_admins ? '群主和管理员消息不会触发这条规则' : '管理员消息也会参与这条规则匹配'}</small>
+              </span>
+              <span className="nm-switch" aria-hidden="true"><i /></span>
+            </button>
+          </div>
+        </details>
         <div className="keyword-sheet-actions">
           <button className="primary-button" type="submit"><Plus size={18} />{editing ? '保存规则' : '创建规则'}</button>
         </div>
       </form>
     </DialogBackdrop>
   )
+}
+
+// The advanced settings start folded; their summary shows what they hold.
+function advancedSummary(form, replyMode) {
+  const parts = [`优先级 ${form.priority ?? 0}`, Number(form.topic_id || 0) ? `话题 ${form.topic_id}` : '全群']
+  if (replyMode) parts.push(Number(form.cooldown_seconds || 0) ? `冷却 ${form.cooldown_seconds} 秒` : '不限冷却')
+  parts.push(form.ai_enabled ? 'AI辅助' : '不用 AI')
+  parts.push(form.ignore_admins ? '忽略管理员' : '含管理员')
+  return parts.join(' · ')
 }
 
 function DetectionCard({ item, onEdit, onToggle, onRemove }) {

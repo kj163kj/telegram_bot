@@ -48,7 +48,8 @@ for (const failureStatus of [409, 500]) {
       return true
     })
     await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
-    await page.getByRole('button', { name: /^群内成功消息/ }).click()
+    await page.getByRole('button', { name: /^结果通知/ }).click()
+    await page.getByRole('button', { name: /^群内消息/ }).first().click()
     const form = page.locator('form.verification-success-sheet')
     const message = form.locator('textarea')
     const buttonText = form.getByPlaceholder('按钮 1', { exact: true })
@@ -276,6 +277,7 @@ for (const kind of ['question', 'setting']) {
     })
     if (kind === 'question') await openQuestionBank(page)
     else await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
+    if (kind !== 'question') await page.getByRole('button', { name: /^答题/ }).click()
     await page.getByRole('button', { name: kind === 'question' ? '编辑' : /^每次抽题数量/, exact: kind === 'question' }).click()
     const form = page.locator(kind === 'question' ? 'form.question-sheet' : 'form.nm-setting-sheet')
     const field = form.locator('input').first()
@@ -313,6 +315,7 @@ test('CR021 a portaled setting with two legacy Escape listeners asks only once',
     return true
   })
   await page.getByRole('button', { name: /AI识别 识别广告/ }).click()
+  await page.getByRole('button', { name: /^识别范围/ }).click()
   await page.getByRole('button', { name: /^上下文长度/ }).click()
   const form = page.getByRole('dialog', { name: '上下文长度', exact: true })
   await form.locator('input').fill('8')

@@ -4,6 +4,7 @@ import { Bot, BrainCircuit, Clock3, ListFilter, MessageSquareReply, Power, Shiel
 import { adminApi } from '../../api.js'
 import { ChoiceRow, SettingRow, SettingSheet } from './SettingSheet.jsx'
 import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
+import { SettingSection, SubPageHeader, useSubPage } from './SettingsLayout.jsx'
 
 const actions = [
   { value: 'temp_mute', label: '临时禁言' },
@@ -116,85 +117,114 @@ export default function SpamFilterManager({ chatId = 0, group }) {
     } catch (err) { setError(err.message) }
   }
 
+  const subPage = useSubPage()
+  const subTitle = { scope: '识别范围', gate: '关键词筛选' }[subPage.page]
+  const contextLengthRow = (
+    <SettingRow icon={Clock3} title="上下文长度" description="最多读取最近多少条消息，范围 0-30" value={`${settings.context_length || 0} 条`} onClick={() => setSettingEditor({ key: 'context_length', title: '上下文长度', type: 'number' })} />
+  )
+
   return (
-    <div className="admin-page spam-filter-page">
-      <header className="nm-manager-toolbar">
-        <div className="nm-manager-title">
-          <span className="nm-manager-mini-icon"><BrainCircuit size={16} /></span>
-          <span>
-            <h1>AI识别</h1>
-            <small>{group?.title || '当前群'} · 广告与骚扰检测</small>
-          </span>
-        </div>
-        <span className={settings.enabled ? 'badge pass' : 'badge fail'}>{settings.enabled ? '已启用' : '已停用'}</span>
-      </header>
+    <div className="admin-page spam-filter-page" ref={subPage.anchor}>
+      {subTitle ? (
+        <SubPageHeader parent="AI识别" title={subTitle} onBack={subPage.close} />
+      ) : (
+        <header className="nm-manager-toolbar">
+          <div className="nm-manager-title">
+            <span className="nm-manager-mini-icon"><BrainCircuit size={16} /></span>
+            <span>
+              <h1>AI识别</h1>
+              <small>{group?.title || '当前群'} · 广告与骚扰检测</small>
+            </span>
+          </div>
+          <span className={settings.enabled ? 'badge pass' : 'badge fail'}>{settings.enabled ? '已启用' : '已停用'}</span>
+        </header>
+      )}
       {error && <p className="error-text">{error}</p>}
       {outage && <p className="error-text" role="status">AI 不可用：自 {formatOutageTime(outage.started_at)} 起已有 {outage.failed_checks} 次检查未经 AI 审核，消息直接放行。最近错误：{outage.last_error}</p>}
-      <section className="settings-list spam-setting-list">
-        <SettingRow icon={Power} title="识别开关" description="开启后 Bot 会使用当前启用 AI 模型检测消息" value={settings.enabled ? '已启用' : '已停用'} toggle active={!!settings.enabled} onClick={() => toggleSetting('enabled')} />
-        <SettingRow icon={Bot} title="识别机器人发言" description="开启后，机器人发送的文字消息也会进入 AI 审查" value={settings.include_bots ? '已开启' : '已关闭'} toggle active={!!settings.include_bots} onClick={() => toggleSetting('include_bots')} />
-        <SettingRow icon={ShieldCheck} title="跳过管理员发言" description="开启时群管理员和群主的消息不进入 AI 审查；关闭后也会送审，命中违规转入人工复核，不会自动处罚管理员" value={settings.skip_admins ? '已开启' : '已关闭'} toggle active={!!settings.skip_admins} onClick={() => toggleSetting('skip_admins')} />
-        <SettingRow icon={BrainCircuit} title="使用上下文" description="把最近消息一起交给 AI 提高准确性" value={settings.use_context ? '已开启' : '已关闭'} toggle active={!!settings.use_context} onClick={() => toggleSetting('use_context')} />
-        <SettingRow icon={Clock3} title="上下文长度" description="最多读取最近多少条消息，范围 0-30" value={`${settings.context_length || 0} 条`} onClick={() => setSettingEditor({ key: 'context_length', title: '上下文长度', type: 'number' })} />
-        <SettingRow
-          icon={ListFilter}
-          title="关键词筛选模式"
-          description="控制哪些消息需要调用 AI 审查"
-          value={keywordGateModeLabel(settings.keyword_gate_mode)}
-          onClick={() => setSettingEditor({
-            key: 'keyword_gate_mode',
-            title: '关键词筛选模式',
-            description: '选择关键词在 AI 审查前的筛选方式。',
-            type: 'select',
-            options: keywordGateModes
-          })}
-        />
-        <SettingRow
-          icon={Tags}
-          title="筛选关键词"
-          description="关键词（模糊或精准）或正则表达式，与关键词回复的匹配方式相同"
-          value={keywordSummary(settings)}
-          onClick={() => setGateEditor({
-            keywords: settings.keyword_gate_keywords || '',
-            match_type: settings.keyword_gate_match_type || 'keyword',
-            match_mode: settings.keyword_gate_match_mode || 'fuzzy'
-          })}
-        />
-        <SettingRow
-          icon={MessageSquareReply}
-          title="触发回复"
-          description="明确识别为违规并执行处罚后发送，所有类型共用"
-          value={replySummary(settings.reply_text)}
-          onClick={() => setSettingEditor({
-            key: 'reply_text',
-            title: '触发回复',
-            description: '支持 Telegram HTML，以及 {username} {user_id} {type} {action} {confidence}，留空不发送。',
-            type: 'textarea'
-          })}
-        />
-      </section>
-      <section className="section-band spam-note">
-        <h2>无法确认时</h2>
-        <p>无法确认或置信度不足时，Bot 将保留消息、不执行处罚，自动创建复核工单并通知管理员。</p>
-      </section>
-      <section className="settings-list">
-        {rules.map((rule) => (
-          <article className="question-card keyword-card nm-question-item" key={rule.id} onDoubleClick={() => setEditor(rule)}>
-            <header>
-              <span className="question-index-icon"><ShieldAlert size={15} /></span>
-              <strong>{rule.label}</strong>
-            </header>
-            <div className="question-options-preview">
-              <span className="answer-chip active">{actionLabel(rule.action)}</span>
-              {rule.action === 'temp_mute' && <span className="answer-chip">{rule.duration_minutes} 分钟</span>}
-            </div>
-            <p className="keyword-reply-preview">{rule.prompt}</p>
-            <footer>
-              <button className="secondary-button compact" type="button" onClick={() => setEditor(rule)}>编辑</button>
-            </footer>
-          </article>
-        ))}
-      </section>
+      {!subTitle && (
+        <>
+          <SettingSection title="基本" className="spam-setting-list">
+            <SettingRow icon={Power} title="识别开关" description="开启后 Bot 会使用当前启用 AI 模型检测消息" value={settings.enabled ? '已启用' : '已停用'} toggle active={!!settings.enabled} onClick={() => toggleSetting('enabled')} />
+            <SettingRow
+              icon={MessageSquareReply}
+              title="触发回复"
+              description="明确识别为违规并执行处罚后发送，所有类型共用"
+              value={replySummary(settings.reply_text)}
+              onClick={() => setSettingEditor({
+                key: 'reply_text',
+                title: '触发回复',
+                description: '支持 Telegram HTML，以及 {username} {user_id} {type} {action} {confidence}，留空不发送。',
+                type: 'textarea'
+              })}
+            />
+          </SettingSection>
+          <SettingSection title="范围与筛选">
+            <SettingRow icon={ShieldCheck} title="识别范围" description="机器人发言、管理员发言与上下文" value={scopeSummary(settings)} onClick={() => subPage.open('scope')} />
+            <SettingRow icon={ListFilter} title="关键词筛选" description="用关键词决定哪些消息送 AI 审查" value={gateSummary(settings)} onClick={() => subPage.open('gate')} />
+          </SettingSection>
+          <SettingSection title="识别类型" description="无法确认或置信度不足时，Bot 将保留消息、不执行处罚，自动创建复核工单并通知管理员。" className="spam-rule-list">
+            {rules.map((rule) => (
+              <article className="question-card keyword-card nm-question-item" key={rule.id} onDoubleClick={() => setEditor(rule)}>
+                <header>
+                  <span className="question-index-icon"><ShieldAlert size={15} /></span>
+                  <strong>{rule.label}</strong>
+                </header>
+                <div className="question-options-preview">
+                  <span className="answer-chip active">{actionLabel(rule.action)}</span>
+                  {rule.action === 'temp_mute' && <span className="answer-chip">{rule.duration_minutes} 分钟</span>}
+                </div>
+                <p className="keyword-reply-preview">{rule.prompt}</p>
+                <footer>
+                  <button className="secondary-button compact" type="button" onClick={() => setEditor(rule)}>编辑</button>
+                </footer>
+              </article>
+            ))}
+            {!rules.length && <p className="muted spam-rule-empty">暂无识别类型</p>}
+          </SettingSection>
+        </>
+      )}
+      {subPage.page === 'scope' && (
+        <div className="setting-subpage">
+          <SettingSection title="识别范围">
+            <SettingRow icon={Bot} title="识别机器人发言" description="开启后，机器人发送的文字消息也会进入 AI 审查" value={settings.include_bots ? '已开启' : '已关闭'} toggle active={!!settings.include_bots} onClick={() => toggleSetting('include_bots')} />
+            <SettingRow icon={ShieldCheck} title="跳过管理员发言" description="开启时群管理员和群主的消息不进入 AI 审查；关闭后也会送审，命中违规转入人工复核，不会自动处罚管理员" value={settings.skip_admins ? '已开启' : '已关闭'} toggle active={!!settings.skip_admins} onClick={() => toggleSetting('skip_admins')} />
+          </SettingSection>
+          <SettingSection title="上下文">
+            <SettingRow icon={BrainCircuit} title="使用上下文" description="把最近消息一起交给 AI 提高准确性" value={settings.use_context ? '已开启' : '已关闭'} toggle active={!!settings.use_context} onClick={() => toggleSetting('use_context')} />
+            {contextLengthRow}
+          </SettingSection>
+        </div>
+      )}
+      {subPage.page === 'gate' && (
+        <div className="setting-subpage">
+          <SettingSection title="关键词筛选">
+            <SettingRow
+              icon={ListFilter}
+              title="关键词筛选模式"
+              description="控制哪些消息需要调用 AI 审查"
+              value={keywordGateModeLabel(settings.keyword_gate_mode)}
+              onClick={() => setSettingEditor({
+                key: 'keyword_gate_mode',
+                title: '关键词筛选模式',
+                description: '选择关键词在 AI 审查前的筛选方式。',
+                type: 'select',
+                options: keywordGateModes
+              })}
+            />
+            <SettingRow
+              icon={Tags}
+              title="筛选关键词"
+              description="关键词（模糊或精准）或正则表达式，与关键词回复的匹配方式相同"
+              value={keywordSummary(settings)}
+              onClick={() => setGateEditor({
+                keywords: settings.keyword_gate_keywords || '',
+                match_type: settings.keyword_gate_match_type || 'keyword',
+                match_mode: settings.keyword_gate_match_mode || 'fuzzy'
+              })}
+            />
+          </SettingSection>
+        </div>
+      )}
       <SettingSheet
         open={!!settingEditor}
         title={settingEditor?.title}
@@ -272,6 +302,18 @@ function replySummary(value) {
   const text = String(value || '').replace(/\s+/g, ' ').trim()
   if (!text) return '未启用'
   return text.length > 18 ? `${text.slice(0, 18)}…` : text
+}
+
+function scopeSummary(settings) {
+  const parts = [settings.skip_admins ? '跳过管理员' : '含管理员']
+  if (settings.include_bots) parts.push('含机器人')
+  parts.push(settings.use_context ? `上下文 ${settings.context_length || 0} 条` : '不用上下文')
+  return parts.join(' · ')
+}
+
+function gateSummary(settings) {
+  if (!settings.keyword_gate_mode || settings.keyword_gate_mode === 'off') return '已关闭'
+  return `${keywordGateModeLabel(settings.keyword_gate_mode)} · ${keywordSummary(settings)}`
 }
 
 function keywordGateModeLabel(value) {

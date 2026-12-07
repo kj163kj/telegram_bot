@@ -18,13 +18,12 @@ import {
   Trash2,
   UserPlus,
   Users,
-  Video,
-  X
+  Video
 } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import PolicySetting from './PolicySetting.jsx'
-import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
+import { SettingSection, SubPageHeader, useSubPage } from './SettingsLayout.jsx'
 
 const commandModes = [
   { value: 'off', label: '关闭', description: '保留所有指令消息' },
@@ -100,13 +99,14 @@ const detailDialogs = {
 
 export default function MessageControlManager({ chatId = 0, group }) {
   const [settings, setSettings] = useState(null)
-  const [view, setView] = useState('overview')
+  const subPage = useSubPage()
+  const view = subPage.page || 'overview'
   const [editor, setEditor] = useState(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    setView('overview')
+    subPage.close()
     setEditor(null)
     setError('')
     adminApi.messageControl(chatId).then(setSettings).catch((err) => setError(err.message))
@@ -176,11 +176,11 @@ export default function MessageControlManager({ chatId = 0, group }) {
 
   function openDetail(nextView) {
     setError('')
-    setView(nextView)
+    subPage.open(nextView)
   }
 
   function closeDetail() {
-    setView('overview')
+    subPage.close()
     setError('')
   }
 
@@ -189,17 +189,21 @@ export default function MessageControlManager({ chatId = 0, group }) {
   }
 
   return (
-    <div className="admin-page message-control-page">
-      <header className="nm-manager-toolbar">
-        <div className="nm-manager-title">
-          <span className="nm-manager-mini-icon"><ShieldAlert size={16} /></span>
-          <span>
-            <h1>消息管控</h1>
-            <small>{group?.title || '默认题库'} · {group?.chat_id || 0}</small>
-          </span>
-        </div>
-        <span className={controlEnabled(settings) ? 'badge pass' : 'badge'}>{controlEnabled(settings) ? '已配置' : '未启用'}</span>
-      </header>
+    <div className="admin-page message-control-page" ref={subPage.anchor}>
+      {view === 'overview' ? (
+        <header className="nm-manager-toolbar">
+          <div className="nm-manager-title">
+            <span className="nm-manager-mini-icon"><ShieldAlert size={16} /></span>
+            <span>
+              <h1>消息管控</h1>
+              <small>{group?.title || '默认题库'} · {group?.chat_id || 0}</small>
+            </span>
+          </div>
+          <span className={controlEnabled(settings) ? 'badge pass' : 'badge'}>{controlEnabled(settings) ? '已配置' : '未启用'}</span>
+        </header>
+      ) : (
+        <SubPageHeader parent="消息管控" title={detailDialogs[view]} onBack={closeDetail} />
+      )}
 
       {error && (
         <div className="message-control-feedback error">
@@ -209,12 +213,14 @@ export default function MessageControlManager({ chatId = 0, group }) {
       )}
       {view === 'overview' && <Overview settings={settings} chatId={chatId} onView={openDetail} onCommand={() => openEditor(commandEditor(settings))} />}
 
-      <MessageControlSheet open={view !== 'overview'} title={detailDialogs[view]} onClose={closeDetail}>
-        {view === 'channel_identity' && <ChannelIdentityDetail settings={settings} saving={saving} onToggleType={toggleType} onEdit={openEditor} />}
-        {view === 'long_message' && <LongMessageDetail settings={settings} saving={saving} onToggleType={toggleType} onEdit={openEditor} />}
-        {view === 'auto_delete' && <AutoDeleteDetail settings={settings} saving={saving} onToggle={toggle} onToggleType={toggleType} onEdit={openEditor} />}
-        {view === 'rate_limit' && <RateLimitDetail settings={settings} saving={saving} onToggle={toggle} onEdit={openEditor} />}
-      </MessageControlSheet>
+      {view !== 'overview' && (
+        <div className="setting-subpage message-control-detail">
+          {view === 'channel_identity' && <ChannelIdentityDetail settings={settings} saving={saving} onToggleType={toggleType} onEdit={openEditor} />}
+          {view === 'long_message' && <LongMessageDetail settings={settings} saving={saving} onToggleType={toggleType} onEdit={openEditor} />}
+          {view === 'auto_delete' && <AutoDeleteDetail settings={settings} saving={saving} onToggle={toggle} onToggleType={toggleType} onEdit={openEditor} />}
+          {view === 'rate_limit' && <RateLimitDetail settings={settings} saving={saving} onToggle={toggle} onEdit={openEditor} />}
+        </div>
+      )}
 
       <SettingSheet
         open={!!editor}
@@ -233,13 +239,8 @@ export default function MessageControlManager({ chatId = 0, group }) {
 
 function Overview({ settings, chatId, onView, onCommand }) {
   return (
-    <div className="manager-layout single-column message-control-overview">
-      <section className="settings-list">
-        <div className="feature-intro compact-intro">
-          <div className="feature-icon"><ShieldAlert size={30} /></div>
-          <h1>消息发送限制</h1>
-          <p>自动删除、指令清理与发言频率规则</p>
-        </div>
+    <div className="message-control-overview">
+      <SettingSection title="发送限制">
         <SettingRow
           icon={Send}
           title="频道身份发送限制"
@@ -261,6 +262,8 @@ function Overview({ settings, chatId, onView, onCommand }) {
           value={settings.auto_delete_enabled ? '已开启' : '已关闭'}
           onClick={() => onView('auto_delete')}
         />
+      </SettingSection>
+      <SettingSection title="指令与频率">
         <SettingRow
           icon={Terminal}
           title="删除指令消息"
@@ -275,8 +278,10 @@ function Overview({ settings, chatId, onView, onCommand }) {
           value={settings.rate_limit_enabled ? '已开启' : '已关闭'}
           onClick={() => onView('rate_limit')}
         />
+      </SettingSection>
+      <SettingSection title="防护">
         <PolicySetting key={chatId} kind="duplicate" chatId={chatId} />
-      </section>
+      </SettingSection>
     </div>
   )
 }
@@ -456,33 +461,6 @@ function RateLimitDetail({ settings, saving, onToggle, onEdit }) {
       </section>
       <p className="message-control-note">例如媒体权重设为 2，则一条图片、视频或 GIF 相当于两条普通文本消息。</p>
     </>
-  )
-}
-
-function MessageControlSheet(props) {
-  return <DialogPresence open={props.open}>{props.open && <MessageControlSheetBody {...props} />}</DialogPresence>
-}
-
-function MessageControlSheetBody({ open, title, onClose, children }) {
-  if (!open) return null
-  return (
-    <DialogBackdrop className="sheet-backdrop message-control-backdrop" onMouseDown={onClose}>
-      <div
-        className="setting-sheet nm-setting-sheet message-control-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header className="nm-setting-sheet-header">
-          <div>
-            <h2>{title}</h2>
-          </div>
-          <button className="icon-button" type="button" title="关闭" onClick={onClose}><X size={18} /></button>
-        </header>
-        <div className="nm-setting-sheet-body message-control-sheet-body">{children}</div>
-      </div>
-    </DialogBackdrop>
   )
 }
 

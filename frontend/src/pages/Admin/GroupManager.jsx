@@ -8,6 +8,7 @@ import SettingsInheritance from './SettingsInheritance.jsx'
 import PolicySetting from './PolicySetting.jsx'
 import QuestionManager from './QuestionManager.jsx'
 import SectionTabs from './SectionTabs.jsx'
+import { SettingSection, SubPageHeader, useSubPage } from './SettingsLayout.jsx'
 
 const tabs = [
   { key: 'settings', label: '验证设置', icon: ShieldCheck },
@@ -107,170 +108,151 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
     setSuccessEditor(null)
   }
 
+  const subPage = useSubPage()
+  const row = (key) => settingRows.find((item) => item.key === key)
+  const valueRow = (key) => {
+    const item = row(key)
+    return <SettingRow key={key} icon={item.icon} title={item.title} description={item.description} value={displayValue(item, values[item.key])} onClick={() => setEditor(item)} />
+  }
+  const toggleRow = (kind, target, Icon) => {
+    const key = `verification_${kind}_${target}_enabled`
+    const place = target === 'group' ? '群内' : '私聊'
+    return (
+      <SettingRow
+        key={key}
+        icon={Icon}
+        title={`${place}通知`}
+        description={notificationDescription(kind, target)}
+        value={enabled(values[key]) ? '已开启' : '已关闭'}
+        toggle
+        active={enabled(values[key])}
+        onClick={() => toggleNotification(kind, target)}
+      />
+    )
+  }
+  const messageRow = (kind, target) => (
+    <SettingRow
+      key={`${kind}-${target}-message`}
+      icon={target === 'group' ? MessageSquareText : MessageCircle}
+      title={`${target === 'group' ? '群内' : '私聊'}消息`}
+      description={`单独设置${target === 'group' ? '群内' : '私聊'}模板与跳转按钮`}
+      value={notificationMessageValue(values, kind, target)}
+      onClick={() => setSuccessEditor({ kind, target })}
+    />
+  )
+  const page = subPages[subPage.page]
+
   return (
-    <div className="admin-page">
-      <header className="nm-manager-toolbar">
-        <div className="nm-manager-title">
-          <span className="nm-manager-mini-icon"><Users size={16} /></span>
-          <span>
-            <h1>入群相关设置</h1>
-            <small>{group?.title || '默认题库'} · {group?.chat_id || 0}</small>
-          </span>
-        </div>
-        <span className={group?.enabled ? 'badge pass' : 'badge fail'}>{statusText}</span>
-      </header>
-      <SectionTabs label="入群相关设置分类" items={tabs} value={tab} onChange={setTab} />
+    <div className="admin-page" ref={subPage.anchor}>
+      {page ? (
+        <SubPageHeader parent="入群相关设置" title={page.title} onBack={subPage.close} />
+      ) : (
+        <header className="nm-manager-toolbar">
+          <div className="nm-manager-title">
+            <span className="nm-manager-mini-icon"><Users size={16} /></span>
+            <span>
+              <h1>入群相关设置</h1>
+              <small>{group?.title || '默认题库'} · {group?.chat_id || 0}</small>
+            </span>
+          </div>
+          <span className={group?.enabled ? 'badge pass' : 'badge fail'}>{statusText}</span>
+        </header>
+      )}
+      {!page && <SectionTabs label="入群相关设置分类" items={tabs} value={tab} onChange={setTab} />}
       {error && <p className="error-text">{error}</p>}
       {statusUpdate?.error && <p className="error-text" role="alert">{statusUpdate.error}</p>}
-      {tab === 'questions' && <QuestionManager chatId={chatId} group={group} embedded />}
-      {tab === 'settings' && <SettingsInheritance chatId={chatId} values={values} onChange={setValues} />}
-      <fieldset hidden={tab !== 'settings'} disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <div className="manager-layout single-column">
-        <section className="settings-list">
-          <div className="feature-intro compact-intro">
-            <div className="feature-icon"><Users size={30} /></div>
-            <h1>{group?.title || '默认题库'}</h1>
-            <p>{group?.chat_id || 0}</p>
+      {tab === 'questions' && !page && <QuestionManager chatId={chatId} group={group} embedded />}
+      {tab === 'settings' && !page && <SettingsInheritance chatId={chatId} values={values} onChange={setValues} />}
+      <fieldset hidden={tab !== 'settings' && !page} disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        {!page && (
+          <>
+            <SettingSection title="基本">
+              <SettingRow
+                icon={Power}
+                title="群验证开关"
+                description={Number(chatId) === 0 ? '默认题库不可停用' : '停用后入群申请由 Telegram 管理员处理'}
+                value={statusUpdate?.saving ? '正在保存…' : statusText}
+                toggle
+                active={!!group?.enabled}
+                disabled={!group || Number(chatId) === 0 || statusLocked || statusUpdate?.saving}
+                onClick={onToggleGroup}
+              />
+              {valueRow('join_gate_mode')}
+              {valueRow('verification_mode')}
+            </SettingSection>
+            <SettingSection title="验证内容">
+              <SettingRow icon={ListChecks} title="答题" description="抽题数量、最低答对题数、答题须知和题库" value={quizSummary(values)} onClick={() => subPage.open('quiz')} />
+              <SettingRow icon={RadioTower} title="加入频道" description="要求先加入指定频道或群组" value={enabled(values.require_channel_join) ? '已开启' : '已关闭'} onClick={() => subPage.open('channel')} />
+            </SettingSection>
+            <SettingSection title="时限">
+              {valueRow('cooldown_minutes')}
+              {valueRow('quiz_expires_minutes')}
+            </SettingSection>
+            <SettingSection title="消息与通知">
+              <SettingRow icon={MessageSquareText} title="消息" description="欢迎语与冷却期提示" value={`${filledCount(values, messageKeys)}/${messageKeys.length} 已设置`} onClick={() => subPage.open('messages')} />
+              <SettingRow icon={BellRing} title="结果通知" description="验证成功、失败、超时后的群内与私聊通知" value={`已开启 ${enabledCount(values, notificationKeys)}/${notificationKeys.length}`} onClick={() => subPage.open('notifications')} />
+            </SettingSection>
+            <SettingSection title="防护">
+              <SettingRow icon={ShieldAlert} title="防护" description="入群申请量告警与新成员观察" value={`已开启 ${enabledCount(values, protectionKeys)}/${protectionKeys.length}`} onClick={() => subPage.open('protection')} />
+            </SettingSection>
+          </>
+        )}
+        {subPage.page === 'quiz' && (
+          <div className="setting-subpage">
+            <SettingSection title="答题">
+              {valueRow('quiz_count')}
+              {valueRow('required_correct_count')}
+              {valueRow('notice_content')}
+            </SettingSection>
+            <SettingSection title="题库">
+              <SettingRow icon={ListChecks} title="题库" description="管理当前群的验证题目" value="管理" onClick={() => { subPage.close(); setTab('questions') }} />
+            </SettingSection>
           </div>
-          <SettingRow
-            icon={Power}
-            title="群验证开关"
-            description={Number(chatId) === 0 ? '默认题库不可停用' : '停用后入群申请由 Telegram 管理员处理'}
-            value={statusUpdate?.saving ? '正在保存…' : statusText}
-            toggle
-            active={!!group?.enabled}
-            disabled={!group || Number(chatId) === 0 || statusLocked || statusUpdate?.saving}
-            onClick={onToggleGroup}
-          />
-          {settingRows.slice(0, 4).map((row) => (
-            <SettingRow
-              key={row.key}
-              icon={row.icon}
-              title={row.title}
-              description={row.description}
-              value={displayValue(row, values[row.key])}
-              onClick={() => setEditor(row)}
-            />
-          ))}
-          <SettingRow
-            icon={RadioTower}
-            title="加入频道后验证"
-            description="开启后，加入指定频道/群组和人机验证必须全部完成，执行顺序不限"
-            value={enabled(values.require_channel_join) ? '已开启' : '已关闭'}
-            toggle
-            active={enabled(values.require_channel_join)}
-            onClick={toggleChannelJoin}
-          />
-          {settingRows.slice(4).map((row) => (
-            <SettingRow
-              key={row.key}
-              icon={row.icon}
-              title={row.title}
-              description={row.description}
-              value={displayValue(row, values[row.key])}
-              onClick={() => setEditor(row)}
-            />
-          ))}
-          <PolicySetting kind="raid" chatId={chatId} values={values} onSaved={setValues} />
-          <PolicySetting kind="observation" chatId={chatId} values={values} onSaved={setValues} />
-          <SettingRow
-            icon={BellRing}
-            title="群内验证成功通知"
-            description="验证全部完成后在群内发送，30 秒后删除"
-            value={enabled(values.verification_success_group_enabled) ? '已开启' : '已关闭'}
-            toggle
-            active={enabled(values.verification_success_group_enabled)}
-            onClick={() => toggleNotification('success', 'group')}
-          />
-          <SettingRow
-            icon={MessageSquareText}
-            title="群内成功消息"
-            description="单独设置群内模板与跳转按钮"
-            value={successMessageValue(values, 'group')}
-            onClick={() => setSuccessEditor({ kind: 'success', target: 'group' })}
-          />
-          <SettingRow
-            icon={BellRing}
-            title="私聊验证成功通知"
-            description="验证全部完成后发送私聊，30 秒后删除"
-            value={enabled(values.verification_success_private_enabled) ? '已开启' : '已关闭'}
-            toggle
-            active={enabled(values.verification_success_private_enabled)}
-            onClick={() => toggleNotification('success', 'private')}
-          />
-          <SettingRow
-            icon={MessageCircle}
-            title="私聊成功消息"
-            description="单独设置私聊模板与跳转按钮"
-            value={successMessageValue(values, 'private')}
-            onClick={() => setSuccessEditor({ kind: 'success', target: 'private' })}
-          />
-          <SettingRow
-            icon={ShieldAlert}
-            title="群内验证失败通知"
-            description="最终验证未通过时在群内发送，30 秒后删除"
-            value={enabled(values.verification_failure_group_enabled) ? '已开启' : '已关闭'}
-            toggle
-            active={enabled(values.verification_failure_group_enabled)}
-            onClick={() => toggleNotification('failure', 'group')}
-          />
-          <SettingRow
-            icon={MessageSquareText}
-            title="群内失败消息"
-            description="单独设置群内失败模板与跳转按钮"
-            value={notificationMessageValue(values, 'failure', 'group')}
-            onClick={() => setSuccessEditor({ kind: 'failure', target: 'group' })}
-          />
-          <SettingRow
-            icon={ShieldAlert}
-            title="私聊验证失败通知"
-            description="最终验证未通过时发送私聊，30 秒后删除"
-            value={enabled(values.verification_failure_private_enabled) ? '已开启' : '已关闭'}
-            toggle
-            active={enabled(values.verification_failure_private_enabled)}
-            onClick={() => toggleNotification('failure', 'private')}
-          />
-          <SettingRow
-            icon={MessageCircle}
-            title="私聊失败消息"
-            description="单独设置私聊失败模板与跳转按钮"
-            value={notificationMessageValue(values, 'failure', 'private')}
-            onClick={() => setSuccessEditor({ kind: 'failure', target: 'private' })}
-          />
-          <SettingRow
-            icon={ShieldAlert}
-            title="群内验证超时通知"
-            description="验证链接到期后在群内发送，30 秒后删除"
-            value={enabled(values.verification_timeout_group_enabled) ? '已开启' : '已关闭'}
-            toggle
-            active={enabled(values.verification_timeout_group_enabled)}
-            onClick={() => toggleNotification('timeout', 'group')}
-          />
-          <SettingRow
-            icon={MessageSquareText}
-            title="群内超时消息"
-            description="单独设置群内超时模板与跳转按钮"
-            value={notificationMessageValue(values, 'timeout', 'group')}
-            onClick={() => setSuccessEditor({ kind: 'timeout', target: 'group' })}
-          />
-          <SettingRow
-            icon={ShieldAlert}
-            title="私聊验证超时通知"
-            description="验证链接到期后发送私聊，30 秒后删除"
-            value={enabled(values.verification_timeout_private_enabled) ? '已开启' : '已关闭'}
-            toggle
-            active={enabled(values.verification_timeout_private_enabled)}
-            onClick={() => toggleNotification('timeout', 'private')}
-          />
-          <SettingRow
-            icon={MessageCircle}
-            title="私聊超时消息"
-            description="单独设置私聊超时模板与跳转按钮"
-            value={notificationMessageValue(values, 'timeout', 'private')}
-            onClick={() => setSuccessEditor({ kind: 'timeout', target: 'private' })}
-          />
-        </section>
-      </div>
+        )}
+        {subPage.page === 'channel' && (
+          <div className="setting-subpage">
+            <SettingSection title="加入频道">
+              <SettingRow
+                icon={RadioTower}
+                title="加入频道后验证"
+                description="开启后，加入指定频道/群组和人机验证必须全部完成，执行顺序不限"
+                value={enabled(values.require_channel_join) ? '已开启' : '已关闭'}
+                toggle
+                active={enabled(values.require_channel_join)}
+                onClick={toggleChannelJoin}
+              />
+              {valueRow('required_channel_chat_id')}
+              {valueRow('required_channel_url')}
+            </SettingSection>
+          </div>
+        )}
+        {subPage.page === 'messages' && (
+          <div className="setting-subpage">
+            <SettingSection title="消息">
+              {messageKeys.map(valueRow)}
+            </SettingSection>
+          </div>
+        )}
+        {subPage.page === 'notifications' && (
+          <div className="setting-subpage">
+            {[['success', BellRing], ['failure', ShieldAlert], ['timeout', Timer]].map(([kind, Icon]) => (
+              <SettingSection key={kind} title={`验证${notificationKindLabel(kind)}`}>
+                {toggleRow(kind, 'group', Icon)}
+                {messageRow(kind, 'group')}
+                {toggleRow(kind, 'private', Icon)}
+                {messageRow(kind, 'private')}
+              </SettingSection>
+            ))}
+          </div>
+        )}
+        {subPage.page === 'protection' && (
+          <div className="setting-subpage">
+            <SettingSection title="防护">
+              <PolicySetting kind="raid" chatId={chatId} values={values} onSaved={setValues} />
+              <PolicySetting kind="observation" chatId={chatId} values={values} onSaved={setValues} />
+            </SettingSection>
+          </div>
+        )}
       <SettingSheet
         open={!!editor}
         title={editor?.title}
@@ -303,6 +285,36 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
   )
 }
 
+const subPages = {
+  quiz: { title: '答题' },
+  channel: { title: '加入频道' },
+  messages: { title: '消息' },
+  notifications: { title: '结果通知' },
+  protection: { title: '防护' }
+}
+
+const messageKeys = ['welcome_message', 'group_welcome_message', 'group_cooldown_message']
+const notificationKeys = ['success', 'failure', 'timeout'].flatMap((kind) => ['group', 'private'].map((target) => `verification_${kind}_${target}_enabled`))
+const protectionKeys = ['raid_alert_enabled', 'observation_enabled']
+
+function filledCount(values, keys) {
+  return keys.filter((key) => String(values[key] || '').trim()).length
+}
+
+function enabledCount(values, keys) {
+  return keys.filter((key) => enabled(values[key])).length
+}
+
+function quizSummary(values) {
+  if (!values.quiz_count) return '未设置'
+  return `抽 ${values.quiz_count} 题 · 答对 ${values.required_correct_count || 0} 题`
+}
+
+function notificationDescription(kind, target) {
+  const when = { success: '验证全部完成后', failure: '最终验证未通过时', timeout: '验证链接到期后' }[kind]
+  return `${when}${target === 'group' ? '在群内发送' : '发送私聊'}，30 秒后删除`
+}
+
 function displayValue(row, value) {
   if (!value) return '未设置'
   if (row.options) {
@@ -332,10 +344,6 @@ function parseButtons(value) {
   } catch {
     return []
   }
-}
-
-function successMessageValue(values, target) {
-  return notificationMessageValue(values, 'success', target)
 }
 
 function notificationMessageValue(values, kind, target) {

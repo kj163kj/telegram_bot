@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Ban, Clock3, ShieldAlert, Terminal, Users } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
+import { SettingSection, SubPageHeader, useSubPage } from './SettingsLayout.jsx'
 
 const boolOptions = [
   { value: 1, label: '开启' },
@@ -162,31 +163,52 @@ export default function CommandManager({ chatId = 0, group }) {
     }
   }
 
+  const subPage = useSubPage()
+  const command = commandSections.find((item) => item.key === subPage.page)
+
   return (
-    <div className="admin-page command-page">
-      <header className="nm-manager-toolbar">
-        <div className="nm-manager-title">
-          <span className="nm-manager-mini-icon"><Terminal size={16} /></span>
-          <span>
-            <h1>指令管理</h1>
-            <small>{group?.title || '当前群'} · 群内管理命令</small>
+    <div className="admin-page command-page" ref={subPage.anchor}>
+      {command ? (
+        <SubPageHeader parent="指令管理" title={command.title} onBack={subPage.close} />
+      ) : (
+        <header className="nm-manager-toolbar">
+          <div className="nm-manager-title">
+            <span className="nm-manager-mini-icon"><Terminal size={16} /></span>
+            <span>
+              <h1>指令管理</h1>
+              <small>{group?.title || '当前群'} · 群内管理命令</small>
+            </span>
+          </div>
+          <span className={hasEnabledCommand(settings) ? 'badge pass' : 'badge fail'}>
+            {hasEnabledCommand(settings) ? '已启用' : '已停用'}
           </span>
-        </div>
-        <span className={hasEnabledCommand(settings) ? 'badge pass' : 'badge fail'}>
-          {hasEnabledCommand(settings) ? '已启用' : '已停用'}
-        </span>
-      </header>
+        </header>
+      )}
       {error && <p className="error-text">{error}</p>}
-      {commandSections.map((command) => (
-        <CommandSection
-          command={command}
-          key={command.key}
-          settings={settings}
-          setEditor={setEditor}
-          toggleValue={toggleValue}
-          toggleAllowedRole={toggleAllowedRole}
-        />
-      ))}
+      {command ? (
+        <div className="setting-subpage">
+          <CommandSection
+            command={command}
+            settings={settings}
+            setEditor={setEditor}
+            toggleValue={toggleValue}
+            toggleAllowedRole={toggleAllowedRole}
+          />
+        </div>
+      ) : (
+        <SettingSection title="指令" description="点进指令可设置是否启用、谁可用和专属选项">
+          {commandSections.map((item) => (
+            <SettingRow
+              key={item.key}
+              icon={item.icon}
+              title={item.title}
+              description={commandSummary(item, settings)}
+              value={settings[`${item.key}_enabled`] ? '已启用' : '已停用'}
+              onClick={() => subPage.open(item.key)}
+            />
+          ))}
+        </SettingSection>
+      )}
       <SettingSheet
         open={!!editor}
         title={editor?.title}
@@ -271,6 +293,13 @@ function rolesLabel(value) {
   const roles = parseRoles(value)
   if (roles.length === roleOptions.length) return '全部'
   return roleOptions.filter((item) => roles.includes(item.value)).map((item) => item.label).join('、') || '未配置'
+}
+
+function commandSummary(command, settings) {
+  const parts = [command.actionName, `谁可用：${rolesLabel(settings[`${command.key}_allowed_roles`])}`]
+  if (command.key === 'warn') parts.push(`累计 ${settings.warn_threshold} 次${warnActionLabel(settings.warn_action)}`)
+  if (command.key === 'report') parts.push(`通知：${reportNotifyModeLabel(settings.report_notify_mode)}`)
+  return parts.join(' · ')
 }
 
 function hasEnabledCommand(settings) {

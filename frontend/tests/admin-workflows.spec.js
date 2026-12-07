@@ -256,6 +256,8 @@ test('join settings contain single-row policies with atomic dialog saves', async
   await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
   await expect(page.locator('.admin-stage')).toHaveAttribute('disabled', '')
   release()
+  await page.getByRole('button', { name: /^防护/ }).click()
+  await expect(page.getByRole('navigation', { name: '当前位置' })).toContainText('入群相关设置防护')
   await expect(page.getByRole('button', { name: /^新成员观察 已关闭/ })).toHaveCount(1)
   await page.getByRole('button', { name: /^新成员观察 已关闭/ }).click()
   const dialog = page.getByRole('dialog', { name: '新成员观察', exact: true })
@@ -524,6 +526,7 @@ test('command settings save the report notification mode as a versioned patch', 
     return false
   })
   await page.getByRole('button', { name: /指令管理 管理/ }).click()
+  await page.getByRole('button', { name: /^\/report/ }).click()
   await page.getByRole('button', { name: /^举报通知方式/ }).click()
   const dialog = page.getByRole('dialog', { name: '举报通知方式', exact: true })
   await dialog.getByText('私信 + 群内', { exact: true }).click()

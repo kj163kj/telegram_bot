@@ -37,6 +37,9 @@ test('the AI keyword gate takes keywords or regular expressions with a try-match
   await page.goto('/admin')
   await page.getByRole('button', { name: /Group One 已启用/ }).click()
   await page.getByRole('button', { name: /AI识别 识别广告/ }).click()
+  await expect(page.locator('.setting-row').filter({ hasText: '关键词筛选' })).toContainText('黑名单关键词 · 2 个关键词')
+  await page.locator('.setting-row').filter({ hasText: '关键词筛选' }).click()
+  await expect(page.getByRole('navigation', { name: '当前位置' })).toContainText('AI识别关键词筛选')
   const row = page.locator('.setting-row').filter({ hasText: '筛选关键词' })
   await expect(row).toContainText('2 个关键词 · 模糊匹配')
 

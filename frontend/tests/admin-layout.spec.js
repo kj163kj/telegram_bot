@@ -65,11 +65,57 @@ test('a long verification message keeps its save button reachable on a short pho
   const buttons = JSON.stringify([1, 2, 3].map((n) => ({ text: `B${n}`, url: `https://t.me/b${n}` })))
   await adminFixture(page, { verification_success_group_message: '很长的消息'.repeat(200), verification_success_group_buttons: buttons })
   await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
-  await page.locator('.setting-row').filter({ hasText: '群内成功消息' }).click()
+  await page.getByRole('button', { name: /^结果通知/ }).click()
+  await page.getByRole('button', { name: /^群内消息/ }).first().click()
   const dialog = page.getByRole('dialog', { name: '群内验证成功消息' })
   const save = dialog.getByRole('button', { name: '保存设置' })
   const box = await dialog.boundingBox()
   await page.mouse.move(box.x + box.width / 2, box.y + 100)
   await page.mouse.wheel(0, 3000)
   await expect.poll(async () => { const b = await save.boundingBox(); return b.y + b.height <= 560 }).toBe(true)
+})
+
+// Settings pages keep the common settings on the first level and open the
+// rest as second-level pages in the same pane, with a way back.
+test('settings pages open second-level pages and come back', async ({ page }) => {
+  await adminFixture(page, { quiz_count: '3', required_correct_count: '2', verification_success_group_enabled: '1' })
+  await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
+  for (const title of ['基本', '验证内容', '时限', '消息与通知', '防护']) {
+    await expect(page.locator('.setting-section-header h2', { hasText: title }).first()).toBeVisible()
+  }
+  await expect(page.getByRole('button', { name: /^答题/ })).toContainText('抽 3 题 · 答对 2 题')
+  await expect(page.getByRole('button', { name: /^结果通知/ })).toContainText('已开启 1/6')
+  // Rows that moved down a level are not on the first level any more.
+  await expect(page.getByRole('button', { name: /^每次抽题数量/ })).toHaveCount(0)
+
+  await page.getByRole('button', { name: /^结果通知/ }).click()
+  const crumb = page.getByRole('navigation', { name: '当前位置' })
+  await expect(crumb).toContainText('入群相关设置结果通知')
+  for (const title of ['验证成功', '验证失败', '验证超时']) {
+    await expect(page.locator('.setting-section-header h2', { hasText: title })).toBeVisible()
+  }
+  await expect(page.getByRole('button', { name: /^群内通知/ })).toHaveCount(3)
+  await page.getByRole('button', { name: '返回入群相关设置' }).click()
+  await expect(crumb).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^答题/ })).toBeVisible()
+
+  // 答题 links to the question bank tab.
+  await page.getByRole('button', { name: /^答题/ }).click()
+  await expect(page.getByRole('button', { name: /^每次抽题数量/ })).toBeVisible()
+  await page.locator('.setting-row').filter({ hasText: '管理当前群的验证题目' }).click()
+  await expect(page.getByRole('button', { name: /新增题目/ }).first()).toBeVisible()
+})
+
+test('指令管理 lists the commands and opens one per page', async ({ page }) => {
+  await adminFixture(page)
+  await page.getByRole('button', { name: /指令管理 管理/ }).click()
+  const rows = page.locator('.setting-section .setting-row')
+  await expect(rows).toHaveCount(9)
+  await expect(page.getByRole('button', { name: /^触发次数/ })).toHaveCount(0)
+  await page.getByRole('button', { name: /^\/warn/ }).click()
+  await expect(page.getByRole('navigation', { name: '当前位置' })).toContainText('指令管理/warn')
+  await expect(page.getByRole('button', { name: /^触发次数/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^\/mute/ })).toHaveCount(0)
+  await page.getByRole('button', { name: '返回指令管理' }).click()
+  await expect(rows).toHaveCount(9)
 })

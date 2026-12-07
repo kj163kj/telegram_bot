@@ -629,9 +629,10 @@ function AiModelSettings() {
               <span className="answer-chip">{item.stream_enabled ? '流式' : '非流式'}</span>
               <span className="answer-chip">今日 {item.calls_today || 0} / {item.daily_call_limit}</span>
               <span className="answer-chip">{item.timeout_seconds} 秒超时</span>
-              {item.open_until && new Date(item.open_until) > new Date() && <span className="badge warn">熔断中</span>}
+              {item.down_since && <span className="badge fail">{item.active || item.backup ? '不可用 · 每分钟探测' : '不可用'}</span>}
               {item.base_url && <span className="answer-chip">{maskUrl(item.base_url)}</span>}
             </div>
+            {item.down_since && item.health_error && <p className="muted" style={{ overflowWrap: 'anywhere' }}>最近错误：{item.health_error}</p>}
             <footer>
               <button className="secondary-button compact" type="button" onClick={() => openEditor(item)}>编辑</button>
               <button className="secondary-button compact" type="button" disabled={busy} onClick={() => activate(item)}>
@@ -644,9 +645,12 @@ function AiModelSettings() {
               )}
               <button className="icon-button" type="button" disabled={busy} title="测试连接" onClick={() => mutate(async () => {
                 setTestResult('')
-                const result = await adminApi.testAiModel(item.id)
-                setTestResult(`${item.name} · 连接成功 · ${result.latency_ms} ms`)
-                await load()
+                try {
+                  const result = await adminApi.testAiModel(item.id)
+                  setTestResult(`${item.name} · 连接成功 · ${result.latency_ms} ms`)
+                } finally {
+                  await load()
+                }
               })}><PlugZap size={18} /></button>
               <button className="icon-button danger" type="button" disabled={busy} onClick={() => remove(item)} title="删除"><Trash2 size={18} /></button>
             </footer>

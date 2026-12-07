@@ -1,6 +1,42 @@
 # Production Release: 2026-12-07
 
-## Latest Release: /dban History Deletion and AI Keyword Match Modes
+## Latest Release: Any Public AI Host
+
+Application revision: `3602411cfaffed54e533847daa1622802d58fae0` (feature
+`3602411`; docs `1c6cd58`, `bf32486`) for API, bot and frontend. Cutover at
+`2026-12-07T09:51:38Z` (17:51:38 Asia/Shanghai) at the owner's request;
+previous revision `5e94eac`.
+
+- The AI host allowlist is optional: an empty `AI_ALLOWED_HOSTS` allows any
+  host. HTTPS on port 443 and the block on private and reserved addresses
+  (typed or resolved) stay. The owner asked to drop the restriction after
+  "AI base_url host is not in AI_ALLOWED_HOSTS".
+- **`.env` changed in one line**: `AI_ALLOWED_HOSTS=api.openai.com,
+  api.anthropic.com,www.kuaiaiapi.com` became `AI_ALLOWED_HOSTS=`. The
+  cutover checked that this was the only change; the previous file is kept
+  as `environment.before.env`, and the rollback restores it before the
+  previous images start (the previous code reads an empty list as "allow
+  nothing"). `docker-compose.yml` defaults to an empty list.
+- No database change; schema stays at 51 (66 tables, columns
+  `616 1275785664656`). Images built on the development machine (19 Go
+  test packages, no failure) and loaded on the server; layer digests match.
+  Preflight: the 9 changed files matched the deployed source; backups taken.
+- Cutover took 16 seconds; all services healthy with zero restarts, no
+  error entries, panics or new warnings; api, bot and frontend run with an
+  empty `AI_ALLOWED_HOSTS`. Live state before and after: 96, 1, 76268, 238,
+  158, 0. The open AI outage of `-1003932174297` (KuaiAI circuit, last
+  failure 08:20Z) predates the release.
+- Public checks: frontend, `/admin` and `/api/health` 200; anonymous admin
+  and an unsigned webhook 401; `/api/uploads/` 404; the four served JS/CSS
+  assets match the container.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/47791761373 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261207-3602411`.
+- Rollback (.env, source, markers, then images; no schema change):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261207-3602411/rollback.sh`.
+
+
+## Previous Release: /dban History Deletion and AI Keyword Match Modes
 
 Application revision: `5e94eac23bbe9e6ac4892b150b5555528a54fb5d` (features
 `06e2277`, `ea07786`, `5e94eac`; formatting `0c90109`) for API, bot and

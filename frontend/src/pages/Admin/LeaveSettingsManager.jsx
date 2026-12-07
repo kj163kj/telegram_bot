@@ -3,6 +3,7 @@ import { Ban, Clock3, LogOut, MessageSquareText } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import SettingsInheritance from './SettingsInheritance.jsx'
+import { SettingSection } from './SettingsLayout.jsx'
 
 const editors = {
   leave_notice_template: {
@@ -84,49 +85,42 @@ export default function LeaveSettingsManager({ chatId = 0, group }) {
       {error && <p className="error-text">{error}</p>}
       <SettingsInheritance chatId={chatId} values={values} onChange={setValues} />
       <fieldset disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <div className="manager-layout single-column">
-        <section className="settings-list">
-          <div className="feature-intro compact-intro">
-            <div className="feature-icon"><LogOut size={30} /></div>
-            <h1>{group?.title || '默认题库'}</h1>
-            <p>成员主动退出后的处理规则</p>
-          </div>
-
-          <SettingRow
-            icon={MessageSquareText}
-            title="发送退群提醒"
-            description="成员主动退出后在群内发送一条提醒"
-            value={noticeEnabled ? '已开启' : '已关闭'}
-            toggle
-            active={noticeEnabled}
-            onClick={() => toggle('leave_notice_enabled')}
-          />
-          <SettingRow
-            icon={MessageSquareText}
-            title="退群提醒模板"
-            description="自定义群内发送的提醒内容"
-            value={shortText(values.leave_notice_template)}
-            onClick={() => setEditor(editors.leave_notice_template)}
-          />
-          <SettingRow
-            icon={Ban}
-            title="退群后封禁"
-            description="阻止主动退群的成员重新加入"
-            value={banEnabled ? '已开启' : '已关闭'}
-            toggle
-            active={banEnabled}
-            onClick={() => toggle('leave_ban_enabled')}
-          />
-          <SettingRow
-            icon={Clock3}
-            title="封禁时长"
-            description="0 分钟代表永久封禁"
-            value={formatDuration(values.leave_ban_duration_minutes)}
-            onClick={() => setEditor(editors.leave_ban_duration_minutes)}
-          />
-        </section>
-      </div>
-
+      <SettingSection title="退群提醒">
+        <SettingRow
+          icon={MessageSquareText}
+          title="发送退群提醒"
+          description="成员主动退出后在群内发送一条提醒"
+          value={noticeEnabled ? '已开启' : '已关闭'}
+          toggle
+          active={noticeEnabled}
+          onClick={() => toggle('leave_notice_enabled')}
+        />
+        <SettingRow
+          icon={MessageSquareText}
+          title="退群提醒模板"
+          description="自定义群内发送的提醒内容"
+          value={shortText(values.leave_notice_template)}
+          onClick={() => setEditor(editors.leave_notice_template)}
+        />
+      </SettingSection>
+      <SettingSection title="重新入群限制">
+        <SettingRow
+          icon={Ban}
+          title="退群后封禁"
+          description="阻止主动退群的成员重新加入"
+          value={banEnabled ? '已开启' : '已关闭'}
+          toggle
+          active={banEnabled}
+          onClick={() => toggle('leave_ban_enabled')}
+        />
+        <SettingRow
+          icon={Clock3}
+          title="封禁时长"
+          description="0 分钟代表永久封禁"
+          value={formatDuration(values.leave_ban_duration_minutes)}
+          onClick={() => setEditor(editors.leave_ban_duration_minutes)}
+        />
+      </SettingSection>
       </fieldset>
       <SettingSheet
         open={!!editor}

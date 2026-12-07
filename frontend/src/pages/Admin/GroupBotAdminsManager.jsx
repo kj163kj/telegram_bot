@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Bot, Plus, Trash2, UserCog, X } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
+import { SettingSection } from './SettingsLayout.jsx'
 
 export default function GroupBotAdminsManager({ chatId = 0, group }) {
   const [admins, setAdmins] = useState([])
@@ -71,10 +72,6 @@ export default function GroupBotAdminsManager({ chatId = 0, group }) {
         </button>
       </header>
       {error && <p className="error-text">{error}</p>}
-      <section className="section-band spam-note">
-        <h2>管理员来源</h2>
-        <p>Telegram 群内的群主和管理员会自动加入并定期同步；也可以手动添加额外的通知接收人。</p>
-      </section>
       {admins.length === 0 ? (
         <section className="nm-empty-state">
           <span className="nm-empty-icon"><UserCog size={22} /></span>
@@ -85,27 +82,32 @@ export default function GroupBotAdminsManager({ chatId = 0, group }) {
           </button>
         </section>
       ) : (
-        <section className="settings-list">
-          {admins.map((admin) => (
-            <article className="question-card nm-question-item" key={admin.id}>
-              <header>
-                <span className="question-index-icon"><Bot size={15} /></span>
-                <strong>{admin.label || admin.user_id}</strong>
-                <span className={admin.active ? 'badge pass' : 'badge fail'}>{admin.active ? '启用' : '停用'}</span>
-              </header>
-              <div className="question-options-preview">
-                <span className="answer-chip">{admin.user_id}</span>
-                <span className={admin.source === 'telegram' ? 'answer-chip active' : 'answer-chip'}>
-                  {admin.source === 'telegram' ? 'TG 群内管理员' : '手动添加'}
-                </span>
-              </div>
-              <footer>
-                <button className="secondary-button compact" type="button" onClick={() => setEditor(admin)}>编辑</button>
-                {admin.source !== 'telegram' && <button className="icon-button danger" type="button" onClick={() => deleteAdmin(admin.id)} title="删除"><Trash2 size={18} /></button>}
-              </footer>
-            </article>
-          ))}
-        </section>
+        [
+          { key: 'telegram', title: '群内管理员', description: 'Telegram 群内的群主和管理员，自动加入并定期同步', items: admins.filter((admin) => admin.source === 'telegram') },
+          { key: 'manual', title: '手动添加', description: '额外的通知接收人', items: admins.filter((admin) => admin.source !== 'telegram') }
+        ].filter((section) => section.items.length).map((section) => (
+          <SettingSection key={section.key} title={section.title} description={section.description}>
+            {section.items.map((admin) => (
+              <article className="question-card nm-question-item" key={admin.id}>
+                <header>
+                  <span className="question-index-icon"><Bot size={15} /></span>
+                  <strong>{admin.label || admin.user_id}</strong>
+                  <span className={admin.active ? 'badge pass' : 'badge fail'}>{admin.active ? '启用' : '停用'}</span>
+                </header>
+                <div className="question-options-preview">
+                  <span className="answer-chip">{admin.user_id}</span>
+                  <span className={admin.source === 'telegram' ? 'answer-chip active' : 'answer-chip'}>
+                    {admin.source === 'telegram' ? 'TG 群内管理员' : '手动添加'}
+                  </span>
+                </div>
+                <footer>
+                  <button className="secondary-button compact" type="button" onClick={() => setEditor(admin)}>编辑</button>
+                  {admin.source !== 'telegram' && <button className="icon-button danger" type="button" onClick={() => deleteAdmin(admin.id)} title="删除"><Trash2 size={18} /></button>}
+                </footer>
+              </article>
+            ))}
+          </SettingSection>
+        ))
       )}
       <DialogPresence open={!!editor}>{editor && <AdminEditor admin={editor} saving={saving} error={error} onChange={setEditor} onClose={() => { if (!saving) setEditor(null) }} onSave={saveAdmin} />}</DialogPresence>
     </div>

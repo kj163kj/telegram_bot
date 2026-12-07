@@ -3,6 +3,7 @@ import { Clock3, Play, UserX } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import SettingsInheritance from './SettingsInheritance.jsx'
+import { SettingSection } from './SettingsLayout.jsx'
 
 const intervalEditor = {
   key: 'deleted_cleanup_interval_hours',
@@ -101,41 +102,36 @@ export default function DeletedCleanupManager({ chatId = 0, group }) {
       {notice && <p className="muted" role="status">{notice}</p>}
       <SettingsInheritance chatId={chatId} values={values} onChange={setValues} />
       <fieldset disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-        <div className="manager-layout single-column">
-          <section className="settings-list">
-            <div className="feature-intro compact-intro">
-              <div className="feature-icon"><UserX size={30} /></div>
-              <h1>{group?.title || '默认题库'}</h1>
-              <p>定期清除群里已注销的 Telegram 账号</p>
-            </div>
+        <SettingSection title="定期清理">
+          <SettingRow
+            icon={UserX}
+            title="定期清理注销账号"
+            description="已移除用户列表中的注销账号会被清除，仍在群里的注销账号会被移出"
+            value={cleanupEnabled ? '已开启' : '已关闭'}
+            toggle
+            active={cleanupEnabled}
+            onClick={() => persist({ ...values, deleted_cleanup_enabled: cleanupEnabled ? '0' : '1' })}
+          />
+          <SettingRow
+            icon={Clock3}
+            title="清理间隔"
+            description="两次清理之间相隔的时间"
+            value={values.deleted_cleanup_interval_hours ? `${values.deleted_cleanup_interval_hours} 小时` : '未设置'}
+            onClick={() => setEditor(intervalEditor)}
+          />
+        </SettingSection>
+        {isGroup && (
+          <SettingSection title="手动清理">
             <SettingRow
-              icon={UserX}
-              title="定期清理注销账号"
-              description="已移除用户列表中的注销账号会被清除，仍在群里的注销账号会被移出"
-              value={cleanupEnabled ? '已开启' : '已关闭'}
-              toggle
-              active={cleanupEnabled}
-              onClick={() => persist({ ...values, deleted_cleanup_enabled: cleanupEnabled ? '0' : '1' })}
+              icon={Play}
+              title="立即清理"
+              description={accountActive ? '不等下一次间隔，马上清理这个群' : '清理账号未登录，请超级管理员在 总设置 → 清理账号 中登录'}
+              value={requesting ? '正在提交…' : ''}
+              disabled={!accountActive || requesting}
+              onClick={runNow}
             />
-            <SettingRow
-              icon={Clock3}
-              title="清理间隔"
-              description="两次清理之间相隔的时间"
-              value={values.deleted_cleanup_interval_hours ? `${values.deleted_cleanup_interval_hours} 小时` : '未设置'}
-              onClick={() => setEditor(intervalEditor)}
-            />
-            {isGroup && (
-              <SettingRow
-                icon={Play}
-                title="立即清理"
-                description={accountActive ? '不等下一次间隔，马上清理这个群' : '清理账号未登录，请超级管理员在 总设置 → 清理账号 中登录'}
-                value={requesting ? '正在提交…' : ''}
-                disabled={!accountActive || requesting}
-                onClick={runNow}
-              />
-            )}
-          </section>
-        </div>
+          </SettingSection>
+        )}
       </fieldset>
 
       {isGroup && overview && (

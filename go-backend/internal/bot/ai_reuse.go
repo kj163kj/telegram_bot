@@ -20,13 +20,10 @@ const aiReuseTTL = 2 * time.Hour
 // looks for a verdict given in the last two hours to the same text in the same
 // group, for the same purpose and rules; otherwise it calls the AI and stores
 // a valid result for reuse. The context sent to the AI is not part of the key.
-// reused reports a stored verdict, which says nothing about whether the AI is
-// reachable right now. Cache errors never block a review: they fall back to a
-// fresh call.
-func (r *Runtime) callAIReusing(ctx context.Context, chatID int64, purpose, text string, ruleKey, input any, valid func(map[string]any) bool) (map[string]any, bool, error) {
+// Cache errors never block a review: they fall back to a fresh call.
+func (r *Runtime) callAIReusing(ctx context.Context, chatID int64, purpose, text string, ruleKey, input any, valid func(map[string]any) bool) (map[string]any, error) {
 	if !aireuse.Eligible(text) {
-		result, err := r.callAI(ctx, text, input)
-		return result, false, err
+		return r.callAI(ctx, text, input)
 	}
 	content := aireuse.ContentHash(text)
 	sum := sha256.Sum256([]byte(mustJSON([]any{chatID, purpose, ruleKey, content})))
@@ -41,14 +38,14 @@ func (r *Runtime) callAIReusing(ctx context.Context, chatID int64, purpose, text
 				slog.Warn("count reused AI verdict", "chat_id", chatID, "error", err)
 			}
 			result["verdict_reused"] = true
-			return result, true, nil
+			return result, nil
 		}
 	case err != sql.ErrNoRows:
 		slog.Warn("read reused AI verdict", "chat_id", chatID, "error", err)
 	}
 	result, err := r.callAI(ctx, text, input)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if valid(result) {
 		seconds := int64(aiReuseTTL.Seconds())
@@ -56,7 +53,7 @@ func (r *Runtime) callAIReusing(ctx context.Context, chatID int64, purpose, text
 			slog.Warn("store AI verdict for reuse", "chat_id", chatID, "error", err)
 		}
 	}
-	return result, false, nil
+	return result, nil
 }
 
 func validConfidence(result map[string]any) bool {

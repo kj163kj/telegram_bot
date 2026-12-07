@@ -401,10 +401,11 @@ func (s *Server) listAIModels(w http.ResponseWriter, r *http.Request) {
 	items, err := s.store.QueryMaps(r.Context(), `SELECT m.version, m.id, m.name, m.api_format, m.model, m.base_url,
 		(m.api_key <> '') AS has_secret, m.reasoning_effort, m.stream_enabled, m.active, m.backup,
 		m.timeout_seconds, m.daily_call_limit, m.created_at, m.updated_at,
-		COALESCE(u.call_count, 0) AS calls_today, COALESCE(u.failure_count, 0) AS failures_today, b.open_until
+		COALESCE(u.call_count, 0) AS calls_today, COALESCE(u.failure_count, 0) AS failures_today,
+		h.down_since, IF(h.down_since IS NULL, NULL, h.last_error) AS health_error, h.last_probe_at
 		FROM ai_models m
 		LEFT JOIN ai_model_usage u ON u.model_id = m.id AND u.usage_day = UTC_DATE()
-		LEFT JOIN ai_model_breakers b ON b.model_id = m.id
+		LEFT JOIN ai_model_health h ON h.model_id = m.id
 		ORDER BY m.active DESC, m.backup DESC, m.id DESC`)
 	if err != nil {
 		internalError(w, err)

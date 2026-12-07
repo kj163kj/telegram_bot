@@ -68,7 +68,7 @@ func newEdgeFixture(t *testing.T, chatID int64) *edgeFixture {
 		for _, table := range []string{"spam_filter_settings", "spam_filter_rules", "moderation_reviews", "content_jobs", "ai_review_outages", "group_bot_admins", "notification_outbox", "admin_logs", "ai_verdict_cache", "message_versions", "bot_message_delete_queue"} {
 			_, _ = db.ExecContext(context.Background(), "DELETE FROM "+table+" WHERE chat_id=?", chatID)
 		}
-		_, _ = db.ExecContext(context.Background(), "DELETE FROM ai_model_breakers WHERE model_id IN (SELECT id FROM ai_models WHERE model='edges-fixture')")
+		_, _ = db.ExecContext(context.Background(), "DELETE FROM ai_model_health WHERE model_id IN (SELECT id FROM ai_models WHERE model='edges-fixture')")
 		_, _ = db.ExecContext(context.Background(), "DELETE FROM ai_model_usage WHERE model_id IN (SELECT id FROM ai_models WHERE model='edges-fixture')")
 		_, _ = db.ExecContext(context.Background(), "DELETE FROM ai_models WHERE model='edges-fixture'")
 	}
@@ -232,8 +232,8 @@ func TestMySQLEditCancelsRunningAICheck(t *testing.T) {
 	if err := f.db.QueryRowContext(f.ctx, "SELECT status FROM content_jobs WHERE chat_id=? AND message_id=101 ORDER BY id LIMIT 1", f.chatID).Scan(&status); err != nil || status != "superseded" {
 		t.Fatalf("original job status=%q err=%v, want superseded", status, err)
 	}
-	if n := f.count("SELECT COALESCE(MAX(consecutive_failures),0) FROM ai_model_breakers WHERE model_id IN (SELECT id FROM ai_models WHERE model='edges-fixture')"); n != 0 {
-		t.Fatalf("a cancelled call counted %d model failures", n)
+	if n := f.count("SELECT COUNT(*) FROM ai_model_health WHERE down_since IS NOT NULL AND model_id IN (SELECT id FROM ai_models WHERE model='edges-fixture')"); n != 0 {
+		t.Fatal("a cancelled call marked the model down")
 	}
 	if n := f.count("SELECT COUNT(*) FROM ai_review_outages WHERE chat_id=?", f.chatID); n != 0 {
 		t.Fatalf("a cancelled call recorded %d AI outages", n)

@@ -102,7 +102,7 @@ func TestMySQLReviewNoticeButtons(t *testing.T) {
 		for _, table := range []string{"spam_filter_settings", "spam_filter_rules", "moderation_reviews", "content_jobs", "ai_review_outages", "group_bot_admins", "notification_outbox", "admin_logs", "ai_verdict_cache"} {
 			_, _ = db.ExecContext(context.Background(), "DELETE FROM "+table+" WHERE chat_id=?", chatID)
 		}
-		_, _ = db.ExecContext(context.Background(), "DELETE FROM ai_model_breakers WHERE model_id IN (SELECT id FROM ai_models WHERE model='notice-fixture')")
+		_, _ = db.ExecContext(context.Background(), "DELETE FROM ai_model_health WHERE model_id IN (SELECT id FROM ai_models WHERE model='notice-fixture')")
 		_, _ = db.ExecContext(context.Background(), "DELETE FROM ai_model_usage WHERE model_id IN (SELECT id FROM ai_models WHERE model='notice-fixture')")
 		_, _ = db.ExecContext(context.Background(), "DELETE FROM ai_models WHERE model='notice-fixture'")
 	}

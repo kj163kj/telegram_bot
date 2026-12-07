@@ -1,0 +1,75 @@
+import { test, expect } from '@playwright/test'
+
+// Layout fixes: 日志 lives under 数据, 题库 under 入群相关设置, long menus and
+// dialogs scroll on short screens, and the tab rows scroll sideways.
+async function adminFixture(page, settings = {}) {
+  await page.addInitScript(() => localStorage.setItem('admin_token', 'fixture'))
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url())
+    const values = {
+      '/api/admin/me': { user: { id: 1, username: 'owner', role: 'super_admin' } },
+      '/api/admin/groups': { items: [{ chat_id: -1, title: 'Group One', enabled: 1 }] },
+      '/api/admin/setup-status': { setup_required: false, values: {} },
+      '/api/quiz/appearance': { site_name: 'nmVerify' },
+      '/api/admin/groups/-1/settings': { _version: 1, _overrides: {}, ...settings },
+      '/api/admin/logs': { items: [{ id: 1, category: 'verification', event_type: 'join_request', result: 'success', created_at: '2026-12-07 10:00:00', chat_id: -1, details: {} }], page: 1, pages: 1, total: 1 }
+    }
+    await route.fulfill({ json: values[url.pathname] || { items: [], total: 0, pages: 1 } })
+  })
+  await page.goto('/admin')
+  await page.getByRole('button', { name: /Group One 已启用/ }).click()
+}
+
+test('日志 is a tab of 数据 and 题库 a tab of 入群相关设置', async ({ page }, testInfo) => {
+  await adminFixture(page)
+  const features = page.locator('.drilled-feature-list')
+  await expect(features.getByRole('button', { name: /^日志/ })).toHaveCount(0)
+  await expect(features.getByRole('button', { name: /^题库/ })).toHaveCount(0)
+
+  await page.getByRole('button', { name: /数据 查看审核状态/ }).click()
+  const tabs = page.getByRole('navigation', { name: '数据分类' })
+  await tabs.getByRole('button', { name: '日志', exact: true }).click()
+  await expect(page.getByText('入群申请').first()).toBeVisible()
+  await expect(page.locator('.log-filter-band')).toBeVisible()
+  // The selected tab is scrolled into view, and nothing overflows the page.
+  const tabBox = await tabs.getByRole('button', { name: '日志', exact: true }).boundingBox()
+  const rowBox = await tabs.boundingBox()
+  expect(tabBox.x + tabBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+  if (testInfo.project.name === 'mobile') await page.getByRole('button', { name: '返回功能列表' }).click()
+  await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
+  await expect(page.locator('.setting-row').filter({ hasText: '验证模式' })).toBeVisible()
+  await page.getByRole('navigation', { name: '入群相关设置分类' }).getByRole('button', { name: '题库', exact: true }).click()
+  await expect(page.getByRole('button', { name: /新增题目/ }).first()).toBeVisible()
+  await expect(page.locator('.setting-row').filter({ hasText: '验证模式' })).toBeHidden()
+})
+
+test('the feature list scrolls on a short window', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'desktop layout')
+  await page.setViewportSize({ width: 1280, height: 560 })
+  await adminFixture(page)
+  const list = page.locator('.drilled-feature-list')
+  const box = await list.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + 80)
+  await page.mouse.wheel(0, 2000)
+  const last = list.getByRole('button', { name: /注销账号清理/ })
+  await expect.poll(async () => { const b = await last.boundingBox(); return b.y + b.height <= 560 }).toBe(true)
+  await last.click()
+  await expect(page.getByRole('heading', { name: '注销账号清理', level: 2 })).toBeVisible()
+})
+
+test('a long verification message keeps its save button reachable on a short phone', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'phone layout')
+  await page.setViewportSize({ width: 375, height: 560 })
+  const buttons = JSON.stringify([1, 2, 3].map((n) => ({ text: `B${n}`, url: `https://t.me/b${n}` })))
+  await adminFixture(page, { verification_success_group_message: '很长的消息'.repeat(200), verification_success_group_buttons: buttons })
+  await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
+  await page.locator('.setting-row').filter({ hasText: '群内成功消息' }).click()
+  const dialog = page.getByRole('dialog', { name: '群内验证成功消息' })
+  const save = dialog.getByRole('button', { name: '保存设置' })
+  const box = await dialog.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + 100)
+  await page.mouse.wheel(0, 3000)
+  await expect.poll(async () => { const b = await save.boundingBox(); return b.y + b.height <= 560 }).toBe(true)
+})

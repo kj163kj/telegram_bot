@@ -1174,3 +1174,34 @@
 .tri-pane-shell .mobile-root-item {
   display: none;
 }
+
+/* A group's feature list scrolls inside its pane when the window is too short
+   to show it whole (narrow screens have their own rule in mobile.css). */
+@media (min-width: 901px) {
+  .tri-pane-shell .object-pane .drilled-feature-list {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
+/* Between 901 and 1099 px the three panes need more than the window: the
+   settings pane ran off the right edge. The menus narrow and the settings
+   pane may shrink instead. */
+@media (min-width: 901px) and (max-width: 1099px) {
+  .tri-pane-shell .root-pane {
+    flex: 0 0 188px;
+    width: 188px;
+  }
+
+  .tri-pane-shell .object-pane {
+    flex: 0 0 300px;
+  }
+
+  .tri-pane-shell .feature-pane {
+    min-width: 0;
+  }
+}

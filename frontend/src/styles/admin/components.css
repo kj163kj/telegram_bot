@@ -1789,8 +1789,10 @@
   flex: 0 0 auto;
   min-height: 0;
   padding: var(--admin-space-12);
-  overflow-x: hidden;
-  overflow-y: visible;
+  /* overflow-x:hidden would turn overflow-y:visible into auto: a scroll
+     container that cannot scroll, swallows the wheel or swipe and keeps the
+     sheet from scrolling. Both axes stay visible; the sheet clips and scrolls. */
+  overflow: visible;
   scrollbar-width: none;
 }
 
@@ -2601,11 +2603,8 @@
   .tri-pane-shell .nm-setting-sheet-body {
     min-height: 0;
     flex: 0 0 auto;
-    overflow-x: hidden;
-    overflow-y: visible;
-    overscroll-behavior: contain;
+    overflow: visible;
     touch-action: pan-y;
-    -webkit-overflow-scrolling: touch;
   }
 
   .tri-pane-shell .nm-setting-sheet-header,

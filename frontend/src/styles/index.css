@@ -18,6 +18,7 @@
 @import './admin/pages/users.css';
 @import './admin/pages/profile.css';
 @import './admin/pages/settings.css';
+@import './admin/pages/settings-layout.css';
 @import './admin/auth.css';
 @import './admin/mobile.css';
 @import './motion.css';

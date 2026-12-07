@@ -1,0 +1,93 @@
+/* admin/pages/settings-layout: titled sections and second-level pages shared
+   by the settings pages (SettingsLayout.jsx). */
+.tri-pane-shell .setting-section {
+  min-width: 0;
+  margin: 0 0 12px;
+}
+
+.tri-pane-shell .setting-section-header {
+  display: grid;
+  gap: 2px;
+  margin: 4px 20px 6px;
+}
+
+.tri-pane-shell .setting-section-header h2 {
+  margin: 0;
+  color: var(--nm-setting-value, #5a4f3d);
+  font-size: var(--admin-font-13);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.tri-pane-shell .setting-section-header p {
+  margin: 0;
+  color: var(--nm-setting-value, #5a4f3d);
+  font-size: var(--admin-font-12);
+  line-height: 1.45;
+  opacity: 0.68;
+}
+
+.tri-pane-shell .setting-section > .settings-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 8px;
+  overflow: hidden;
+  border-radius: var(--admin-radius-20);
+}
+
+.tri-pane-shell .setting-section > .settings-list > .question-card {
+  margin: 0;
+}
+
+.tri-pane-shell .admin-stage .setting-subpage-header {
+  justify-content: flex-start;
+}
+
+.tri-pane-shell .setting-subpage-back {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  border-radius: 50%;
+}
+
+.tri-pane-shell .setting-breadcrumb {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-4);
+  overflow: hidden;
+  color: var(--nm-setting-value, #5a4f3d);
+  font-size: var(--admin-font-13);
+  white-space: nowrap;
+}
+
+.tri-pane-shell .setting-breadcrumb span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.72;
+}
+
+.tri-pane-shell .setting-breadcrumb svg {
+  flex: 0 0 auto;
+  opacity: 0.5;
+}
+
+.tri-pane-shell .setting-breadcrumb strong {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nm-setting-title, #3e3525);
+  font-size: var(--admin-font-16);
+  font-weight: 430;
+  text-overflow: ellipsis;
+}
+
+/* A second-level page inside a settings page. */
+.tri-pane-shell .setting-subpage {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}

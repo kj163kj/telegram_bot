@@ -33,8 +33,8 @@ var permissionFields = []string{
 	"can_invite_users", "can_pin_messages", "can_manage_topics",
 }
 
-// removalMinimum keeps a ban deadline clear of Telegram's 30-second
-// permanent-ban boundary, including the HTTP timeout the client allows for.
+// removalMinimum is how soon an earlier timed restriction must end for
+// restoreMember to treat it as over instead of restoring it.
 const removalMinimum = 2 * time.Minute
 
 func allPermissions(allowed bool) map[string]any {
@@ -156,13 +156,15 @@ func restoreMember(ctx context.Context, db *database.DB, tg *telegram.Client, to
 }
 
 // removeMember removes a member who did not pass, banned until the cooldown
-// ends. The caller holds the member lock. A member who already left is
-// banned for the cooldown by Complete, and a banned one is left alone.
+// ends: the ban lasts exactly the group's cooldown, unless that is shorter
+// than the shortest ban Telegram can take safely. The caller holds the
+// member lock. A member who already left is banned for the cooldown by
+// Complete, and a banned one is left alone.
 func removeMember(ctx context.Context, db *database.DB, tg *telegram.Client, token string, chatID, userID int64, member map[string]any, cooldownUntil *time.Time) error {
 	state, _ := member["status"].(string)
 	// "restricted" includes a member who left while muted.
 	if state == "member" || state == "restricted" {
-		until := time.Now().UTC().Add(removalMinimum)
+		until := time.Now().UTC().Add(tg.ShortestRestriction())
 		if cooldownUntil != nil && cooldownUntil.After(until) {
 			until = *cooldownUntil
 		}

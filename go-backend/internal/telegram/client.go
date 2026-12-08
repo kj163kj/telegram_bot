@@ -304,6 +304,15 @@ func (c *Client) BanChatMember(ctx context.Context, chatID, userID int64, revoke
 	return c.BanChatMemberUntil(ctx, chatID, userID, nil, revoke)
 }
 
+// ShortestRestriction is the shortest temporary ban or restriction to ask
+// this client for. Telegram treats a deadline under 30 seconds away as
+// permanent, and validateRestrictionDeadline refuses any deadline the request
+// could reach that close to after waiting out the whole HTTP timeout; the few
+// extra seconds cover the time between choosing a deadline and sending it.
+func (c *Client) ShortestRestriction() time.Duration {
+	return 35*time.Second + c.http.Timeout
+}
+
 func (c *Client) BanChatMemberUntil(ctx context.Context, chatID, userID int64, untilDate *time.Time, revoke bool) error {
 	payload := map[string]any{
 		"chat_id": chatID, "user_id": userID, "revoke_messages": revoke,

@@ -192,7 +192,7 @@ func Complete(ctx context.Context, db *database.DB, tg *telegram.Client, token s
 			if status == "" {
 				return fmt.Errorf("member state unavailable")
 			}
-			if status == "left" && time.Until(*plan.CooldownUntil) >= 60*time.Second {
+			if status == "left" && time.Until(*plan.CooldownUntil) >= tg.ShortestRestriction() {
 				if err = tg.BanChatMemberUntil(ctx, plan.ChatID, plan.UserID, plan.CooldownUntil, false); err != nil {
 					return err
 				}

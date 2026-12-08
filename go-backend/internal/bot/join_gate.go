@@ -191,7 +191,7 @@ WHERE c.chat_id=? AND c.user_id=? FOR UPDATE`, joinedAt, chatID, user.ID).Scan(&
 // removeDuringCooldown removes a member who joined directly while still in a
 // verification cooldown, until the cooldown ends.
 func (r *Runtime) removeDuringCooldown(ctx context.Context, chat Chat, user User, until time.Time, settings map[string]string) error {
-	if minimum := time.Now().UTC().Add(2 * time.Minute); until.Before(minimum) {
+	if minimum := time.Now().UTC().Add(r.tg.ShortestRestriction()); until.Before(minimum) {
 		until = minimum
 	}
 	if err := r.tg.BanChatMemberUntil(ctx, chat.ID, user.ID, &until, false); err != nil {

@@ -367,6 +367,25 @@ func TestMySQLMutedVerificationLiftsOrRemoves(t *testing.T) {
 		}
 	})
 
+	// The ban lasts the group's cooldown exactly, even when it is a single
+	// minute: shorter than the old two-minute floor.
+	t.Run("a one-minute cooldown bans for one minute", func(t *testing.T) {
+		const userID = int64(970109)
+		fixture.set(userID, map[string]any{"status": "member"})
+		token := newToken(userID, JoinMethodMute)
+		mute(userID, token)
+		decide(userID, token, "decline", WithCompletion(ctx, "failure", 60))
+		nearCooldown(userID, time.Minute)
+	})
+
+	t.Run("a member who left is banned for a one-minute cooldown too", func(t *testing.T) {
+		const userID = int64(970110)
+		fixture.set(userID, map[string]any{"status": "left"})
+		token := newToken(userID, JoinMethodMute)
+		decide(userID, token, "decline", WithCompletion(ctx, "failure", 60))
+		nearCooldown(userID, time.Minute)
+	})
+
 	t.Run("a join request approval without a leftover mute is unchanged", func(t *testing.T) {
 		const userID = int64(970108)
 		token := newToken(userID, JoinMethodRequest)

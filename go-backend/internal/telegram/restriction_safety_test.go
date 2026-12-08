@@ -70,3 +70,20 @@ func TestObservedMemberOnlyConfirmsCompleteRestoration(t *testing.T) {
 		})
 	}
 }
+
+// A ban as short as ShortestRestriction passes the deadline check, so a
+// cooldown of a single minute can be applied as it is.
+func TestShortestRestrictionPassesTheDeadlineCheck(t *testing.T) {
+	for _, timeout := range []time.Duration{time.Second, 20 * time.Second} {
+		client := NewClient("http://127.0.0.1", nil, timeout)
+		shortest := client.ShortestRestriction()
+		if shortest > time.Minute && timeout <= 20*time.Second {
+			t.Fatalf("timeout %s: shortest restriction %s exceeds a one-minute cooldown", timeout, shortest)
+		}
+		now := time.Now()
+		raw, _ := json.Marshal(map[string]any{"until_date": now.Add(shortest).Unix()})
+		if err := validateRestrictionDeadline("banChatMember", raw, now.Add(2*time.Second), timeout); err != nil {
+			t.Fatalf("timeout %s: a ban of %s was refused: %v", timeout, shortest, err)
+		}
+	}
+}

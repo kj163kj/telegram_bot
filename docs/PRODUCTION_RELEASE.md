@@ -1,6 +1,44 @@
 # Production Release: 2026-12-07
 
-## Latest Release: Admin Panel Layout (Frontend Only)
+## Latest Release: Exact Cooldown Bans in Mute Mode (Backend Only)
+
+Backend revision: `591b175852a34b2f17106e2f35bd4d3bc3ca6551` for api and
+bot. Cutover at `2026-12-08T06:00:15Z` (14:00:15 Asia/Shanghai) at the
+owner's request; previous backend revision `bac1c8f`. The frontend stays on
+`b4a4a47` and was not restarted, so `.release-commit` is `591b175` and
+`.frontend-release-commit` is `b4a4a47`.
+
+- Checked first: in the mute-on-join mode a failed, timed-out or rejected
+  verification already removed the member with a ban until the group's
+  cooldown ends. In production (`-1002246080207`, cooldown 10 minutes) the
+  latest removals banned for exactly 600 seconds.
+- Fixed the floor: bans were at least two minutes, so a one-minute cooldown
+  banned for two, and a member who had already left was not banned when
+  under a minute remained. The floor is now the shortest ban the Telegram
+  client sends safely, 35 seconds plus its HTTP timeout (55 seconds with
+  production's 20-second timeout), clear of Telegram's rule that a ban
+  under 30 seconds is permanent. The same floor applies to rejoining during
+  the cooldown.
+- No database change; schema stays at 52 (68 tables). Go image built on
+  the development machine (19 Go test packages, no failure) and loaded on
+  the server; layer digests match. Preflight: the 7 changed files matched
+  the deployed source; backups taken. No rehearsal (no schema change).
+- Cutover (detached, `docker compose up --no-deps api bot`,
+  `--wait-timeout 420`) took 16 seconds; api and bot healthy and ready with
+  zero restarts, no error entries or panics; the frontend kept its
+  container. Live state before and after: 102, 2, 78077, 239, 110, 1. The
+  bot's remaining warnings are the known retries of 25 join-request
+  timeouts pending since 2026-11-17.
+- Public checks: frontend, `/admin` and `/api/health` 200; anonymous admin
+  and an unsigned webhook 401; `/api/uploads/` 404.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/47997270426 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261208-591b175`.
+- Rollback (api and bot image, source and backend marker):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261208-591b175/rollback.sh`.
+
+
+## Previous Release: Admin Panel Layout (Frontend Only)
 
 Frontend revision: `b4a4a471a3814ce8581e8af8e3f57e34604e55dd` (features
 `d59a829`, `d1f9a5c`, `24649f2`, `c008f72`, `90fa86d`, `b57a4cf`; docs

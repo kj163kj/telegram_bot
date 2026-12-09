@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 async function openQuestionBank(page) {
   await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
-  await page.getByRole('navigation', { name: '入群相关设置分类' }).getByRole('button', { name: '题库', exact: true }).click()
+  await page.getByRole('button', { name: /^题库/ }).click()
 }
 
 async function adminFixture(page, handler, { openGroup = true } = {}) {

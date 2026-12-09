@@ -91,3 +91,11 @@
   gap: 0;
   min-width: 0;
 }
+
+/* A list placed straight on a second-level page lines up with the sections
+   instead of spanning the pane. */
+.tri-pane-shell .setting-subpage > .settings-list {
+  margin: 0 8px 12px;
+  overflow: hidden;
+  border-radius: var(--admin-radius-20);
+}

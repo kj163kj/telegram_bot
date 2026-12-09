@@ -20,7 +20,7 @@ async function adminFixture(page, settings = {}) {
   await page.getByRole('button', { name: /Group One 已启用/ }).click()
 }
 
-test('日志 is a tab of 数据 and 题库 a tab of 入群相关设置', async ({ page }, testInfo) => {
+test('日志 is a tab of 数据 and 题库 a page of 入群相关设置', async ({ page }, testInfo) => {
   await adminFixture(page)
   const features = page.locator('.drilled-feature-list')
   await expect(features.getByRole('button', { name: /^日志/ })).toHaveCount(0)
@@ -40,9 +40,13 @@ test('日志 is a tab of 数据 and 题库 a tab of 入群相关设置', async (
   if (testInfo.project.name === 'mobile') await page.getByRole('button', { name: '返回功能列表' }).click()
   await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
   await expect(page.locator('.setting-row').filter({ hasText: '验证模式' })).toBeVisible()
-  await page.getByRole('navigation', { name: '入群相关设置分类' }).getByRole('button', { name: '题库', exact: true }).click()
+  await expect(page.getByRole('navigation', { name: '入群相关设置分类' })).toHaveCount(0)
+  await page.getByRole('button', { name: /^题库/ }).click()
+  await expect(page.getByRole('navigation', { name: '当前位置' })).toContainText('入群相关设置题库')
   await expect(page.getByRole('button', { name: /新增题目/ }).first()).toBeVisible()
   await expect(page.locator('.setting-row').filter({ hasText: '验证模式' })).toBeHidden()
+  await page.getByRole('button', { name: '返回入群相关设置' }).click()
+  await expect(page.locator('.setting-row').filter({ hasText: '验证模式' })).toBeVisible()
 })
 
 test('the feature list scrolls on a short window', async ({ page }, testInfo) => {
@@ -99,11 +103,13 @@ test('settings pages open second-level pages and come back', async ({ page }) =>
   await expect(crumb).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^答题/ })).toBeVisible()
 
-  // 答题 links to the question bank tab.
+  // 验证模式 and 题库 sit with the other verification content, not under 基本.
+  const sectionRows = (title) => page.locator('.setting-section').filter({ has: page.locator('.setting-section-header h2', { hasText: new RegExp(`^${title}$`) }) }).locator('.setting-row strong')
+  await expect(sectionRows('基本')).toHaveText(['群验证开关', '入群方式'])
+  await expect(sectionRows('验证内容')).toHaveText(['验证模式', '答题', '题库', '加入频道'])
   await page.getByRole('button', { name: /^答题/ }).click()
   await expect(page.getByRole('button', { name: /^每次抽题数量/ })).toBeVisible()
-  await page.locator('.setting-row').filter({ hasText: '管理当前群的验证题目' }).click()
-  await expect(page.getByRole('button', { name: /新增题目/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /^题库/ })).toHaveCount(0)
 })
 
 test('指令管理 lists the commands and opens one per page', async ({ page }) => {
@@ -115,6 +121,11 @@ test('指令管理 lists the commands and opens one per page', async ({ page }) 
   await page.getByRole('button', { name: /^\/warn/ }).click()
   await expect(page.getByRole('navigation', { name: '当前位置' })).toContainText('指令管理/warn')
   await expect(page.getByRole('button', { name: /^触发次数/ })).toBeVisible()
+  // The command's settings line up with the header above them.
+  const header = await page.locator('.setting-subpage-header').boundingBox()
+  const list = await page.locator('.setting-subpage .settings-list').first().boundingBox()
+  expect(Math.abs(list.x - header.x)).toBeLessThanOrEqual(1)
+  expect(Math.abs(list.x + list.width - header.x - header.width)).toBeLessThanOrEqual(1)
   await expect(page.getByRole('button', { name: /^\/mute/ })).toHaveCount(0)
   await page.getByRole('button', { name: '返回指令管理' }).click()
   await expect(rows).toHaveCount(9)

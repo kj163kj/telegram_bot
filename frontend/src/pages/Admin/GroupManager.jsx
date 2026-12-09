@@ -1,19 +1,14 @@
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { BellRing, Clock3, DoorOpen, FileText, Hash, Link2, ListChecks, MessageCircle, MessageSquareText, Power, RadioTower, ScrollText, ShieldAlert, ShieldCheck, Timer, Users } from 'lucide-react'
+import { BellRing, Clock3, DoorOpen, FileQuestion, FileText, Hash, Link2, ListChecks, MessageCircle, MessageSquareText, Power, RadioTower, ScrollText, ShieldAlert, ShieldCheck, Timer, Users } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import VerificationSuccessEditor from './VerificationSuccessEditor.jsx'
 import SettingsInheritance from './SettingsInheritance.jsx'
 import PolicySetting from './PolicySetting.jsx'
 import QuestionManager from './QuestionManager.jsx'
-import SectionTabs from './SectionTabs.jsx'
 import { SettingSection, SubPageHeader, useSubPage } from './SettingsLayout.jsx'
 
-const tabs = [
-  { key: 'settings', label: '验证设置', icon: ShieldCheck },
-  { key: 'questions', label: '题库', icon: ListChecks }
-]
 
 export const modes = [
   { value: 'full_quiz', label: '须知 + 人机验证 + 答题', description: '完整审核流程' },
@@ -47,7 +42,6 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
   const [editor, setEditor] = useState(null)
   const [error, setError] = useState('')
   const [successEditor, setSuccessEditor] = useState(null)
-  const [tab, setTab] = useState('settings')
   const statusLocked = !group?.enabled && Boolean(group?.status_locked)
   const statusText = statusLocked ? '不可启用' : group?.enabled ? '已启用' : '已停用'
 
@@ -158,12 +152,11 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
           <span className={group?.enabled ? 'badge pass' : 'badge fail'}>{statusText}</span>
         </header>
       )}
-      {!page && <SectionTabs label="入群相关设置分类" items={tabs} value={tab} onChange={setTab} />}
       {error && <p className="error-text">{error}</p>}
       {statusUpdate?.error && <p className="error-text" role="alert">{statusUpdate.error}</p>}
-      {tab === 'questions' && !page && <QuestionManager chatId={chatId} group={group} embedded />}
-      {tab === 'settings' && !page && <SettingsInheritance chatId={chatId} values={values} onChange={setValues} />}
-      <fieldset hidden={tab !== 'settings' && !page} disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      {subPage.page === 'questions' && <QuestionManager chatId={chatId} group={group} embedded />}
+      {!page && <SettingsInheritance chatId={chatId} values={values} onChange={setValues} />}
+      <fieldset hidden={subPage.page === 'questions'} disabled={values._version === undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         {!page && (
           <>
             <SettingSection title="基本">
@@ -178,10 +171,11 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
                 onClick={onToggleGroup}
               />
               {valueRow('join_gate_mode')}
-              {valueRow('verification_mode')}
             </SettingSection>
             <SettingSection title="验证内容">
-              <SettingRow icon={ListChecks} title="答题" description="抽题数量、最低答对题数、答题须知和题库" value={quizSummary(values)} onClick={() => subPage.open('quiz')} />
+              {valueRow('verification_mode')}
+              <SettingRow icon={ListChecks} title="答题" description="抽题数量、最低答对题数和答题须知" value={quizSummary(values)} onClick={() => subPage.open('quiz')} />
+              <SettingRow icon={FileQuestion} title="题库" description="管理当前群的验证题目，可导入导出" value="管理" onClick={() => subPage.open('questions')} />
               <SettingRow icon={RadioTower} title="加入频道" description="要求先加入指定频道或群组" value={enabled(values.require_channel_join) ? '已开启' : '已关闭'} onClick={() => subPage.open('channel')} />
             </SettingSection>
             <SettingSection title="时限">
@@ -203,9 +197,6 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
               {valueRow('quiz_count')}
               {valueRow('required_correct_count')}
               {valueRow('notice_content')}
-            </SettingSection>
-            <SettingSection title="题库">
-              <SettingRow icon={ListChecks} title="题库" description="管理当前群的验证题目" value="管理" onClick={() => { subPage.close(); setTab('questions') }} />
             </SettingSection>
           </div>
         )}
@@ -287,6 +278,7 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
 
 const subPages = {
   quiz: { title: '答题' },
+  questions: { title: '题库' },
   channel: { title: '加入频道' },
   messages: { title: '消息' },
   notifications: { title: '结果通知' },

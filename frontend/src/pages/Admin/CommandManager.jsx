@@ -336,65 +336,59 @@ function CommandSection({ command, settings, setEditor, toggleValue, toggleAllow
   const enabledKey = `${command.key}_enabled`
   const rolesKey = `${command.key}_allowed_roles`
   return (
-    <>
-      <section className="section-band spam-note">
-        <h2>{command.title}</h2>
-        <p>{command.note}</p>
-      </section>
-      <section className="settings-list">
-        <SettingRow
-          icon={Icon}
-          title={`${command.title} 指令`}
-          description={`关闭后本群不会执行 ${command.title} ${command.actionName}指令`}
-          value={settings[enabledKey] ? '已启用' : '已停用'}
-          toggle
-          active={!!settings[enabledKey]}
-          onClick={() => toggleValue(enabledKey)}
-        />
-        <CommandRoleRow
-          value={settings[rolesKey]}
-          commandTitle={command.title}
-          onToggle={(role) => toggleAllowedRole(command.key, role)}
-        />
-        {command.key === 'warn' && (
-          <>
+    <SettingSection title={`${command.title} 设置`} description={command.note}>
+      <SettingRow
+        icon={Icon}
+        title={`${command.title} 指令`}
+        description={`关闭后本群不会执行 ${command.title} ${command.actionName}指令`}
+        value={settings[enabledKey] ? '已启用' : '已停用'}
+        toggle
+        active={!!settings[enabledKey]}
+        onClick={() => toggleValue(enabledKey)}
+      />
+      <CommandRoleRow
+        value={settings[rolesKey]}
+        commandTitle={command.title}
+        onToggle={(role) => toggleAllowedRole(command.key, role)}
+      />
+      {command.key === 'warn' && (
+        <>
+          <SettingRow
+            icon={ShieldAlert}
+            title="触发次数"
+            description="用户累计多少次 warn 后触发处罚"
+            value={`${settings.warn_threshold} 次`}
+            onClick={() => setEditor({ key: 'warn_threshold', title: '触发次数', description: '达到该次数后执行下方配置的处罚，并清零重新累计。', type: 'number' })}
+          />
+          <SettingRow
+            icon={Ban}
+            title="触发处罚"
+            description="累计警告达到触发次数后的自动处置"
+            value={warnActionLabel(settings.warn_action)}
+            onClick={() => setEditor({ key: 'warn_action', title: '触发处罚', description: '选择累计警告达到阈值后的处罚动作。', type: 'select', options: warnActionOptions })}
+          />
+          {settings.warn_action === 'temp_mute' && (
             <SettingRow
-              icon={ShieldAlert}
-              title="触发次数"
-              description="用户累计多少次 warn 后触发处罚"
-              value={`${settings.warn_threshold} 次`}
-              onClick={() => setEditor({ key: 'warn_threshold', title: '触发次数', description: '达到该次数后执行下方配置的处罚，并清零重新累计。', type: 'number' })}
+              icon={Clock3}
+              title="禁言时间"
+              description="触发临时禁言时持续多少分钟"
+              value={`${settings.warn_action_duration_minutes} 分钟`}
+              onClick={() => setEditor({ key: 'warn_action_duration_minutes', title: '禁言时间', description: '触发临时禁言时持续多少分钟。', type: 'number' })}
             />
-            <SettingRow
-              icon={Ban}
-              title="触发处罚"
-              description="累计警告达到触发次数后的自动处置"
-              value={warnActionLabel(settings.warn_action)}
-              onClick={() => setEditor({ key: 'warn_action', title: '触发处罚', description: '选择累计警告达到阈值后的处罚动作。', type: 'select', options: warnActionOptions })}
-            />
-            {settings.warn_action === 'temp_mute' && (
-              <SettingRow
-                icon={Clock3}
-                title="禁言时间"
-                description="触发临时禁言时持续多少分钟"
-                value={`${settings.warn_action_duration_minutes} 分钟`}
-                onClick={() => setEditor({ key: 'warn_action_duration_minutes', title: '禁言时间', description: '触发临时禁言时持续多少分钟。', type: 'number' })}
-              />
-            )}
-          </>
-        )}
-        {command.key === 'report' && (
-          <>
-            <SettingRow
-              icon={ShieldAlert}
-              title="举报通知方式"
-              description="配置举报提交后如何推送给管理员"
-              value={reportNotifyModeLabel(settings.report_notify_mode)}
-              onClick={() => setEditor({ key: 'report_notify_mode', title: '举报通知方式', description: '私信和群内 @ 都使用“群组管理员”中配置且启用的用户 ID。', type: 'select', options: reportNotifyModeOptions })}
-            />
-          </>
-        )}
-      </section>
-    </>
+          )}
+        </>
+      )}
+      {command.key === 'report' && (
+        <>
+          <SettingRow
+            icon={ShieldAlert}
+            title="举报通知方式"
+            description="配置举报提交后如何推送给管理员"
+            value={reportNotifyModeLabel(settings.report_notify_mode)}
+            onClick={() => setEditor({ key: 'report_notify_mode', title: '举报通知方式', description: '私信和群内 @ 都使用“群组管理员”中配置且启用的用户 ID。', type: 'select', options: reportNotifyModeOptions })}
+          />
+        </>
+      )}
+    </SettingSection>
   )
 }

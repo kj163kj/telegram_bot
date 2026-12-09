@@ -22,6 +22,8 @@ async function adminFixture(page, handler) {
       '/api/admin/setup-status': { setup_required: false, values: {} },
       '/api/quiz/appearance': { site_name: 'nmVerify' }
     }
+    // Group settings load before the settings pages enable their rows.
+    if (/^\/api\/admin\/groups\/-?\d+\/settings$/.test(url.pathname)) defaults[url.pathname] = { _version: 1, _overrides: {} }
     await route.fulfill({ json: defaults[url.pathname] || { items: [] } })
   })
   await page.goto('/admin')

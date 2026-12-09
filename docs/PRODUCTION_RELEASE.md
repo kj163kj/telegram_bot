@@ -1,6 +1,51 @@
 # Production Release: 2026-12-07
 
-## Latest Release: Exact Cooldown Bans in Mute Mode (Backend Only)
+## Latest Release: Permanent Ban Button, Leaving Groups, No Channels
+
+Application revision: `0c4d66e18851658e42553b938e53e7e1ec75d283` for API,
+bot and frontend (features `8a8ed1e`, `4088749`, `3e06e2e`, `612d221`,
+`86b9175`, `8f29001`; tests `0c4d66e`). Cutover at `2026-12-09T05:02:05Z`
+(13:02:05 Asia/Shanghai) at the owner's request; previous revisions
+`591b175` (backend) and `b4a4a47` (frontend). Both markers are now
+`0c4d66e`.
+
+- The group verification message has a third row, 拒绝并永久封禁: the
+  verification is declined and the user banned for good. 拒绝入群 now
+  applies the group's cooldown in both join modes.
+- Super administrators can make the bot leave a group (入群相关设置 →
+  群组 → 退出群组). The approval is withdrawn at once and the bot's leave
+  task leaves the chat; adding it back needs approval again.
+- Channels are never stored: their join requests are ignored, the chat
+  type is kept per group, and a background check removes any stored
+  channel. In production it typed all 8 stored chats as groups or
+  supergroups (the denied `-1004308999366` as unavailable); no channel was
+  stored.
+- Frontend: command settings and 清理账号 line up with the rest of the
+  page, 题库 and 验证模式 sit under 验证内容, and the administrator list is
+  compact.
+- Migration 053 adds the nullable `groups.chat_type`. Schema 52 → 53,
+  tables 68, columns `629 1298924907662` → `630 1299145340514`; production
+  `.env` unchanged.
+- Images built on the development machine (19 Go test packages, no
+  failure) and loaded on the server; layer digests match. Preflight: the 28
+  changed files matched the deployed source; backups taken. Rehearsal on
+  the fresh dump: exactly the one column added, state unchanged.
+- Cutover (detached, `--wait-timeout 420`) took 17 seconds; all services
+  healthy with zero restarts, no error entries, panics or new warnings; the
+  chat_types task ran without errors. Live state before and after: 108, 2,
+  80082, 239, 23, 1.
+- Public checks: frontend, `/admin` and `/api/health` 200; anonymous admin,
+  the new leave endpoint and an unsigned webhook 401; `/api/uploads/` 404;
+  the four served JS/CSS assets match the container.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/48231718530 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261209-0c4d66e`.
+- Rollback (images, source and both markers; the new column stays and is
+  ignored by the previous code):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261209-0c4d66e/rollback.sh`.
+
+
+## Previous Release: Exact Cooldown Bans in Mute Mode (Backend Only)
 
 Backend revision: `591b175852a34b2f17106e2f35bd4d3bc3ca6551` for api and
 bot. Cutover at `2026-12-08T06:00:15Z` (14:00:15 Asia/Shanghai) at the

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { adminApi } from '../../api.js'
 import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 import { SettingRow } from './SettingSheet.jsx'
+import { SettingSection } from './SettingsLayout.jsx'
 
 const statusLabels = {
   active: '已登录',
@@ -60,7 +61,7 @@ export default function MTProtoAccountSettings() {
         <Stat label="账号" value={active ? account.account_name || account.account_user_id : account?.configured ? account.phone : '—'} />
         <Stat label="设备标识" value={account?.device || 'iPad'} />
       </div>
-      <section className="settings-list">
+      <SettingSection title="账号">
         <SettingRow
           icon={LogIn}
           title={active ? '重新登录' : pending ? '继续登录' : '登录账号'}
@@ -71,7 +72,7 @@ export default function MTProtoAccountSettings() {
         {active && (
           <SettingRow icon={LogOut} title="退出登录" description="在 Telegram 结束这个会话，并删除服务器上保存的登录" value={busy ? '正在退出…' : ''} onClick={logout} />
         )}
-      </section>
+      </SettingSection>
       {account?.last_error && <p className="error-text" role="status">最近错误：{account.last_error}</p>}
       <section className="section-band mtproto-account-notes">
         <h2>使用说明</h2>

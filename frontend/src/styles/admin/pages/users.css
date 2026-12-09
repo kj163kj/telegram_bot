@@ -303,3 +303,50 @@
     box-sizing: border-box;
   }
 }
+
+/* The administrator list: the actions share the row of the chips, so each
+   entry is about half as tall and the list reads as one compact list. */
+.admin-shell.tri-pane-shell .object-pane-users .user-manager-list {
+  align-content: start;
+  gap: var(--admin-space-6, 6px);
+}
+
+.admin-shell.tri-pane-shell .object-pane-users .user-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--admin-space-8);
+  row-gap: var(--admin-space-6, 6px);
+  padding: 10px 12px;
+}
+
+.admin-shell.tri-pane-shell .object-pane-users .user-card > header {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.admin-shell.tri-pane-shell .object-pane-users .user-card > .question-options-preview {
+  grid-column: 1;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-shell.tri-pane-shell .object-pane-users .user-card > footer {
+  grid-column: 2;
+  margin: 0;
+  padding: 0;
+  gap: var(--admin-space-6, 6px);
+}
+
+.admin-shell.tri-pane-shell .object-pane-users .user-card > footer .secondary-button {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+}
+
+.admin-shell.tri-pane-shell .object-pane-users .user-card > footer .icon-button {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+}

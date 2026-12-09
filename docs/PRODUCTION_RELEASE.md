@@ -1,5 +1,35 @@
 # Production Release: 2026-12-07
 
+## Latest Release: Swipe to Leave a Group (Frontend Only)
+
+Frontend revision: `d41046e8adb79ea3c41195cd1018b4481eb6dcce`. Cutover at
+`2026-12-09T10:38:16Z` (18:38:16 Asia/Shanghai) at the owner's request.
+api and bot stay on `0c4d66e` and were not restarted, so `.release-commit`
+is `0c4d66e` and `.frontend-release-commit` is `d41046e`.
+
+- 退出群组 moved from 入群相关设置 to the group list: a super administrator
+  swipes a group left (finger, or two fingers on a trackpad; also a right
+  click or the left arrow key) to show 退出, which asks for confirmation.
+  Mouse dragging still reorders the list.
+- No backend or database change; schema stays at 53 (68 tables). Frontend
+  image built on the development machine and loaded on the server; layer
+  digests match. Preflight: the 6 changed files matched the deployed
+  source; backups taken.
+- Cutover (detached, `docker compose up --no-deps frontend`) took 8
+  seconds. api and bot kept their containers and stayed healthy; zero
+  restarts and no error entries. Live state before and after: 109, 2,
+  80611, 239, 25, 2.
+- Public checks: frontend, `/admin` and `/api/health` 200; anonymous admin,
+  the leave endpoint and an unsigned webhook 401; `/api/uploads/` 404; the
+  four served JS/CSS assets match the container and the new bundle is
+  served.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/48275465655 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261209-d41046e`.
+- Rollback (frontend image, source and frontend marker):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261209-d41046e/rollback.sh`.
+
+
 ## Maintenance: Stale Verifications Closed (2026-12-09)
 
 At `2026-12-09T05:07Z`, at the owner's request, 28 expired join-request
@@ -15,7 +45,7 @@ the change:
 Join requests still open in Telegram, if any, are left to the group admins.
 
 
-## Latest Release: Permanent Ban Button, Leaving Groups, No Channels
+## Previous Release: Permanent Ban Button, Leaving Groups, No Channels
 
 Application revision: `0c4d66e18851658e42553b938e53e7e1ec75d283` for API,
 bot and frontend (features `8a8ed1e`, `4088749`, `3e06e2e`, `612d221`,

@@ -157,13 +157,18 @@ func restoreMember(ctx context.Context, db *database.DB, tg *telegram.Client, to
 
 // removeMember removes a member who did not pass, banned until the cooldown
 // ends: the ban lasts exactly the group's cooldown, unless that is shorter
-// than the shortest ban Telegram can take safely. The caller holds the
+// than the shortest ban Telegram can take safely. A permanent ban, chosen by
+// an administrator, has no end. The caller holds the
 // member lock. A member who already left is banned for the cooldown by
 // Complete, and a banned one is left alone.
-func removeMember(ctx context.Context, db *database.DB, tg *telegram.Client, token string, chatID, userID int64, member map[string]any, cooldownUntil *time.Time) error {
+func removeMember(ctx context.Context, db *database.DB, tg *telegram.Client, token string, chatID, userID int64, member map[string]any, cooldownUntil *time.Time, permanent bool) error {
 	state, _ := member["status"].(string)
 	// "restricted" includes a member who left while muted.
-	if state == "member" || state == "restricted" {
+	if permanent && (state == "member" || state == "restricted") {
+		if err := tg.BanChatMemberUntil(actions.WithEvent(ctx, db, "verify:"+token+":remove:permanent"), chatID, userID, nil, false); err != nil {
+			return err
+		}
+	} else if state == "member" || state == "restricted" {
 		until := time.Now().UTC().Add(tg.ShortestRestriction())
 		if cooldownUntil != nil && cooldownUntil.After(until) {
 			until = *cooldownUntil
@@ -222,17 +227,16 @@ func withMuteCooldown(ctx context.Context, db *database.DB, chatID int64) (conte
 	return WithCompletion(ctx, policy.Kind, minutes*60), nil
 }
 
-// frozenCooldown reads the cooldown deadline the completion plan froze.
-func frozenCooldown(ctx context.Context, db *database.DB, token string) (*time.Time, error) {
+// frozenPlan reads the completion plan frozen before the decision: the
+// cooldown deadline, or a permanent ban.
+func frozenPlan(ctx context.Context, db *database.DB, token string) (completionPlan, error) {
+	var plan completionPlan
 	var raw []byte
 	if err := db.QueryRowContext(ctx, "SELECT payload_json FROM verification_completions WHERE token=?", token).Scan(&raw); err != nil {
-		return nil, err
+		return plan, err
 	}
-	var plan completionPlan
-	if err := json.Unmarshal(raw, &plan); err != nil {
-		return nil, err
-	}
-	return plan.CooldownUntil, nil
+	err := json.Unmarshal(raw, &plan)
+	return plan, err
 }
 
 func mustJSON(value any) string {

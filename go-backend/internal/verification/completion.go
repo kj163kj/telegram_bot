@@ -18,12 +18,24 @@ import (
 
 type completionKey struct{}
 type completionPolicy struct {
-	Kind     string
-	Cooldown int
+	Kind      string
+	Cooldown  int
+	Permanent bool
 }
 
 func WithCompletion(ctx context.Context, kind string, cooldownSeconds int) context.Context {
-	return context.WithValue(ctx, completionKey{}, completionPolicy{kind, cooldownSeconds})
+	return context.WithValue(ctx, completionKey{}, completionPolicy{Kind: kind, Cooldown: cooldownSeconds})
+}
+
+// WithPermanentBan makes a decline ban the user for good instead of for the
+// cooldown: an administrator's 拒绝并永久封禁.
+func WithPermanentBan(ctx context.Context) context.Context {
+	return context.WithValue(ctx, completionKey{}, completionPolicy{Permanent: true})
+}
+
+func permanentBanRequested(ctx context.Context) bool {
+	policy, _ := ctx.Value(completionKey{}).(completionPolicy)
+	return policy.Permanent
 }
 
 type notification struct {
@@ -39,6 +51,7 @@ type completionPlan struct {
 	PrivateMessage int64
 	Decision       string
 	CooldownUntil  *time.Time
+	PermanentBan   bool `json:",omitempty"`
 	Notifications  []notification
 	DeleteAfter    int
 }
@@ -87,6 +100,7 @@ func prepareCompletion(ctx context.Context, db *database.DB, token, decision str
 		until := time.Now().UTC().Add(time.Duration(policy.Cooldown) * time.Second)
 		plan.CooldownUntil = &until
 	}
+	plan.PermanentBan = decision == "decline" && policy.Permanent
 	label := firstName
 	if username != "" {
 		label = "@" + username
@@ -199,6 +213,11 @@ func Complete(ctx context.Context, db *database.DB, tg *telegram.Client, token s
 			}
 		}
 	}
+	if plan.PermanentBan {
+		if err = banForGood(ctx, tg, plan.ChatID, plan.UserID); err != nil {
+			return err
+		}
+	}
 	for _, notice := range plan.Notifications {
 		var buttons []map[string]string
 		if err = json.Unmarshal(notice.Buttons, &buttons); err != nil {
@@ -238,6 +257,23 @@ func Complete(ctx context.Context, db *database.DB, tg *telegram.Client, token s
 	}
 	_, err = db.ExecContext(ctx, "UPDATE verification_completions SET status='done',last_error=NULL,retry_at=NULL WHERE token=?", token)
 	return err
+}
+
+// banForGood bans a declined user permanently unless they are an
+// administrator or already banned for good.
+func banForGood(ctx context.Context, tg *telegram.Client, chatID, userID int64) error {
+	member, err := tg.GetChatMember(ctx, chatID, userID)
+	if err != nil {
+		return err
+	}
+	status, _ := member["status"].(string)
+	if status == "" {
+		return fmt.Errorf("member state unavailable")
+	}
+	if status == "creator" || status == "administrator" || status == "kicked" && telegram.Int64(member["until_date"]) == 0 {
+		return nil
+	}
+	return tg.BanChatMemberUntil(ctx, chatID, userID, nil, false)
 }
 
 func memberPresent(member map[string]any) bool {

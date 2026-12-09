@@ -65,7 +65,7 @@ func Decide(ctx context.Context, db *database.DB, tg *telegram.Client, token, de
 		return ErrStale
 	}
 	source = approvalSource(ctx, source)
-	if joinMethod == JoinMethodMute && decision == "decline" {
+	if joinMethod == JoinMethodMute && decision == "decline" && !permanentBanRequested(ctx) {
 		var err error
 		if ctx, err = withMuteCooldown(ctx, db, chatID); err != nil {
 			return err
@@ -150,11 +150,11 @@ func decideMuted(ctx context.Context, db *database.DB, tg *telegram.Client, toke
 	if state == "creator" || state == "administrator" {
 		return markAlreadyMember(ctx, db, token)
 	}
-	cooldown, err := frozenCooldown(ctx, db, token)
+	plan, err := frozenPlan(ctx, db, token)
 	if err != nil {
 		return err
 	}
-	return removeMember(ctx, db, tg, token, chatID, userID, member, cooldown)
+	return removeMember(ctx, db, tg, token, chatID, userID, member, plan.CooldownUntil, plan.PermanentBan)
 }
 
 // markAlreadyMember ends a verification whose decline no longer applies

@@ -386,6 +386,44 @@ func TestMySQLMutedVerificationLiftsOrRemoves(t *testing.T) {
 		nearCooldown(userID, time.Minute)
 	})
 
+	// 拒绝并永久封禁: the ban has no end and no cooldown is kept, whether the
+	// user joined directly and was muted or sent a join request.
+	permanent := func(t *testing.T, userID int64) {
+		t.Helper()
+		bans := fixture.methodCalls(userID, "banChatMember")
+		if len(bans) != 1 {
+			t.Fatalf("user %d bans=%d, want one", userID, len(bans))
+		}
+		if until, ok := bans[0].Payload["until_date"]; ok {
+			t.Fatalf("user %d banned until %v, want a permanent ban", userID, until)
+		}
+		var cooldowns int
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM verification_cooldowns WHERE chat_id=? AND user_id=?", chatID, userID).Scan(&cooldowns); err != nil || cooldowns != 0 {
+			t.Fatalf("user %d cooldowns=%d err=%v", userID, cooldowns, err)
+		}
+	}
+	t.Run("a permanent ban removes a muted member for good", func(t *testing.T) {
+		const userID = int64(970111)
+		fixture.set(userID, map[string]any{"status": "member"})
+		token := newToken(userID, JoinMethodMute)
+		mute(userID, token)
+		decide(userID, token, "decline", WithPermanentBan(ctx))
+		permanent(t, userID)
+		if tokenStatus(token) != "declined" || fixture.member(userID)["status"] != "kicked" || snapshots(userID) != 0 {
+			t.Fatalf("status=%s member=%v snapshots=%d", tokenStatus(token), fixture.member(userID), snapshots(userID))
+		}
+	})
+
+	t.Run("a permanent ban declines a join request and bans for good", func(t *testing.T) {
+		const userID = int64(970112)
+		token := newToken(userID, JoinMethodRequest)
+		decide(userID, token, "decline", WithPermanentBan(ctx))
+		if len(fixture.methodCalls(userID, "declineChatJoinRequest")) != 1 {
+			t.Fatal("join request not declined")
+		}
+		permanent(t, userID)
+	})
+
 	t.Run("a join request approval without a leftover mute is unchanged", func(t *testing.T) {
 		const userID = int64(970108)
 		token := newToken(userID, JoinMethodRequest)

@@ -506,7 +506,9 @@ func (r *Runtime) handleCallback(ctx context.Context, callback *CallbackQuery) e
 			"actor_user_id": callback.From.ID, "target_user_id": userID, "action": "approve", "result": "approved",
 		})
 	case len(parts) == 2 && parts[0] == "reject_verify":
-		return r.handleVerificationReject(ctx, callback, parts[1])
+		return r.handleVerificationReject(ctx, callback, parts[1], false)
+	case len(parts) == 2 && parts[0] == "ban_verify":
+		return r.handleVerificationReject(ctx, callback, parts[1], true)
 	case len(parts) == 4 && parts[0] == "group_guard":
 		return r.handleGroupGuardCallback(ctx, callback, parts[1], parts[2], parts[3])
 	case len(parts) == 3 && parts[0] == "rv":
@@ -521,7 +523,10 @@ func (r *Runtime) handleCallback(ctx context.Context, callback *CallbackQuery) e
 	}
 }
 
-func (r *Runtime) handleVerificationReject(ctx context.Context, callback *CallbackQuery, token string) error {
+// handleVerificationReject declines a verification from its group message.
+// 拒绝入群 removes the user for the group's cooldown; 拒绝并永久封禁
+// (permanent) bans them for good.
+func (r *Runtime) handleVerificationReject(ctx context.Context, callback *CallbackQuery, token string, permanent bool) error {
 	if callback.Message == nil || token == "" {
 		return nil
 	}
@@ -547,16 +552,24 @@ FROM quiz_tokens WHERE token=? AND used=0`, token).Scan(&userID, &chatID, &priva
 		_ = r.tg.AnswerCallback(ctx, callback.ID, "你没有权限执行此操作", true)
 		return nil
 	}
-	if err := verification.Decide(ctx, r.db, r.tg, token, "decline"); err != nil {
+	decideCtx, action, result, answer := verification.WithPermanentBan(ctx), "decline_ban", "declined_banned", "已拒绝并永久封禁该用户"
+	if !permanent {
+		settings, err := r.groupSettings(ctx, chatID)
+		if err != nil {
+			return err
+		}
+		decideCtx, action, result, answer = verification.WithCompletion(ctx, "", groupCooldownMinutes(settings)*60), "decline", "declined", "已拒绝该用户的入群申请"
+	}
+	if err := verification.Decide(decideCtx, r.db, r.tg, token, "decline"); err != nil {
 		return err
 	}
-	_ = r.tg.AnswerCallback(ctx, callback.ID, "已拒绝该用户的入群申请", false)
+	_ = r.tg.AnswerCallback(ctx, callback.ID, answer, false)
 	return r.logValues(ctx, "verification", "manual_decline", chatID, &callback.From, map[string]any{
 		"actor_user_id":  callback.From.ID,
 		"target_user_id": userID,
-		"action":         "decline",
-		"result":         "declined",
-		"details":        map[string]any{"token": token, "target_username": username, "target_first_name": firstName, "source": "group_button"},
+		"action":         action,
+		"result":         result,
+		"details":        map[string]any{"token": token, "target_username": username, "target_first_name": firstName, "source": "group_button", "permanent_ban": permanent},
 	})
 }
 
@@ -708,6 +721,20 @@ func (r *Runtime) groupEnabled(ctx context.Context, chatID int64) (bool, error) 
 	}
 	return enabled, err
 }
+
+// groupCooldownMinutes is the group's cooldown after a failed or declined
+// verification, kept within the range the settings allow.
+func groupCooldownMinutes(settings map[string]string) int {
+	minutes := intSetting(settings, "cooldown_minutes", 10)
+	if minutes < 1 {
+		minutes = 1
+	}
+	if minutes > 43200 {
+		minutes = 43200
+	}
+	return minutes
+}
+
 // managedChatType reports a chat the bot manages: groups, never channels.
 func managedChatType(chatType string) bool {
 	return chatType == "group" || chatType == "supergroup"
@@ -801,6 +828,7 @@ func groupVerificationMarkup(botUsername, token string, userID, chatID int64) ma
 			{"text": "跳过验证", "callback_data": fmt.Sprintf("skip_verify:%d:%d", userID, chatID)},
 			{"text": "拒绝入群", "callback_data": "reject_verify:" + token},
 		},
+		{{"text": "拒绝并永久封禁", "callback_data": "ban_verify:" + token}},
 	}
 	return map[string]any{"inline_keyboard": rows}
 }

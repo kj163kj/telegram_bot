@@ -16,6 +16,7 @@ import LeaveSettingsManager from './LeaveSettingsManager.jsx'
 import DeletedCleanupManager from './DeletedCleanupManager.jsx'
 import MessageControlManager from './MessageControlManager.jsx'
 import BulkSettings from './BulkSettings.jsx'
+import SwipeRow from './SwipeRow.jsx'
 import useDraftProtection from './useDraftProtection.js'
 import InitialSetup from './InitialSetup.jsx'
 import { RequestProgress, useDelayedFlag } from './RequestProgress.jsx'
@@ -78,6 +79,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
   const [pinnedGroups, setPinnedGroups] = useState(() => readStoredList(PINNED_GROUPS_KEY))
   const [draggedGroupId, setDraggedGroupId] = useState(null)
   const [groupStatusUpdates, setGroupStatusUpdates] = useState({})
+  const [swipedGroupId, setSwipedGroupId] = useState(null)
   const [error, setError] = useState('')
 
   useLayoutEffect(() => () => cancelAdminReads(), [rootSection, feature, chatId])
@@ -248,12 +250,34 @@ export default function Admin({ appearance, onAppearanceChange }) {
     }
   }
 
+  // The bot leaves a group: swipe the group left in the list and press 退出.
+  // Its approval is withdrawn at once and the bot leaves in the background;
+  // adding it back needs approval again.
+  async function leaveGroup(group) {
+    const id = group.chat_id
+    if (groupStatusUpdates[id]?.saving) return
+    if (!window.confirm(`确定让 Bot 退出「${group.title || id}」？\n退出后这个群的所有功能立即停止；以后再把 Bot 拉进来需要超级管理员重新审批。`)) return
+    setGroupStatusUpdates((updates) => ({ ...updates, [id]: { saving: true } }))
+    try {
+      await adminApi.leaveGroup(id)
+      setGroups((items) => items.map((item) => item.chat_id === id ? { ...item, enabled: 0, status_locked: true } : item))
+      setSwipedGroupId(null)
+      setGroupStatusUpdates((updates) => {
+        const next = { ...updates }
+        delete next[id]
+        return next
+      })
+    } catch (err) {
+      setGroupStatusUpdates((updates) => ({ ...updates, [id]: { error: err.message } }))
+    }
+  }
+
   function renderGroupItem(group) {
     const isDefault = Number(group.chat_id) === 0
     const statusLocked = !group.enabled && Boolean(group.status_locked)
     const { saving, error: statusError } = groupStatusUpdates[group.chat_id] || {}
     const statusText = statusLocked ? '不可启用' : group.enabled ? '已启用' : '已停用'
-    return (
+    const row = (
       <div
         className={Number(group.chat_id) === Number(chatId) ? 'group-link sortable-group-link active' : 'group-link sortable-group-link'}
         key={group.chat_id}
@@ -312,6 +336,21 @@ export default function Admin({ appearance, onAppearanceChange }) {
         </button>
         {statusError && <p className="group-status-error error-text" role="alert">{statusError}</p>}
       </div>
+    )
+    const swipeId = String(group.chat_id)
+    return (
+      <SwipeRow
+        key={group.chat_id}
+        enabled={isSuperAdmin && !isDefault}
+        open={swipedGroupId === swipeId}
+        onOpenChange={(value) => setSwipedGroupId((current) => value ? swipeId : current === swipeId ? null : current)}
+        actionLabel={saving ? '退出中…' : '退出'}
+        actionTitle={`让 Bot 退出 ${group.title || group.chat_id}`}
+        actionBusy={saving}
+        onAction={() => leaveGroup(group)}
+      >
+        {row}
+      </SwipeRow>
     )
   }
 
@@ -573,8 +612,6 @@ export default function Admin({ appearance, onAppearanceChange }) {
                 group={selectedGroup}
                 statusUpdate={groupStatusUpdates[chatId]}
                 onToggleGroup={() => toggleGroupStatus(selectedGroup)}
-                canLeave={isSuperAdmin}
-                onLeft={(id) => setGroups((items) => items.map((item) => Number(item.chat_id) === Number(id) ? { ...item, enabled: 0, status_locked: true } : item))}
               />
             )}
           </fieldset>

@@ -131,8 +131,9 @@ test('指令管理 lists the commands and opens one per page', async ({ page }) 
   await expect(rows).toHaveCount(9)
 })
 
-// A super administrator can make the bot leave a group from 入群相关设置.
-test('退出群组 asks first and sends one leave request', async ({ page }) => {
+// A super administrator makes the bot leave a group from the group list:
+// swipe the group left, then press 退出.
+async function leaveFixture(page, role = 'super_admin') {
   const leaves = []
   await page.addInitScript(() => localStorage.setItem('admin_token', 'fixture'))
   await page.route('**/api/**', async (route) => {
@@ -143,8 +144,8 @@ test('退出群组 asks first and sends one leave request', async ({ page }) => 
       return
     }
     const values = {
-      '/api/admin/me': { user: { id: 1, username: 'owner', role: 'super_admin' } },
-      '/api/admin/groups': { items: [{ chat_id: -1, title: 'Group One', enabled: 1 }] },
+      '/api/admin/me': { user: { id: 1, username: 'owner', role } },
+      '/api/admin/groups': { items: [{ chat_id: 0, title: '默认题库', enabled: 1 }, { chat_id: -1, title: 'Group One', enabled: 1 }, { chat_id: -2, title: 'Group Two', enabled: 1 }] },
       '/api/admin/setup-status': { setup_required: false, values: {} },
       '/api/quiz/appearance': { site_name: 'nmVerify' },
       '/api/admin/groups/-1/settings': { _version: 1, _overrides: {} }
@@ -152,34 +153,77 @@ test('退出群组 asks first and sends one leave request', async ({ page }) => 
     await route.fulfill({ json: values[url.pathname] || { items: [], total: 0, pages: 1 } })
   })
   await page.goto('/admin')
-  await page.getByRole('button', { name: /Group One 已启用/ }).click()
-  await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
-  const leave = page.getByRole('button', { name: /^退出群组/ })
+  await expect(page.getByRole('button', { name: /Group One 已启用/ })).toBeVisible()
+  return leaves
+}
+
+async function swipeLeft(page, target, distance = 120) {
+  const box = await target.boundingBox()
+  const y = box.y + box.height / 2
+  const start = box.x + box.width - 20
+  const event = (type, x) => target.dispatchEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y, bubbles: true })
+  await event('pointerdown', start)
+  for (let step = 1; step <= 6; step++) await event('pointermove', start - (distance * step) / 6)
+  await event('pointerup', start - distance)
+}
+
+test('swiping a group left offers 退出, which asks first and leaves once', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'touch swipe')
+  const leaves = await leaveFixture(page)
+  const row = page.getByRole('button', { name: /Group One 已启用/ })
+  const action = page.getByRole('button', { name: '让 Bot 退出 Group One' })
+  await expect(action).toHaveCount(0)
+  // A short swipe springs back.
+  await swipeLeft(page, row, 25)
+  await expect(action).toHaveCount(0)
+  await swipeLeft(page, row)
+  await expect(action).toBeVisible()
+  // The swipe did not open the group.
+  await expect(page.getByRole('button', { name: /入群相关设置 配置当前群/ })).toHaveCount(0)
   page.once('dialog', (dialog) => dialog.dismiss())
-  await leave.click()
+  await action.click()
   expect(leaves).toEqual([])
   page.once('dialog', (dialog) => dialog.accept())
-  await leave.click()
-  await expect(leave).toContainText('已提交')
-  await expect(leave).toBeDisabled()
+  await action.click()
+  await expect(page.getByRole('button', { name: /Group One 不可启用/ })).toBeVisible()
+  await expect(action).toHaveCount(0)
   expect(leaves).toEqual(['POST'])
 })
 
-test('退出群组 is only offered to super administrators', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('admin_token', 'fixture'))
-  await page.route('**/api/**', async (route) => {
-    const url = new URL(route.request().url())
-    const values = {
-      '/api/admin/me': { user: { id: 2, username: 'helper', role: 'group_admin' } },
-      '/api/admin/groups': { items: [{ chat_id: -1, title: 'Group One', enabled: 1 }] },
-      '/api/quiz/appearance': { site_name: 'nmVerify' },
-      '/api/admin/groups/-1/settings': { _version: 1, _overrides: {} }
-    }
-    await route.fulfill({ json: values[url.pathname] || { items: [], total: 0, pages: 1 } })
-  })
-  await page.goto('/admin')
-  await page.getByRole('button', { name: /Group One 已启用/ }).click()
+test('a mouse opens 退出 with a right click or the left arrow, and a click closes it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'mouse and keyboard')
+  const leaves = await leaveFixture(page)
+  const row = page.getByRole('button', { name: /Group One 已启用/ })
+  const action = page.getByRole('button', { name: '让 Bot 退出 Group One' })
+  await row.click({ button: 'right' })
+  await expect(action).toBeVisible()
+  // Clicking the open row closes it instead of opening the group.
+  await row.click()
+  await expect(action).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /入群相关设置 配置当前群/ })).toHaveCount(0)
+  await row.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(action).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(action).toHaveCount(0)
+  // Only one group is open at a time, and the default bank has no action.
+  await row.click({ button: 'right' })
+  await page.getByRole('button', { name: /Group Two 已启用/ }).click({ button: 'right' })
+  await expect(action).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '让 Bot 退出 Group Two' })).toBeVisible()
+  await page.getByRole('button', { name: /默认题库/ }).click({ button: 'right' })
+  await expect(page.getByRole('button', { name: /^让 Bot 退出/ })).toHaveCount(0)
+  expect(leaves).toEqual([])
+  // 入群相关设置 no longer has the action.
+  await row.click()
   await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
   await expect(page.getByRole('button', { name: /^群验证开关/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /^退出群组/ })).toHaveCount(0)
+})
+
+test('only super administrators can swipe a group to leave', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'mouse')
+  await leaveFixture(page, 'group_admin')
+  await page.getByRole('button', { name: /Group One 已启用/ }).click({ button: 'right' })
+  await expect(page.getByRole('button', { name: /^让 Bot 退出/ })).toHaveCount(0)
 })

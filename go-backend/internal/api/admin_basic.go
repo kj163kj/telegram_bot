@@ -140,14 +140,16 @@ func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := `SELECT g.chat_id, g.title, g.username, g.enabled, g.first_seen_at, g.last_seen_at, ` +
-		groupStatusLocked + " AS status_locked FROM `groups` g" + groupStatusJoins
+		groupStatusLocked + " AS status_locked FROM `groups` g" + groupStatusJoins +
+		// Channels are not managed; older versions could have stored one.
+		" WHERE COALESCE(g.chat_type, '') <> 'channel'"
 	args := make([]any, 0)
 	if allowed != nil {
 		if len(allowed) == 0 {
 			webutil.JSON(w, http.StatusOK, map[string]any{"items": []any{}})
 			return
 		}
-		query += " WHERE g.chat_id IN (" + placeholders(len(allowed)) + ")"
+		query += " AND g.chat_id IN (" + placeholders(len(allowed)) + ")"
 		for _, chatID := range allowed {
 			args = append(args, chatID)
 		}

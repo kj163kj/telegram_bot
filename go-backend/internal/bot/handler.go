@@ -230,7 +230,8 @@ func (r *Runtime) notifyGroupGuard(ctx context.Context, event *ChatMemberEvent, 
 }
 
 func (r *Runtime) handleJoinRequest(ctx context.Context, event *ChatJoinRequest) error {
-	if event == nil {
+	// Channels can take join requests too; the bot only manages groups.
+	if event == nil || !managedChatType(event.Chat.Type) {
 		return nil
 	}
 	release, err := verification.Lock(ctx, r.db, event.Chat.ID, event.From.ID)
@@ -707,7 +708,15 @@ func (r *Runtime) groupEnabled(ctx context.Context, chatID int64) (bool, error) 
 	}
 	return enabled, err
 }
+// managedChatType reports a chat the bot manages: groups, never channels.
+func managedChatType(chatType string) bool {
+	return chatType == "group" || chatType == "supergroup"
+}
+
 func (r *Runtime) upsertGroup(ctx context.Context, chat Chat) error {
+	if !managedChatType(chat.Type) {
+		return nil
+	}
 	r.groupTouchMu.Lock()
 	lastTouch := r.groupTouches[chat.ID]
 	if !lastTouch.IsZero() && time.Since(lastTouch) < time.Minute {
@@ -715,7 +724,7 @@ func (r *Runtime) upsertGroup(ctx context.Context, chat Chat) error {
 		return nil
 	}
 	r.groupTouchMu.Unlock()
-	_, err := r.db.ExecContext(ctx, `INSERT INTO `+"`groups`"+` (chat_id,title,username,enabled) VALUES (?,?,?,1) ON DUPLICATE KEY UPDATE title=COALESCE(VALUES(title),title),username=VALUES(username),last_seen_at=UTC_TIMESTAMP()`, chat.ID, nullString(chat.Title), nullString(chat.Username))
+	_, err := r.db.ExecContext(ctx, `INSERT INTO `+"`groups`"+` (chat_id,title,username,enabled,chat_type) VALUES (?,?,?,1,?) ON DUPLICATE KEY UPDATE title=COALESCE(VALUES(title),title),username=VALUES(username),chat_type=COALESCE(VALUES(chat_type),chat_type),last_seen_at=UTC_TIMESTAMP()`, chat.ID, nullString(chat.Title), nullString(chat.Username), nullString(chat.Type))
 	if err != nil {
 		return err
 	}

@@ -362,6 +362,7 @@ func (r *Runtime) runTasks(ctx context.Context) {
 	})
 	start(func(ctx context.Context) { r.runInterval(ctx, time.Minute, "webhook", r.checkWebhook) })
 	start(func(ctx context.Context) { r.runInterval(ctx, aiProbeInterval, "ai_probe", r.probeAIModels) })
+	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Minute, "chat_types", r.resolveChatTypes) })
 	start(func(ctx context.Context) { r.runInterval(ctx, 3*time.Second, "dban_history", r.processDBanHistory) })
 	start(func(ctx context.Context) {
 		r.runInterval(ctx, time.Minute, "deleted_account_cleanup", func(ctx context.Context) error {

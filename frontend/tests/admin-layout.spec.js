@@ -130,3 +130,56 @@ test('指令管理 lists the commands and opens one per page', async ({ page }) 
   await page.getByRole('button', { name: '返回指令管理' }).click()
   await expect(rows).toHaveCount(9)
 })
+
+// A super administrator can make the bot leave a group from 入群相关设置.
+test('退出群组 asks first and sends one leave request', async ({ page }) => {
+  const leaves = []
+  await page.addInitScript(() => localStorage.setItem('admin_token', 'fixture'))
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/admin/groups/-1/leave') {
+      leaves.push(route.request().method())
+      await route.fulfill({ json: { success: true, enabled: 0, status_locked: true } })
+      return
+    }
+    const values = {
+      '/api/admin/me': { user: { id: 1, username: 'owner', role: 'super_admin' } },
+      '/api/admin/groups': { items: [{ chat_id: -1, title: 'Group One', enabled: 1 }] },
+      '/api/admin/setup-status': { setup_required: false, values: {} },
+      '/api/quiz/appearance': { site_name: 'nmVerify' },
+      '/api/admin/groups/-1/settings': { _version: 1, _overrides: {} }
+    }
+    await route.fulfill({ json: values[url.pathname] || { items: [], total: 0, pages: 1 } })
+  })
+  await page.goto('/admin')
+  await page.getByRole('button', { name: /Group One 已启用/ }).click()
+  await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
+  const leave = page.getByRole('button', { name: /^退出群组/ })
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await leave.click()
+  expect(leaves).toEqual([])
+  page.once('dialog', (dialog) => dialog.accept())
+  await leave.click()
+  await expect(leave).toContainText('已提交')
+  await expect(leave).toBeDisabled()
+  expect(leaves).toEqual(['POST'])
+})
+
+test('退出群组 is only offered to super administrators', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('admin_token', 'fixture'))
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url())
+    const values = {
+      '/api/admin/me': { user: { id: 2, username: 'helper', role: 'group_admin' } },
+      '/api/admin/groups': { items: [{ chat_id: -1, title: 'Group One', enabled: 1 }] },
+      '/api/quiz/appearance': { site_name: 'nmVerify' },
+      '/api/admin/groups/-1/settings': { _version: 1, _overrides: {} }
+    }
+    await route.fulfill({ json: values[url.pathname] || { items: [], total: 0, pages: 1 } })
+  })
+  await page.goto('/admin')
+  await page.getByRole('button', { name: /Group One 已启用/ }).click()
+  await page.getByRole('button', { name: /入群相关设置 配置当前群/ }).click()
+  await expect(page.getByRole('button', { name: /^群验证开关/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^退出群组/ })).toHaveCount(0)
+})

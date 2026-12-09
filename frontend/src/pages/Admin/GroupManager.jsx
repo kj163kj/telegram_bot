@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { BellRing, Clock3, DoorOpen, FileQuestion, FileText, Hash, Link2, ListChecks, MessageCircle, MessageSquareText, Power, RadioTower, ScrollText, ShieldAlert, ShieldCheck, Timer, Users } from 'lucide-react'
+import { BellRing, Clock3, DoorOpen, FileQuestion, FileText, Hash, Link2, ListChecks, LogOut, MessageCircle, MessageSquareText, Power, RadioTower, ScrollText, ShieldAlert, ShieldCheck, Timer, Users } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import VerificationSuccessEditor from './VerificationSuccessEditor.jsx'
@@ -37,11 +37,12 @@ const settingRows = [
   { key: 'group_cooldown_message', title: '冷却期提示', description: '支持 Telegram HTML、{username} {remaining}', type: 'textarea', icon: FileText }
 ]
 
-export default function GroupManager({ chatId = 0, group, statusUpdate, onToggleGroup }) {
+export default function GroupManager({ chatId = 0, group, statusUpdate, onToggleGroup, canLeave = false, onLeft }) {
   const [values, setValues] = useState({})
   const [editor, setEditor] = useState(null)
   const [error, setError] = useState('')
   const [successEditor, setSuccessEditor] = useState(null)
+  const [leaving, setLeaving] = useState('')
   const statusLocked = !group?.enabled && Boolean(group?.status_locked)
   const statusText = statusLocked ? '不可启用' : group?.enabled ? '已启用' : '已停用'
 
@@ -60,6 +61,23 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
       setValues(next)
       setEditor(null)
     } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  // The bot leaves the group: its approval is withdrawn at once and the bot
+  // leaves the chat in the background. Adding it back needs approval again.
+  async function leaveGroup() {
+    if (leaving === 'saving') return
+    if (!window.confirm(`确定让 Bot 退出「${group?.title || chatId}」？\n退出后这个群的所有功能立即停止；以后再把 Bot 拉进来需要超级管理员重新审批。`)) return
+    setLeaving('saving')
+    setError('')
+    try {
+      await adminApi.leaveGroup(chatId)
+      setLeaving('done')
+      onLeft?.(chatId)
+    } catch (err) {
+      setLeaving('')
       setError(err.message)
     }
   }
@@ -189,6 +207,19 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
             <SettingSection title="防护">
               <SettingRow icon={ShieldAlert} title="防护" description="入群申请量告警与新成员观察" value={`已开启 ${enabledCount(values, protectionKeys)}/${protectionKeys.length}`} onClick={() => subPage.open('protection')} />
             </SettingSection>
+            {canLeave && Number(chatId) !== 0 && (
+              <SettingSection title="群组">
+                <SettingRow
+                  icon={LogOut}
+                  title="退出群组"
+                  description={leaving === 'done' ? 'Bot 正在退出这个群，完成后群列表显示为不可启用' : '让 Bot 退出这个群并停止所有功能；以后重新拉入需要审批'}
+                  value={leaving === 'saving' ? '正在提交…' : leaving === 'done' ? '已提交' : ''}
+                  danger
+                  disabled={leaving !== ''}
+                  onClick={leaveGroup}
+                />
+              </SettingSection>
+            )}
           </>
         )}
         {subPage.page === 'quiz' && (

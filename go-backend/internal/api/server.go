@@ -207,6 +207,7 @@ func (s *Server) protectedAdminRoutes(router chi.Router) {
 	router.Get("/groups/{chatID}/settings", s.getGroupSettings)
 	router.Put("/groups/{chatID}/settings", s.saveGroupSettings)
 	router.Patch("/groups/{chatID}/status", s.setGroupStatus)
+	router.Post("/groups/{chatID}/leave", s.leaveGroup)
 	router.Get("/groups/{chatID}/deleted-cleanup", s.deletedCleanupOverview)
 	router.Post("/groups/{chatID}/deleted-cleanup/run", s.runDeletedCleanup)
 	router.Get("/mtproto", s.mtprotoAccount)

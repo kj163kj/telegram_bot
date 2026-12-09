@@ -63,6 +63,38 @@ func (s *Server) saveGroupGuardMode(w http.ResponseWriter, r *http.Request) {
 	s.store.InvalidateAll()
 	s.writeGroupGuardOverview(w, r)
 }
+
+// leaveGroup makes the bot leave a group: its approval is withdrawn and the
+// bot's leave task leaves the chat. Only a super administrator may do it.
+func (s *Server) leaveGroup(w http.ResponseWriter, r *http.Request) {
+	if !requireSuper(w, r) {
+		return
+	}
+	chatID, ok := pathInt64(w, r, "chatID")
+	if !ok {
+		return
+	}
+	if chatID == 0 {
+		webutil.Detail(w, http.StatusBadRequest, "默认题库不是群组")
+		return
+	}
+	if err := groupguard.Leave(r.Context(), s.store.DB(), chatID, currentAdmin(r).ID); err != nil {
+		if errors.Is(err, groupguard.ErrNotFound) {
+			webutil.Detail(w, http.StatusNotFound, "群组不存在")
+			return
+		}
+		internalError(w, err)
+		return
+	}
+	s.store.InvalidateGroup(chatID)
+	request, err := s.store.QueryMap(r.Context(), "SELECT status,leave_status,leave_error FROM group_join_requests WHERE chat_id=?", chatID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	webutil.JSON(w, http.StatusOK, map[string]any{"success": true, "enabled": 0, "status_locked": true, "leave": request})
+}
+
 func (s *Server) approveGroupGuardRequest(w http.ResponseWriter, r *http.Request) {
 	s.resolveGroupGuard(w, r, true)
 }

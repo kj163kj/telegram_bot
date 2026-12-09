@@ -47,6 +47,7 @@ GET /api/admin/groups
 GET /api/admin/groups/{chatID}/settings
 PUT /api/admin/groups/{chatID}/settings
 PATCH /api/admin/groups/{chatID}/status
+POST /api/admin/groups/{chatID}/leave
 GET /api/admin/groups/{chatID}/deleted-cleanup
 POST /api/admin/groups/{chatID}/deleted-cleanup/run
 GET /api/admin/mtproto

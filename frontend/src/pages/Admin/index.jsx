@@ -573,6 +573,8 @@ export default function Admin({ appearance, onAppearanceChange }) {
                 group={selectedGroup}
                 statusUpdate={groupStatusUpdates[chatId]}
                 onToggleGroup={() => toggleGroupStatus(selectedGroup)}
+                canLeave={isSuperAdmin}
+                onLeft={(id) => setGroups((items) => items.map((item) => Number(item.chat_id) === Number(id) ? { ...item, enabled: 0, status_locked: true } : item))}
               />
             )}
           </fieldset>

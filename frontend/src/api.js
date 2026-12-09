@@ -254,6 +254,7 @@ export const adminApi = {
   groupSettings: (chatId, signal) => loadSettings(`/api/admin/groups/${chatId}/settings`, signal),
   saveGroupSettings: (chatId, values) => saveSettings(`/api/admin/groups/${chatId}/settings`, values),
   restoreGroupDefaults: (chatId, values, keys) => saveSettings(`/api/admin/groups/${chatId}/settings`, values, keys),
+  leaveGroup: (chatId) => request(`/api/admin/groups/${chatId}/leave`, { method: 'POST', headers: authHeaders(), body: '{}' }),
   setGroupStatus: (chatId, enabled) => request(`/api/admin/groups/${chatId}/status`, {
     method: 'PATCH',
     headers: authHeaders(),

@@ -15,6 +15,9 @@ import (
 
 var ErrPolicy = errors.New("current policy prohibits approval")
 
+// ErrNotFound means there is no such group to leave.
+var ErrNotFound = errors.New("group not found")
+
 type Request struct {
 	ChatID, InviterID                                                       int64
 	Title, Username, InviterUsername, InviterName, EventKey, Status, Source string
@@ -106,6 +109,43 @@ func SetMode(ctx context.Context, db *database.DB, mode string, expected *int64)
 		return err
 	})
 	return err
+}
+
+// Leave makes the bot leave an approved group on an administrator's request.
+// The group's approval is withdrawn and its features stop at once; the bot's
+// leave task (RecoverLeave) then leaves the chat, retrying until Telegram
+// confirms. Adding the bot back needs approval again, as for a new group. A
+// new request generation keeps the leave apart from any earlier one.
+func Leave(ctx context.Context, db *database.DB, chatID, adminID int64) error {
+	release, err := db.AcquireLock(ctx, database.ScopedLockName("guard", fmt.Sprint(chatID)), 5*time.Second)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return db.InTx(ctx, func(tx *sql.Tx) error {
+		var exists int
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM `groups` WHERE chat_id=? FOR UPDATE", chatID).Scan(&exists); err != nil {
+			return err
+		}
+		if exists == 0 || chatID == 0 {
+			return ErrNotFound
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT IGNORE INTO group_join_requests (chat_id) VALUES (?)`, chatID); err != nil {
+			return err
+		}
+		var status, leave string
+		if err := tx.QueryRowContext(ctx, "SELECT status,leave_status FROM group_join_requests WHERE chat_id=? FOR UPDATE", chatID).Scan(&status, &leave); err != nil {
+			return err
+		}
+		if status == "denied" && (leave == "pending" || leave == "done") {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE group_join_requests SET request_version=request_version+1,request_event_key=NULL,status='denied',decision_source='admin_leave',decided_by_admin_id=?,decided_at=UTC_TIMESTAMP(),leave_status='pending',leave_error=NULL,leave_attempts=0,leave_retry_at=NULL WHERE chat_id=?", adminID, chatID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE `groups` SET enabled=0 WHERE chat_id=?", chatID)
+		return err
+	})
 }
 
 // RecoverLeave checks membership before retrying a possibly completed external call.

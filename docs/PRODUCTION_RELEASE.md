@@ -1,5 +1,20 @@
 # Production Release: 2026-12-07
 
+## Maintenance: Stale Verifications Closed (2026-12-09)
+
+At `2026-12-09T05:07Z`, at the owner's request, 28 expired join-request
+verifications that had been retrying since October were closed directly in
+the database (no Telegram calls): 25 retrying declines (21 blocked by a
+decline whose outcome Telegram never confirmed, 5 failing with "user is
+deactivated"), one stuck while deciding and two never decided. In one
+transaction the tokens became `superseded`, their 26 pending completions
+`superseded` (no late notices or bans), and their 21 unresolved actions
+archived, as 失败任务 → 归档 does. The retry warnings stopped. Rows before
+the change:
+`/opt/1panel/docker/compose/telegram_bot/backups/cleanup-20261209-stuck-verifications`.
+Join requests still open in Telegram, if any, are left to the group admins.
+
+
 ## Latest Release: Permanent Ban Button, Leaving Groups, No Channels
 
 Application revision: `0c4d66e18851658e42553b938e53e7e1ec75d283` for API,

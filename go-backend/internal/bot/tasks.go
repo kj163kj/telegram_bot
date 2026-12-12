@@ -184,6 +184,11 @@ func (r *Runtime) expireToken(ctx context.Context, token string) error {
 	}
 	member, err := r.tg.GetChatMember(ctx, chatID, userID)
 	if err != nil {
+		// Wait before the next try, as a refused decision does, instead of
+		// asking again on every pass.
+		if _, saveErr := r.db.ExecContext(ctx, "UPDATE quiz_tokens SET status='retry',last_error=?,retry_at=UTC_TIMESTAMP()+INTERVAL 30 SECOND WHERE token=? AND used=0", err.Error(), token); saveErr != nil {
+			return fmt.Errorf("persist timeout retry: %w (lookup: %v)", saveErr, err)
+		}
 		return err
 	}
 	// A muted member is in the group by design; the timeout still removes them.

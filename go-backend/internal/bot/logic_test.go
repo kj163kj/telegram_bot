@@ -295,7 +295,7 @@ func TestVerificationMarkupUsesWebAppObject(t *testing.T) {
 func TestGroupVerificationMarkupUsesSinglePrivateEntryAndAdminActions(t *testing.T) {
 	markup := groupVerificationMarkup("nmverify_bot", "0123456789abcdef0123456789abcdef", 42, -1001)
 	rows := markup["inline_keyboard"].([][]map[string]string)
-	if len(rows) != 3 || len(rows[0]) != 1 || len(rows[1]) != 2 || len(rows[2]) != 1 {
+	if len(rows) != 2 || len(rows[0]) != 1 || len(rows[1]) != 3 {
 		t.Fatalf("unexpected group verification rows: %#v", rows)
 	}
 	if rows[0][0]["text"] != "在私聊中验证" || rows[0][0]["url"] != "https://t.me/nmverify_bot?start=verify_0123456789abcdef0123456789abcdef" {
@@ -307,10 +307,10 @@ func TestGroupVerificationMarkupUsesSinglePrivateEntryAndAdminActions(t *testing
 	if rows[1][1]["text"] != "拒绝入群" || rows[1][1]["callback_data"] != "reject_verify:0123456789abcdef0123456789abcdef" {
 		t.Fatalf("unexpected decline action: %#v", rows[1][1])
 	}
-	if rows[2][0]["text"] != "拒绝并永久封禁" || rows[2][0]["callback_data"] != "ban_verify:0123456789abcdef0123456789abcdef" {
+	if rows[1][2]["text"] != "拒绝并封禁" || rows[1][2]["callback_data"] != "ban_verify:0123456789abcdef0123456789abcdef" {
 		t.Fatalf("unexpected permanent ban action: %#v", rows[2][0])
 	}
-	for _, button := range []map[string]string{rows[1][1], rows[2][0]} {
+	for _, button := range []map[string]string{rows[1][1], rows[1][2]} {
 		if len(button["callback_data"]) > 64 {
 			t.Fatalf("callback data exceeds Telegram's 64-byte limit: %d", len(button["callback_data"]))
 		}

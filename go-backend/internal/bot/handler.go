@@ -524,7 +524,7 @@ func (r *Runtime) handleCallback(ctx context.Context, callback *CallbackQuery) e
 }
 
 // handleVerificationReject declines a verification from its group message.
-// 拒绝入群 removes the user for the group's cooldown; 拒绝并永久封禁
+// 拒绝入群 removes the user for the group's cooldown; 拒绝并封禁
 // (permanent) bans them for good.
 func (r *Runtime) handleVerificationReject(ctx context.Context, callback *CallbackQuery, token string, permanent bool) error {
 	if callback.Message == nil || token == "" {
@@ -827,8 +827,8 @@ func groupVerificationMarkup(botUsername, token string, userID, chatID int64) ma
 		{
 			{"text": "跳过验证", "callback_data": fmt.Sprintf("skip_verify:%d:%d", userID, chatID)},
 			{"text": "拒绝入群", "callback_data": "reject_verify:" + token},
+			{"text": "拒绝并封禁", "callback_data": "ban_verify:" + token},
 		},
-		{{"text": "拒绝并永久封禁", "callback_data": "ban_verify:" + token}},
 	}
 	return map[string]any{"inline_keyboard": rows}
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -19,6 +20,7 @@ import (
 
 	"telegram-verify/go-backend/internal/configuration"
 	"telegram-verify/go-backend/internal/database"
+	"telegram-verify/go-backend/internal/mtproto"
 	"telegram-verify/go-backend/internal/store"
 	"telegram-verify/go-backend/internal/telegram"
 	webutil "telegram-verify/go-backend/internal/web"
@@ -86,6 +88,10 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.validateChannelPatch(r.Context(), nil, values, nil); err != nil {
 		webutil.Detail(w, 400, err.Error())
+		return
+	}
+	if message := s.checkLocalBotAPIPatch(r.Context(), values); message != "" {
+		webutil.Detail(w, http.StatusBadRequest, message)
 		return
 	}
 	if touchesCaptchaSettings(values) {
@@ -245,6 +251,47 @@ func configurationError(w http.ResponseWriter, err error) {
 		return
 	}
 	internalError(w, err)
+}
+
+// checkLocalBotAPIPatch refuses to switch the local Bot API server on
+// without an api_id and api_hash Telegram accepts. Turning it on, or
+// changing either value while it is on, checks the pair with Telegram
+// first, so a wrong pair never logs the bot out of the cloud server.
+func (s *Server) checkLocalBotAPIPatch(ctx context.Context, values map[string]string) string {
+	_, idChanged := values["local_bot_api_id"]
+	_, hashChanged := values["local_bot_api_hash"]
+	_, enabledChanged := values["local_bot_api_enabled"]
+	if !idChanged && !hashChanged && !enabledChanged {
+		return ""
+	}
+	stored, err := s.store.Settings(ctx)
+	if err != nil {
+		return "读取设置失败：" + err.Error()
+	}
+	merged := func(key string) string {
+		if value, ok := values[key]; ok {
+			return strings.TrimSpace(value)
+		}
+		return strings.TrimSpace(stored[key])
+	}
+	if merged("local_bot_api_enabled") != "1" {
+		return ""
+	}
+	id, _ := strconv.Atoi(merged("local_bot_api_id"))
+	hash := merged("local_bot_api_hash")
+	if id <= 0 || hash == "" {
+		return "请先填写 api_id 和 api_hash"
+	}
+	if !idChanged && !hashChanged && stored["local_bot_api_enabled"] == "1" {
+		return ""
+	}
+	if err := s.validateAppCredentials(ctx, id, hash); err != nil {
+		if errors.Is(err, mtproto.ErrInvalidAppCredentials) {
+			return "Telegram 不认这组 api_id 和 api_hash，请检查后重试"
+		}
+		return "无法连接 Telegram 校验 api_id 和 api_hash：" + err.Error()
+	}
+	return ""
 }
 
 func validateSettingTypes(w http.ResponseWriter, values map[string]any) bool {

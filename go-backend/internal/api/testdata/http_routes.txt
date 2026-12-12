@@ -42,6 +42,7 @@ POST /api/admin/passkeys/register/options
 POST /api/admin/passkeys/register/verify
 DELETE /api/admin/passkeys/{passkeyID}
 GET /api/admin/settings
+GET /api/admin/telegram-transport
 PUT /api/admin/settings
 GET /api/admin/groups
 GET /api/admin/groups/{chatID}/settings

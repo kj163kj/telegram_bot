@@ -13,7 +13,7 @@ import (
 	_ "golang.org/x/image/webp"
 )
 
-var secretSettingKeys = []string{"bot_token", "cf_turnstile_secret", "recaptcha_secret", "hcaptcha_secret", "telegram_proxy_url"}
+var secretSettingKeys = []string{"bot_token", "cf_turnstile_secret", "recaptcha_secret", "hcaptcha_secret", "telegram_proxy_url", "local_bot_api_hash"}
 
 func validateAppearanceAsset(kind, extension string, content []byte) error {
 	if kind == "logo" {

@@ -44,6 +44,9 @@ type Server struct {
 	quizIPAttempts   map[string]quizIPWindow
 	quizUserAttempts map[string]loginWindow
 
+	// validateAppCredentials checks an api_id and api_hash with Telegram;
+	// tests replace it.
+	validateAppCredentials func(ctx context.Context, apiID int, apiHash string) error
 	// mtproto is the user account for the deleted account cleanup; nil
 	// without JWT_SECRET, which keys its encryption.
 	mtproto *mtproto.Service
@@ -72,8 +75,31 @@ func New(cfg config.Config, data *store.Store) *Server {
 		if service, err := mtproto.New(data.DB(), cfg.JWTSecret, server.proxySetting); err == nil {
 			server.mtproto = service
 		}
+		// While the bot uses its local Bot API server, the API sends its
+		// requests there too: the cloud server has logged the bot out.
+		server.telegram.UseEndpoints(localBotAPIEndpoint{store: data, url: cfg.TelegramLocalAPIURL})
+	}
+	server.validateAppCredentials = func(ctx context.Context, apiID int, apiHash string) error {
+		if server.mtproto == nil {
+			return errors.New("Telegram MTProto client unavailable")
+		}
+		return server.mtproto.ValidateAppCredentials(ctx, apiID, apiHash)
 	}
 	return server
+}
+
+// localBotAPIEndpoint routes the API's Bot API requests like the bot's.
+type localBotAPIEndpoint struct {
+	store *store.Store
+	url   string
+}
+
+func (e localBotAPIEndpoint) TelegramEndpoint(ctx context.Context) (string, error) {
+	transport, err := e.store.TelegramTransport(ctx)
+	if err != nil || transport != store.TransportLocal {
+		return "", err
+	}
+	return e.url, nil
 }
 
 func (s *Server) Handler() http.Handler {
@@ -200,6 +226,7 @@ func (s *Server) protectedAdminRoutes(router chi.Router) {
 	router.Post("/passkeys/register/verify", s.passkeyRegistrationVerify)
 	router.Delete("/passkeys/{passkeyID}", s.deletePasskey)
 	router.Get("/settings", s.getSettings)
+	router.Get("/telegram-transport", s.telegramTransport)
 	router.Put("/settings", s.saveSettings)
 	router.Get("/groups", s.listGroups)
 	router.Post("/groups/settings/preview", s.previewBulkSettings)

@@ -4,6 +4,7 @@ import { adminApi } from '../../api.js'
 import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import GroupGuardSettings from './GroupGuardSettings.jsx'
 import MTProtoAccountSettings from './MTProtoAccountSettings.jsx'
+import LocalBotAPISettings from './LocalBotAPISettings.jsx'
 import CaptchaConfigSheet from './CaptchaConfigSheet.jsx'
 import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
@@ -192,6 +193,10 @@ const sectionCopy = {
     title: 'AI模型',
     subtitle: '管理群组审核使用的模型。'
   },
+  local_bot_api: {
+    title: '本地 Bot API',
+    subtitle: '机器人在本机运行 Telegram 官方 Bot API 服务器，直连所属数据中心，不再绕经 api.telegram.org。'
+  },
   mtproto: {
     title: '清理账号',
     subtitle: '注销账号清理使用的 Telegram 用户账号。机器人无法读取群成员和已移除用户，由这个账号读取并找出已注销的账号，再由机器人移出。'
@@ -248,6 +253,10 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
       if (!clear && !next[key]) throw new Error('请输入代理地址')
       next.has_secret = { [key]: false, ...values.has_secret }
     }
+    if (key === 'local_bot_api_hash' || key === 'local_bot_api_id') {
+      next[key] = String(value).trim()
+      if (!next[key]) throw new Error('请输入内容')
+    }
     await saveSettings(next)
     if (['site_name', 'site_logo_url', 'site_font_family', 'site_font_url'].includes(key)) {
       onAppearanceChange?.(next)
@@ -279,6 +288,11 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
   function chooseProvider(provider) {
     setError('')
     setSelectedProvider(provider.value)
+  }
+
+  async function toggleLocalBotAPI() {
+    const next = { ...values, local_bot_api_enabled: String(values.local_bot_api_enabled) === '1' ? '0' : '1' }
+    try { await saveSettings(next) } catch (err) { setError(err.message) }
   }
 
   async function toggleSelfDelete() {
@@ -317,6 +331,8 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
         <AiModelSettings />
       ) : currentSection === 'mtproto' ? (
         <MTProtoAccountSettings />
+      ) : currentSection === 'local_bot_api' ? (
+        <LocalBotAPISettings values={values} onEdit={setEditor} onToggle={toggleLocalBotAPI} />
       ) : (
         <section className="settings-list">
           <SettingRow

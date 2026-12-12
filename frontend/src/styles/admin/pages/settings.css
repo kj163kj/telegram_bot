@@ -340,3 +340,21 @@
   font-size: var(--admin-font-12-6);
   opacity: 0.64;
 }
+
+/* 本地 Bot API */
+.tri-pane-shell .local-bot-api-error {
+  margin: 0;
+  padding: 8px 16px 12px;
+  background: var(--nm-setting-bg, #f7f5f0);
+  overflow-wrap: anywhere;
+}
+
+.tri-pane-shell .local-bot-api-notes {
+  display: grid;
+  gap: var(--admin-space-6, 6px);
+  margin: 0;
+  padding-left: 18px;
+  color: var(--nm-setting-value, #5a4f3d);
+  font-size: var(--admin-font-13);
+  line-height: 1.55;
+}

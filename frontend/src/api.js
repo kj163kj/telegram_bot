@@ -319,6 +319,7 @@ export const adminApi = {
     method: 'PATCH',
     headers: authHeaders()
   }),
+  telegramTransport: () => request('/api/admin/telegram-transport', { headers: authHeaders() }),
   settings: (signal) => loadSettings('/api/admin/settings', signal),
   saveSettings: (values, extra) => saveSettings('/api/admin/settings', values, [], extra),
   groupGuard: () => request('/api/admin/group-guard', { headers: authHeaders() }),

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, PlugZap, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Smartphone, Terminal, Trash2, UserCog, UserRound, Users, UserX } from 'lucide-react'
+import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, PlugZap, RadioTower, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Smartphone, Terminal, Trash2, UserCog, UserRound, Users, UserX } from 'lucide-react'
 import { adminApi, cancelAdminReads } from '../../api.js'
 import Login from './Login.jsx'
 import Dashboard from './Dashboard.jsx'
@@ -54,7 +54,8 @@ const settingsFeatures = [
   { key: 'group_guard', label: '防拉群', description: '新群加入与超级管理员审批', icon: ShieldAlert },
   { key: 'captcha', label: '人机验证', description: 'Turnstile / reCAPTCHA / hCaptcha', icon: ShieldCheck },
   { key: 'ai_models', label: 'AI模型', description: 'OpenAI / Anthropic', icon: BrainCircuit },
-  { key: 'mtproto', label: '清理账号', description: '注销账号清理用的 Telegram 账号', icon: Smartphone }
+  { key: 'mtproto', label: '清理账号', description: '注销账号清理用的 Telegram 账号', icon: Smartphone },
+  { key: 'local_bot_api', label: '本地 Bot API', description: '直连所属数据中心', icon: RadioTower }
 ]
 
 const GROUP_ORDER_KEY = 'admin_group_order_v1'
@@ -706,6 +707,7 @@ function settingsSubtitle(feature) {
     group_guard: '限制 Bot 被添加到新群，并由超级管理员在私聊或后台处理待审批群组。',
     captcha: '选择人机验证服务并填写密钥。保存前需要用新配置完成一次验证，通过后才会用于入群申请。',
     ai_models: '审核模型与调用限额',
-    mtproto: '登录用于清理注销账号的 Telegram 用户账号，设备显示为 iPad。'
+    mtproto: '登录用于清理注销账号的 Telegram 用户账号，设备显示为 iPad。',
+    local_bot_api: '机器人在本机运行 Telegram 官方 Bot API 服务器，直连所属数据中心，不再绕经 api.telegram.org。'
   }[feature] || '修改跨群安全配置，所有群即时读取数据库配置。'
 }

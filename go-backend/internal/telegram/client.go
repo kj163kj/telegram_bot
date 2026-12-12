@@ -22,12 +22,27 @@ type TokenLoader interface {
 
 type Client struct {
 	baseURL      string
+	endpoints    EndpointLoader
 	tokens       TokenLoader
 	http         *http.Client
 	calls        atomic.Uint64
 	failures     atomic.Uint64
 	rateLimited  atomic.Uint64
 	latencyNanos atomic.Uint64
+}
+
+// EndpointLoader picks the Bot API server for each request: the base URL of
+// a local Bot API server while the bot uses one, or "" for the configured
+// (cloud) server. A local server is reached directly, never through the
+// Telegram proxy.
+type EndpointLoader interface {
+	TelegramEndpoint(context.Context) (string, error)
+}
+
+// UseEndpoints makes the client ask loader which server to call. Set it
+// before the client is shared.
+func (c *Client) UseEndpoints(loader EndpointLoader) {
+	c.endpoints = loader
 }
 
 // BotTokenLoader is kept deliberately small so the client can be used by both
@@ -64,7 +79,7 @@ func NewClientWithProxy(baseURL string, tokens TokenLoader, timeout time.Duratio
 	}
 	var roundTripper http.RoundTripper = transport
 	if proxyLoader != nil {
-		roundTripper = &proxyTransport{loader: proxyLoader, current: transport}
+		roundTripper = &proxyTransport{loader: proxyLoader, current: transport, direct: transport.Clone()}
 	}
 	return &Client{
 		baseURL: strings.TrimRight(baseURL, "/"),
@@ -161,7 +176,19 @@ func (c *Client) call(ctx context.Context, method string, payload any, result an
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/bot"+token+"/"+method, bytes.NewReader(body))
+	base := c.baseURL
+	requestCtx := ctx
+	if c.endpoints != nil {
+		local, err := c.endpoints.TelegramEndpoint(ctx)
+		if err != nil {
+			return err
+		}
+		if local != "" {
+			base = strings.TrimRight(local, "/")
+			requestCtx = context.WithValue(ctx, directRouteKey{}, true)
+		}
+	}
+	req, err := http.NewRequestWithContext(requestCtx, http.MethodPost, base+"/bot"+token+"/"+method, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}

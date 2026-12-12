@@ -121,6 +121,24 @@ func (s *Store) TelegramProxyURL(ctx context.Context) (string, error) {
 	return s.readSetting(ctx, "telegram_proxy_url", "")
 }
 
+// Telegram transports: the cloud Bot API server, or the local one the bot
+// runs when the owner configures it.
+const (
+	TransportCloud = "cloud"
+	TransportLocal = "local"
+)
+
+// TelegramTransport reads where Bot API requests go now. It is read on
+// every request, without the cache, so the API follows a switch at once.
+func (s *Store) TelegramTransport(ctx context.Context) (string, error) {
+	var transport string
+	err := s.db.QueryRowContext(ctx, "SELECT transport FROM telegram_transport_state WHERE id=1").Scan(&transport)
+	if errors.Is(err, sql.ErrNoRows) {
+		return TransportCloud, nil
+	}
+	return transport, err
+}
+
 func (s *Store) Setting(ctx context.Context, key, fallback string) (string, error) {
 	return s.settings.Load(key, func() (string, error) {
 		return s.readSetting(ctx, key, fallback)

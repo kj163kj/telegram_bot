@@ -18,9 +18,18 @@ type proxyTransport struct {
 	mu      sync.Mutex
 	proxy   string
 	current *http.Transport
+	// direct carries requests to a local Bot API server, which is reached
+	// without the proxy.
+	direct *http.Transport
 }
 
+// directRouteKey marks a request to a local Bot API server.
+type directRouteKey struct{}
+
 func (t *proxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Context().Value(directRouteKey{}) != nil {
+		return t.direct.RoundTrip(req)
+	}
 	raw, err := t.loader.TelegramProxyURL(req.Context())
 	if err != nil {
 		return nil, redactedTransportError{cause: err, text: "load Telegram proxy settings failed"}

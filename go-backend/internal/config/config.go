@@ -35,12 +35,20 @@ type Config struct {
 	CacheTTL             time.Duration
 	HTTPTimeout          time.Duration
 	TelegramAPIBaseURL   string
-	BotInternalURL       string
-	InternalToken        string
-	TurnstileVerifyURL   string
-	RecaptchaVerifyURL   string
-	HCaptchaVerifyURL    string
-	EnablePprof          bool
+	// TelegramLocalAPIURL reaches the local Bot API server the bot runs when
+	// the owner configures one: localhost in the bot, the bot service in the
+	// API.
+	TelegramLocalAPIURL string
+	// LocalBotAPIBinary and LocalBotAPIDir are the server's program and its
+	// data directory, in the bot container.
+	LocalBotAPIBinary  string
+	LocalBotAPIDir     string
+	BotInternalURL     string
+	InternalToken      string
+	TurnstileVerifyURL string
+	RecaptchaVerifyURL string
+	HCaptchaVerifyURL  string
+	EnablePprof        bool
 }
 
 func Load() Config {
@@ -80,6 +88,9 @@ func Load() Config {
 		CacheTTL:             Duration("CONFIG_CACHE_TTL", 3*time.Second),
 		HTTPTimeout:          Duration("OUTBOUND_HTTP_TIMEOUT", 20*time.Second),
 		TelegramAPIBaseURL:   strings.TrimRight(String("TELEGRAM_API_BASE_URL", "https://api.telegram.org"), "/"),
+		TelegramLocalAPIURL:  strings.TrimRight(String("TELEGRAM_LOCAL_API_URL", "http://127.0.0.1:8081"), "/"),
+		LocalBotAPIBinary:    String("LOCAL_BOT_API_BINARY", "/usr/local/bin/telegram-bot-api"),
+		LocalBotAPIDir:       String("LOCAL_BOT_API_DIR", "/app/data/telegram-bot-api"),
 		BotInternalURL:       strings.TrimRight(String("BOT_INTERNAL_URL", "http://bot:8443"), "/"),
 		InternalToken:        internalToken,
 		TurnstileVerifyURL:   String("TURNSTILE_VERIFY_URL", "https://challenges.cloudflare.com/turnstile/v0/siteverify"),

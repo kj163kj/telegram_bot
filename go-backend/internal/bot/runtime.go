@@ -47,6 +47,7 @@ type Runtime struct {
 	configMu            sync.Mutex
 	configuredToken     string
 	configuredSite      string
+	configuredTransport string
 	groupTouchMu        sync.Mutex
 	groupTouches        map[int64]time.Time
 	identity            botIdentity
@@ -54,6 +55,8 @@ type Runtime struct {
 	mtproto *mtproto.Service
 	// history finds a member's messages for /dban N and /dban all.
 	history historyFinder
+	// botAPI runs the local Bot API server when one is configured.
+	botAPI *localBotAPI
 }
 
 func NewRuntime(cfg config.Config, db *database.DB, data *store.Store) *Runtime {
@@ -79,6 +82,8 @@ func NewRuntime(cfg config.Config, db *database.DB, data *store.Store) *Runtime 
 		moderationCache:     cache.NewTTL[int64, map[string]string](cfg.CacheTTL),
 		groupTouches:        map[int64]time.Time{},
 	}
+	runtime.botAPI = newLocalBotAPI(runtime)
+	tg.UseEndpoints(runtime.botAPI)
 	if service, err := mtproto.New(db, cfg.JWTSecret, func(ctx context.Context) (string, error) {
 		return data.Setting(ctx, "telegram_proxy_url", "")
 	}); err == nil {
@@ -125,6 +130,16 @@ func (r *Runtime) Run(ctx context.Context) error {
 	}()
 	if err := r.waitForRuntimeConfig(runCtx); err != nil {
 		return err
+	}
+	defer r.botAPI.stopProcess()
+	// A local Bot API server must be running before the webhook points at
+	// it. One that cannot start sends the bot back to the cloud server
+	// rather than keeping it offline.
+	if err := r.botAPI.startup(runCtx); err != nil {
+		slog.Error("local Bot API server unavailable; using the cloud server", "error", err)
+		if err := r.botAPI.switchToCloud(runCtx); err != nil {
+			return fmt.Errorf("restore the cloud Bot API server: %w", err)
+		}
 	}
 	if err := r.configureTelegram(runCtx); err != nil {
 		return fmt.Errorf("configure Telegram: %w", err)
@@ -298,7 +313,8 @@ func (r *Runtime) configureTelegram(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	webhookURL := strings.TrimRight(site, "/") + r.cfg.WebhookPath
+	transport := r.botAPI.mode()
+	webhookURL := r.webhookURL(site, transport)
 	// One connection makes Telegram deliver updates in order. With parallel
 	// delivery a later update of a group could start first and the earlier
 	// one is then refused as late (see claimGroupOrder).
@@ -333,6 +349,7 @@ func (r *Runtime) configureTelegram(ctx context.Context) error {
 	r.configMu.Lock()
 	r.configuredToken = token
 	r.configuredSite = site
+	r.configuredTransport = transport
 	r.configMu.Unlock()
 	// A new token can belong to a different Bot; resolve the username again.
 	r.forgetBotIdentity()
@@ -340,6 +357,23 @@ func (r *Runtime) configureTelegram(ctx context.Context) error {
 }
 
 const webhookMaxConnections = 1
+
+// webhookURL is where Telegram delivers updates: the public site through
+// the cloud server, or the bot's own listener through the local server.
+func (r *Runtime) webhookURL(site, transport string) string {
+	if transport == store.TransportLocal {
+		return r.localWebhookURL()
+	}
+	return strings.TrimRight(site, "/") + r.cfg.WebhookPath
+}
+
+// forgetTelegramConfig makes the config loop set the webhook again, after a
+// switch of Bot API server.
+func (r *Runtime) forgetTelegramConfig() {
+	r.configMu.Lock()
+	r.configuredToken = ""
+	r.configMu.Unlock()
+}
 
 func (r *Runtime) runTasks(ctx context.Context) {
 	var workers sync.WaitGroup
@@ -363,6 +397,7 @@ func (r *Runtime) runTasks(ctx context.Context) {
 	start(func(ctx context.Context) { r.runInterval(ctx, time.Minute, "webhook", r.checkWebhook) })
 	start(func(ctx context.Context) { r.runInterval(ctx, aiProbeInterval, "ai_probe", r.probeAIModels) })
 	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Minute, "chat_types", r.resolveChatTypes) })
+	start(func(ctx context.Context) { r.runInterval(ctx, 10*time.Second, "local_bot_api", r.botAPI.reconcile) })
 	start(func(ctx context.Context) { r.runInterval(ctx, 3*time.Second, "dban_history", r.processDBanHistory) })
 	start(func(ctx context.Context) {
 		r.runInterval(ctx, time.Minute, "deleted_account_cleanup", func(ctx context.Context) error {
@@ -424,7 +459,7 @@ func (r *Runtime) telegramConfigLoop(ctx context.Context) {
 			return err
 		}
 		r.configMu.Lock()
-		unchanged := token == r.configuredToken && site == r.configuredSite
+		unchanged := token == r.configuredToken && site == r.configuredSite && r.botAPI.mode() == r.configuredTransport
 		r.configMu.Unlock()
 		if unchanged || strings.TrimSpace(token) == "" || strings.TrimSpace(site) == "" {
 			return nil

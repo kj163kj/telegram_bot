@@ -45,6 +45,8 @@ services:
       <<: *go-environment
       API_LISTEN_ADDR: ":8000"
       UPLOAD_DIR: "/app/data/uploads"
+      # The bot's local Bot API server, used while one is configured.
+      TELEGRAM_LOCAL_API_URL: "http://bot:8081"
       ENABLE_PPROF: "${ENABLE_PPROF:-false}"
     volumes:
       - appearance_uploads:/app/data/uploads
@@ -75,6 +77,11 @@ services:
       BOT_UPDATE_RETENTION: "${BOT_UPDATE_RETENTION:-24h}"
       BOT_HANDLER_TIMEOUT: "${BOT_HANDLER_TIMEOUT:-45s}"
       BOT_SHUTDOWN_TIMEOUT: "${BOT_SHUTDOWN_TIMEOUT:-25s}"
+      # The local Bot API server the bot runs when the owner configures one
+      # (总设置 → 本地 Bot API); it listens on 8081 for the bot and the API.
+      TELEGRAM_LOCAL_API_URL: "http://127.0.0.1:8081"
+    volumes:
+      - telegram_bot_api_data:/app/data/telegram-bot-api
     depends_on:
       api:
         condition: service_healthy
@@ -86,6 +93,7 @@ services:
       start_period: 20s
     expose:
       - "8443"
+      - "8081"
     ports:
       - "127.0.0.1:${BOT_PORT:-28443}:8443"
     stop_grace_period: 30s
@@ -115,6 +123,7 @@ services:
 
 volumes:
   appearance_uploads:
+  telegram_bot_api_data:
 
 networks:
   app-network:

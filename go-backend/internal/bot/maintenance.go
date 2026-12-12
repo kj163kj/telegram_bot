@@ -81,7 +81,7 @@ func (r *Runtime) checkWebhook(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if info["url"] != site+r.cfg.WebhookPath {
+	if info["url"] != r.webhookURL(site, r.botAPI.mode()) {
 		return fmt.Errorf("webhook URL differs from configured site")
 	}
 	if connections := telegram.Int64(info["max_connections"]); connections != webhookMaxConnections {

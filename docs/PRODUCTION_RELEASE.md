@@ -1,6 +1,59 @@
-# Production Release: 2026-12-07
+# Production Release: 2026-12-12
 
-## Latest Release: Swipe to Leave a Group (Frontend Only)
+## Latest Release: Local Bot API Server
+
+Application revision: `309027b4b7cf325d494752007756b86d8aa85404` for API,
+bot and frontend (features `c617b75`, `cf7df3f`, `50e7b2b`, `5bb51da`,
+`309027b`). Cutover at `2026-12-12T08:03:35Z` (16:03:35 Asia/Shanghai) at
+the owner's request; previous revisions `0c4d66e` (backend) and `d41046e`
+(frontend). Both markers are now `309027b`.
+
+- The bot image carries Telegram's Bot API server (tdlib/telegram-bot-api
+  `5df614c`, Bot API 10.5). It stays off until 总设置 → 本地 Bot API has an
+  api_id and api_hash that Telegram accepts and is switched on. The bot then
+  starts the server, logs the bot out of the cloud server, starts a new
+  update epoch and points the webhook at `http://127.0.0.1:8443`; switching
+  off reverses this (the cloud refuses the bot for 10 minutes after a
+  logout).
+- Migration 054 adds `telegram_transport_state` (one row, `cloud`) and three
+  settings rows (`local_bot_api_enabled` 0, empty id and hash); schema 54,
+  69 tables. Images built on the development machine; layer digests match.
+- First attempt (`backups/release-20261212-309027b`, cutover 07:57:55Z):
+  the new services came up healthy, but the final check compared every
+  config file with its pre-release checksum and failed on the
+  `docker-compose.yml` and `Dockerfile.go` this release changes. The script
+  rolled back by itself at 07:58:25Z; migration 054 and its settings rows
+  stayed, unused by the old images.
+- Second attempt (`backups/release-20261212-309027b-r2`): the post-check
+  skips the files the release changes, a `docker logs | grep -q` under
+  `pipefail` that could fail with SIGPIPE became `grep -c`, and the schema
+  checks expect 54 before and after. Preflight (28 of 28 files matched),
+  rehearsal on a fresh database dump and cutover passed; healthy in 16
+  seconds, zero restarts, no error entries. Live state before and after:
+  127, 2, 86903, 240, 7, 3.
+- Public checks: frontend, `/admin` and `/api/health` 200; anonymous admin
+  and an unsigned webhook 401; `/api/uploads/` 404; the four served JS/CSS
+  assets match the container.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/48948557714 .
+- At 08:05:50Z, at the owner's request, the owner's api_id and api_hash
+  were saved in the production settings and the local server switched on.
+  The bot switched at 08:05:58Z; updates keep arriving at the usual rate
+  through the local server. Average Telegram call time over the next hour
+  was about 141 ms (2,377 calls), against about 285 ms through the cloud
+  server.
+- Known: three expired verifications of deleted accounts retry their
+  timeout. The cloud server answered their decline with "user is
+  deactivated" and retried every 30 seconds; the local server rejects the
+  member lookup before it with `PARTICIPANT_ID_INVALID`, which has no retry
+  delay, so they retry every 5 seconds.
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261212-309027b-r2`.
+- Rollback (images, source and markers):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261212-309027b-r2/rollback.sh`.
+  Switch 本地 Bot API off first and wait until the bot reports `cloud`.
+
+
+## Previous Release: Swipe to Leave a Group (Frontend Only)
 
 Frontend revision: `d41046e8adb79ea3c41195cd1018b4481eb6dcce`. Cutover at
 `2026-12-09T10:38:16Z` (18:38:16 Asia/Shanghai) at the owner's request.

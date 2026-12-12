@@ -2,6 +2,7 @@ package mtproto
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"strings"
@@ -38,6 +39,27 @@ func mysqlService(t *testing.T) (context.Context, *database.DB, *store.Store, *S
 	return ctx, db, store.New(db, time.Millisecond), service
 }
 
+// setApp saves the shared Telegram app (系统配置 -> Telegram API) for one
+// test and restores the stored values after it.
+func setApp(t *testing.T, ctx context.Context, db *database.DB, apiID, apiHash string) {
+	t.Helper()
+	saved := map[string]string{}
+	for key, value := range map[string]string{"telegram_api_id": apiID, "telegram_api_hash": apiHash} {
+		var old string
+		if err := db.QueryRowContext(ctx, "SELECT value FROM settings WHERE `key`=?", key).Scan(&old); err == nil {
+			saved[key] = old
+		}
+		if _, err := db.ExecContext(ctx, "INSERT INTO settings (`key`,value) VALUES (?,?) ON DUPLICATE KEY UPDATE value=VALUES(value)", key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		for key, value := range saved {
+			db.ExecContext(context.Background(), "UPDATE settings SET value=? WHERE `key`=?", value, key)
+		}
+	})
+}
+
 func TestMySQLAccountSecretsAreEncrypted(t *testing.T) {
 	ctx, db, _, service := mysqlService(t)
 	if _, err := db.ExecContext(ctx, "DELETE FROM mtproto_account"); err != nil {
@@ -45,7 +67,8 @@ func TestMySQLAccountSecretsAreEncrypted(t *testing.T) {
 	}
 	t.Cleanup(func() { db.ExecContext(ctx, "DELETE FROM mtproto_account") })
 	const apiHash = "0123456789abcdef0123456789abcdef"
-	if err := service.store.begin(ctx, 12345, apiHash, "+8613800000000"); err != nil {
+	setApp(t, ctx, db, "12345", apiHash)
+	if err := service.store.begin(ctx, 12345, "+8613800000000"); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.store.codeSent(ctx, "code-hash-value"); err != nil {
@@ -55,17 +78,22 @@ func TestMySQLAccountSecretsAreEncrypted(t *testing.T) {
 	if err := storage.StoreSession(ctx, []byte(`{"auth_key":"secret-session"}`)); err != nil {
 		t.Fatal(err)
 	}
-	var rawHash, rawCode, rawSession string
+	var rawCode, rawSession string
+	var rawHash sql.NullString
 	if err := db.QueryRowContext(ctx, "SELECT api_hash,phone_code_hash,session FROM mtproto_account WHERE id=1").Scan(&rawHash, &rawCode, &rawSession); err != nil {
 		t.Fatal(err)
 	}
-	for _, raw := range []string{rawHash, rawCode, rawSession} {
+	// The api_hash lives in the shared settings only.
+	if rawHash.Valid {
+		t.Fatalf("api_hash copied into the account row: %q", rawHash.String)
+	}
+	for _, raw := range []string{rawCode, rawSession} {
 		if strings.Contains(raw, apiHash) || strings.Contains(raw, "code-hash") || strings.Contains(raw, "secret-session") {
 			t.Fatalf("secret stored in the clear: %s", raw)
 		}
 	}
 	account, err := service.Account(ctx)
-	if err != nil || account.apiHash != apiHash || account.codeHash != "code-hash-value" || account.Status != StatusCodeSent || !account.Configured() {
+	if err != nil || account.APIID != 12345 || account.apiHash != apiHash || account.codeHash != "code-hash-value" || account.Status != StatusCodeSent || !account.Configured() {
 		t.Fatalf("account %+v err %v", account, err)
 	}
 	if data, err := storage.LoadSession(ctx); err != nil || string(data) != `{"auth_key":"secret-session"}` {
@@ -87,6 +115,54 @@ func TestMySQLAccountSecretsAreEncrypted(t *testing.T) {
 	}
 	if account, _ := service.Account(ctx); account.Status != StatusLoggedOut || account.apiHash != apiHash {
 		t.Fatalf("logout should keep the credentials: %+v", account)
+	}
+}
+
+// The cleanup account uses the Telegram app saved in 系统配置: logging in
+// needs it, and without it a logged-in account is not used.
+func TestMySQLAccountUsesTheSharedApp(t *testing.T) {
+	ctx, db, _, service := mysqlService(t)
+	if _, err := db.ExecContext(ctx, "DELETE FROM mtproto_account"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.ExecContext(ctx, "DELETE FROM mtproto_account") })
+	setApp(t, ctx, db, "", "")
+	if err := service.SendCode(ctx, "+8613800000000"); !errors.Is(err, ErrNoAppCredentials) {
+		t.Fatalf("login without the app: %v", err)
+	}
+	if err := service.SendCode(ctx, "13800000000"); err == nil || errors.Is(err, ErrNoAppCredentials) {
+		t.Fatalf("a bad phone number should be refused first: %v", err)
+	}
+	var rows int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM mtproto_account").Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("a refused login wrote the account: %d %v", rows, err)
+	}
+	account, err := service.Account(ctx)
+	if err != nil || account.Configured() || account.Status != StatusLoggedOut {
+		t.Fatalf("empty account %+v err %v", account, err)
+	}
+
+	setApp(t, ctx, db, "12345", "0123456789abcdef0123456789abcdef")
+	if err := service.store.begin(ctx, 12345, "+8613800000000"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.store.activate(ctx, 42, "Cleaner"); err != nil {
+		t.Fatal(err)
+	}
+	if active, err := service.Active(ctx); err != nil || !active {
+		t.Fatalf("active with the app: %v %v", active, err)
+	}
+	// The app removed in 系统配置: the login stays, but is not used.
+	setApp(t, ctx, db, "12345", "")
+	if active, err := service.Active(ctx); err != nil || active {
+		t.Fatalf("active without the app: %v %v", active, err)
+	}
+	var unavailable ErrHistoryUnavailable
+	if _, err := service.UserMessages(ctx, -1000009706009, 77, 120, 5); !errors.As(err, &unavailable) || !strings.Contains(unavailable.Reason, "Telegram API") {
+		t.Fatalf("history without the app: %v", err)
+	}
+	if account, _ := service.Account(ctx); account.Status != StatusActive || account.Name != "Cleaner" {
+		t.Fatalf("the login was dropped: %+v", account)
 	}
 }
 
@@ -145,7 +221,8 @@ func TestMySQLRunDueCleansDueGroupsOnly(t *testing.T) {
 	if err := service.RunDue(ctx, data, remover); err != nil || connections != 0 {
 		t.Fatalf("ran without a login: %v %d", err, connections)
 	}
-	if err := service.store.begin(ctx, 1, "0123456789abcdef0123456789abcdef", "+8613800000000"); err != nil {
+	setApp(t, ctx, db, "1", "0123456789abcdef0123456789abcdef")
+	if err := service.store.begin(ctx, 1, "+8613800000000"); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.store.activate(ctx, 42, "Cleaner"); err != nil {
@@ -251,7 +328,8 @@ func TestMySQLUserMessagesNeedsTheAccountInTheGroup(t *testing.T) {
 	if active, err := service.Active(ctx); err != nil || active {
 		t.Fatalf("active before login: %v %v", active, err)
 	}
-	if err := service.store.begin(ctx, 1, "0123456789abcdef0123456789abcdef", "+8613800000000"); err != nil {
+	setApp(t, ctx, db, "1", "0123456789abcdef0123456789abcdef")
+	if err := service.store.begin(ctx, 1, "+8613800000000"); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.store.activate(ctx, 42, "Cleaner"); err != nil {

@@ -68,8 +68,8 @@ func (s *Service) lock(ctx context.Context, wait time.Duration) (func(), error) 
 
 // dial connects with the stored credentials and session and runs fn.
 func (s *Service) dial(ctx context.Context, account Account, fn func(context.Context, *telegram.Client) error) error {
-	if account.APIID <= 0 || account.apiHash == "" {
-		return errors.New("请先填写 api_id 和 api_hash")
+	if !account.Configured() {
+		return ErrNoAppCredentials
 	}
 	options, err := s.options(ctx, sessionStorage{s.store})
 	if err != nil {

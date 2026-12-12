@@ -16,6 +16,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -39,7 +41,9 @@ const lockName = "nmverify_mtproto_account"
 // ErrBusy means the account is in use (a cleanup or another login step).
 var ErrBusy = errors.New("Telegram 用户账号正在执行其他操作，请稍后再试")
 
-// Account is the stored account without its secrets.
+// Account is the stored account without its secrets. APIID and apiHash
+// are the Telegram app the account connects with: the one shared with the
+// local Bot API server (settings telegram_api_id and telegram_api_hash).
 type Account struct {
 	APIID      int
 	Phone      string
@@ -54,8 +58,15 @@ type Account struct {
 	configured bool
 }
 
-// Configured reports whether api credentials were ever saved.
+// Configured reports whether the shared api_id and api_hash are set.
 func (a Account) Configured() bool { return a.configured }
+
+// usable reports whether the account can connect: logged in, and the
+// shared app is set.
+func (a Account) usable() bool { return a.Status == StatusActive && a.configured }
+
+// ErrNoAppCredentials means the shared Telegram app is not set yet.
+var ErrNoAppCredentials = LoginError{"请先在 系统配置 → Telegram API 中填写 api_id 和 api_hash"}
 
 // sealer encrypts the account secrets with a key derived from JWT_SECRET.
 type sealer struct{ aead cipher.AEAD }
@@ -112,27 +123,22 @@ func newStore(db *database.DB, secret string) (*accountStore, error) {
 }
 
 func (s *accountStore) load(ctx context.Context) (Account, error) {
-	var account Account
-	var apiHash, codeHash, sessionText, lastError sql.NullString
-	var userID sql.NullInt64
-	err := s.db.QueryRowContext(ctx, "SELECT api_id,api_hash,phone,phone_code_hash,session,status,account_user_id,account_name,last_error,updated_at FROM mtproto_account WHERE id=1").
-		Scan(&account.APIID, &apiHash, &account.Phone, &codeHash, &sessionText, &account.Status, &userID, &account.Name, &lastError, &account.UpdatedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Account{Status: StatusLoggedOut}, nil
-	}
+	apiID, apiHash, err := s.appCredentials(ctx)
 	if err != nil {
 		return Account{}, err
 	}
+	account := Account{Status: StatusLoggedOut}
+	var codeHash, sessionText, lastError sql.NullString
+	var userID sql.NullInt64
+	err = s.db.QueryRowContext(ctx, "SELECT phone,phone_code_hash,session,status,account_user_id,account_name,last_error,updated_at FROM mtproto_account WHERE id=1").
+		Scan(&account.Phone, &codeHash, &sessionText, &account.Status, &userID, &account.Name, &lastError, &account.UpdatedAt)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return Account{}, err
+	}
+	account.APIID, account.apiHash = apiID, apiHash
+	account.configured = apiID > 0 && apiHash != ""
 	account.UserID, account.LastError = userID.Int64, lastError.String
 	account.hasSession = sessionText.Valid && sessionText.String != ""
-	account.configured = account.APIID > 0 && apiHash.Valid
-	if apiHash.Valid && apiHash.String != "" {
-		plain, err := s.sealer.open(apiHash.String)
-		if err != nil {
-			return Account{}, err
-		}
-		account.apiHash = string(plain)
-	}
 	if codeHash.Valid && codeHash.String != "" {
 		plain, err := s.sealer.open(codeHash.String)
 		if err != nil {
@@ -143,15 +149,37 @@ func (s *accountStore) load(ctx context.Context) (Account, error) {
 	return account, nil
 }
 
-// begin starts a new login: new credentials, no session.
-func (s *accountStore) begin(ctx context.Context, apiID int, apiHash, phone string) error {
-	sealed, err := s.sealer.seal([]byte(apiHash))
+// appCredentials reads the shared Telegram app. It is read on every use,
+// not cached, so a change in 系统配置 applies at once in both processes.
+func (s *accountStore) appCredentials(ctx context.Context) (int, string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT `key`,value FROM settings WHERE `key` IN ('telegram_api_id','telegram_api_hash')")
 	if err != nil {
-		return err
+		return 0, "", err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO mtproto_account (id,api_id,api_hash,phone,phone_code_hash,session,status,account_user_id,account_name,last_error)
-VALUES (1,?,?,?,NULL,NULL,?,NULL,'',NULL)
-ON DUPLICATE KEY UPDATE api_id=VALUES(api_id),api_hash=VALUES(api_hash),phone=VALUES(phone),phone_code_hash=NULL,session=NULL,status=VALUES(status),account_user_id=NULL,account_name='',last_error=NULL`, apiID, sealed, phone, StatusLoggedOut)
+	defer rows.Close()
+	var apiID int
+	var apiHash string
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			return 0, "", err
+		}
+		if key == "telegram_api_id" {
+			apiID, _ = strconv.Atoi(strings.TrimSpace(value))
+		} else {
+			apiHash = strings.TrimSpace(value)
+		}
+	}
+	return apiID, apiHash, rows.Err()
+}
+
+// begin starts a new login: no session. api_id records the app the login
+// is made with. The api_hash column is no longer written: the hash lives in
+// the shared settings.
+func (s *accountStore) begin(ctx context.Context, apiID int, phone string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO mtproto_account (id,api_id,api_hash,phone,phone_code_hash,session,status,account_user_id,account_name,last_error)
+VALUES (1,?,NULL,?,NULL,NULL,?,NULL,'',NULL)
+ON DUPLICATE KEY UPDATE api_id=VALUES(api_id),api_hash=NULL,phone=VALUES(phone),phone_code_hash=NULL,session=NULL,status=VALUES(status),account_user_id=NULL,account_name='',last_error=NULL`, apiID, phone, StatusLoggedOut)
 	return err
 }
 

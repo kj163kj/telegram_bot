@@ -29,11 +29,12 @@ const (
 	historyTimeout = 10 * time.Minute
 )
 
-// Active reports whether the account is logged in. It reads only the
-// database, for a quick answer while a command runs.
+// Active reports whether the account is logged in and the shared Telegram
+// app is set. It reads only the database, for a quick answer while a
+// command runs.
 func (s *Service) Active(ctx context.Context) (bool, error) {
 	account, err := s.store.load(ctx)
-	return err == nil && account.Status == StatusActive, err
+	return err == nil && account.usable(), err
 }
 
 // UserMessages returns the IDs of the latest messages the sender of the
@@ -56,6 +57,9 @@ func (s *Service) UserMessages(ctx context.Context, chatID, userID, messageID in
 	}
 	if account.Status != StatusActive {
 		return nil, ErrHistoryUnavailable{"清理账号未登录"}
+	}
+	if !account.Configured() {
+		return nil, ErrHistoryUnavailable{"系统配置中未填写 Telegram API"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, historyTimeout)
 	defer cancel()

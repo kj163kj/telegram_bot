@@ -124,12 +124,12 @@ func validate(values map[string]string, partial bool) error {
 			return err
 		}
 	}
-	if raw, ok := values["local_bot_api_id"]; ok && raw != "" {
+	if raw, ok := values["telegram_api_id"]; ok && raw != "" {
 		if id, err := strconv.Atoi(raw); err != nil || id <= 0 {
 			return fmt.Errorf("api_id 必须是正整数")
 		}
 	}
-	if raw, ok := values["local_bot_api_hash"]; ok && raw != "" && !apiHashPattern.MatchString(raw) {
+	if raw, ok := values["telegram_api_hash"]; ok && raw != "" && !apiHashPattern.MatchString(raw) {
 		return fmt.Errorf("api_hash 应为 32 位十六进制字符")
 	}
 	return nil

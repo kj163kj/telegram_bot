@@ -298,7 +298,7 @@ func (s *Service) listDue(ctx context.Context, due []int64) ([]listing, error) {
 	}
 	defer release()
 	account, err := s.store.load(ctx)
-	if err != nil || account.Status != StatusActive {
+	if err != nil || !account.usable() {
 		return nil, err
 	}
 	var found []listing
@@ -326,7 +326,7 @@ ON DUPLICATE KEY UPDATE started_at=UTC_TIMESTAMP(),status='running',requested_at
 		return nil
 	})
 	if auth.IsUnauthorized(err) {
-		return found, s.store.signedOut(ctx, "Telegram 用户账号的登录已失效（可能已在其他设备上被移除），请在总设置中重新登录")
+		return found, s.store.signedOut(ctx, "Telegram 用户账号的登录已失效（可能已在其他设备上被移除），请在 系统配置 → 清理账号 中重新登录")
 	}
 	if err != nil {
 		s.store.fail(ctx, describe(err))

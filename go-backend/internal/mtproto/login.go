@@ -20,24 +20,19 @@ type LoginError struct{ Message string }
 func (e LoginError) Error() string { return e.Message }
 
 var (
-	apiHashPattern = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
-	phonePattern   = regexp.MustCompile(`^\+[1-9][0-9]{6,15}$`)
-	codePattern    = regexp.MustCompile(`^[0-9]{4,8}$`)
+	phonePattern = regexp.MustCompile(`^\+[1-9][0-9]{6,15}$`)
+	codePattern  = regexp.MustCompile(`^[0-9]{4,8}$`)
 )
 
 // loginTimeout bounds one login step, including connecting to Telegram.
 const loginTimeout = 45 * time.Second
 
-// SendCode saves new credentials and asks Telegram to send a login code to
-// the account. Any earlier login of the service is replaced.
-func (s *Service) SendCode(ctx context.Context, apiID int, apiHash, phone string) error {
-	apiHash, phone = strings.TrimSpace(apiHash), strings.ReplaceAll(strings.TrimSpace(phone), " ", "")
-	switch {
-	case apiID <= 0:
-		return LoginError{"api_id 必须是正整数"}
-	case !apiHashPattern.MatchString(apiHash):
-		return LoginError{"api_hash 应为 32 位十六进制字符"}
-	case !phonePattern.MatchString(phone):
+// SendCode starts a login with the shared Telegram app and asks Telegram to
+// send a login code to the account. Any earlier login of the service is
+// replaced.
+func (s *Service) SendCode(ctx context.Context, phone string) error {
+	phone = strings.ReplaceAll(strings.TrimSpace(phone), " ", "")
+	if !phonePattern.MatchString(phone) {
 		return LoginError{"手机号需带国际区号，例如 +8613800000000"}
 	}
 	release, err := s.lock(ctx, 5*time.Second)
@@ -45,11 +40,17 @@ func (s *Service) SendCode(ctx context.Context, apiID int, apiHash, phone string
 		return err
 	}
 	defer release()
-	if err := s.store.begin(ctx, apiID, apiHash, phone); err != nil {
-		return err
-	}
 	account, err := s.store.load(ctx)
 	if err != nil {
+		return err
+	}
+	if !account.Configured() {
+		return ErrNoAppCredentials
+	}
+	if err := s.store.begin(ctx, account.APIID, phone); err != nil {
+		return err
+	}
+	if account, err = s.store.load(ctx); err != nil {
 		return err
 	}
 	return s.step(ctx, account, func(ctx context.Context, client *telegram.Client) error {

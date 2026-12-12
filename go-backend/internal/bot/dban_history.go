@@ -21,7 +21,7 @@ import (
 //	/dban N [reason]      the target's latest N messages in the group
 //	/dban all [reason]    all the target's messages in the group
 //
-// The Telegram user account (总设置 → 清理账号) finds the messages; the bot
+// The Telegram user account (系统配置 → 清理账号) finds the messages; the bot
 // deletes them through the Bot API. This needs the account logged in and in
 // the group. The lookup and deletion run as a background job, so a large
 // history does not hold the group's member lock.

@@ -116,7 +116,7 @@ func TestMySQLLocalBotAPISwitchesTransport(t *testing.T) {
 		for _, query := range []string{
 			"UPDATE telegram_transport_state SET transport='cloud',cloud_logged_out_at=NULL,local_started_at=NULL,switched_at=NULL,last_error=NULL WHERE id=1",
 			"UPDATE settings SET value='0' WHERE `key`='local_bot_api_enabled'",
-			"UPDATE settings SET value='' WHERE `key` IN ('local_bot_api_id','local_bot_api_hash')",
+			"UPDATE settings SET value='' WHERE `key` IN ('telegram_api_id','telegram_api_hash')",
 		} {
 			if _, err := db.ExecContext(context.Background(), query); err != nil {
 				t.Error(err)
@@ -153,7 +153,7 @@ func TestMySQLLocalBotAPISwitchesTransport(t *testing.T) {
 	}
 	enable := func(on string) {
 		t.Helper()
-		if err := data.UpdateSettings(ctx, map[string]string{"local_bot_api_enabled": on, "local_bot_api_id": "12345", "local_bot_api_hash": "0123456789abcdef0123456789abcdef"}); err != nil {
+		if err := data.UpdateSettings(ctx, map[string]string{"local_bot_api_enabled": on, "telegram_api_id": "12345", "telegram_api_hash": "0123456789abcdef0123456789abcdef"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -273,6 +273,9 @@ func TestMySQLLocalBotAPISwitchesTransport(t *testing.T) {
 
 	// After a restart the bot restores the local transport before anything
 	// else, and goes back to the cloud server when switched off meanwhile.
+	// It also removes the local Bot API's own api_id and api_hash rows,
+	// which the previous release read.
+	exec("INSERT INTO settings (`key`,value) VALUES ('local_bot_api_id','12345'),('local_bot_api_hash','0123456789abcdef0123456789abcdef') ON DUPLICATE KEY UPDATE value=VALUES(value)")
 	restarted := NewRuntime(cfg, db, data)
 	restarted.botAPI.readyTimeout = 5 * time.Second
 	restarted.botAPI.validate = api.validate
@@ -282,6 +285,10 @@ func TestMySQLLocalBotAPISwitchesTransport(t *testing.T) {
 	}
 	if restarted.botAPI.mode() != store.TransportLocal || len(started) != 4 {
 		t.Fatalf("restart: mode=%s started=%d", restarted.botAPI.mode(), len(started))
+	}
+	var retired int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM settings WHERE `key` IN ('local_bot_api_id','local_bot_api_hash')").Scan(&retired); err != nil || retired != 0 {
+		t.Fatalf("retired settings left: %d %v", retired, err)
 	}
 	restarted.botAPI.stopProcess()
 	enable("0")

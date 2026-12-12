@@ -108,13 +108,24 @@ func (l *localBotAPI) config(ctx context.Context) (localBotAPIConfig, error) {
 	if err != nil {
 		return localBotAPIConfig{}, err
 	}
-	id, _ := strconv.Atoi(strings.TrimSpace(settings["local_bot_api_id"]))
-	return localBotAPIConfig{enabled: settings["local_bot_api_enabled"] == "1", apiID: id, apiHash: strings.TrimSpace(settings["local_bot_api_hash"])}, nil
+	// The Telegram app is shared with the cleanup account (系统配置 ->
+	// Telegram API).
+	id, _ := strconv.Atoi(strings.TrimSpace(settings["telegram_api_id"]))
+	return localBotAPIConfig{enabled: settings["local_bot_api_enabled"] == "1", apiID: id, apiHash: strings.TrimSpace(settings["telegram_api_hash"])}, nil
 }
+
+// retiredSettings held the local Bot API's own api_id and api_hash before
+// the cleanup account shared them. Migration 055 copied them and left them
+// for the previous bot, which reads them until it stops. Nothing reads them
+// once this bot runs.
+const retiredSettings = "DELETE FROM settings WHERE `key` IN ('local_bot_api_id','local_bot_api_hash')"
 
 // startup restores the transport after a restart, before the bot configures
 // its webhook: a local transport needs its server running first.
 func (l *localBotAPI) startup(ctx context.Context) error {
+	if _, err := l.r.db.ExecContext(ctx, retiredSettings); err != nil {
+		slog.Warn("retired local Bot API settings not removed", "error", err)
+	}
 	var transport string
 	if err := l.r.db.QueryRowContext(ctx, "SELECT transport FROM telegram_transport_state WHERE id=1").Scan(&transport); err != nil {
 		return err

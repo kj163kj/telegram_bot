@@ -7,7 +7,7 @@ import (
 )
 
 // telegramTransport reports which Bot API server the bot uses and how its
-// local server is doing, for the 本地 Bot API settings page.
+// local server is doing, for 系统配置 → 本地 Bot API.
 func (s *Server) telegramTransport(w http.ResponseWriter, r *http.Request) {
 	if !requireSuper(w, r) {
 		return

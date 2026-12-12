@@ -10,8 +10,9 @@ import (
 	webutil "telegram-verify/go-backend/internal/web"
 )
 
-// The Telegram user account that cleans deleted accounts (总设置 -> 清理账号)
-// is managed by super administrators only. A group's cleanup page
+// The Telegram user account that cleans deleted accounts (总设置 -> 系统配置
+// -> 清理账号) is managed by super administrators only. It logs in with the
+// Telegram app saved in 系统配置 (telegram_api_id and telegram_api_hash). A group's cleanup page
 // (注销账号清理) shows its runs to the group's administrators.
 
 func (s *Server) mtprotoService(w http.ResponseWriter) (*mtproto.Service, bool) {
@@ -55,14 +56,12 @@ func (s *Server) mtprotoSendCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		APIID   int    `json:"api_id"`
-		APIHash string `json:"api_hash"`
-		Phone   string `json:"phone"`
+		Phone string `json:"phone"`
 	}
 	if !decode(w, r, &payload) {
 		return
 	}
-	err := service.SendCode(r.Context(), payload.APIID, payload.APIHash, payload.Phone)
+	err := service.SendCode(r.Context(), payload.Phone)
 	s.auditMTProto(r, "mtproto_code_requested", err)
 	if !mtprotoResult(w, err) {
 		return

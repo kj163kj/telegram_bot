@@ -90,7 +90,8 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, 400, err.Error())
 		return
 	}
-	if message := s.checkLocalBotAPIPatch(r.Context(), values); message != "" {
+	appChange, message := s.checkTelegramAppPatch(r.Context(), values)
+	if message != "" {
 		webutil.Detail(w, http.StatusBadRequest, message)
 		return
 	}
@@ -104,6 +105,14 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if message := s.verifyCaptchaChange(r, stored, values, payload.CaptchaVerification.Token); message != "" {
 			webutil.Detail(w, http.StatusBadRequest, message)
+			return
+		}
+	}
+	if appChange.newApp {
+		// A login belongs to the app it was made with: end it, with the
+		// old app, before the new one is saved.
+		if message := s.retireCleanupLogin(r); message != "" {
+			webutil.Detail(w, http.StatusConflict, message)
 			return
 		}
 	}
@@ -253,20 +262,29 @@ func configurationError(w http.ResponseWriter, err error) {
 	internalError(w, err)
 }
 
-// checkLocalBotAPIPatch refuses to switch the local Bot API server on
-// without an api_id and api_hash Telegram accepts. Turning it on, or
-// changing either value while it is on, checks the pair with Telegram
-// first, so a wrong pair never logs the bot out of the cloud server.
-func (s *Server) checkLocalBotAPIPatch(ctx context.Context, values map[string]string) string {
-	_, idChanged := values["local_bot_api_id"]
-	_, hashChanged := values["local_bot_api_hash"]
+// telegramAppChange describes what a settings patch does to the Telegram
+// app shared by the cleanup account and the local Bot API server.
+type telegramAppChange struct {
+	// newApp: the patch saves a different api_id.
+	newApp bool
+}
+
+// checkTelegramAppPatch checks the shared Telegram app (telegram_api_id and
+// telegram_api_hash) before it is saved. A new pair, when both values are
+// filled in, is checked with Telegram: the cleanup account and the local
+// Bot API server both depend on it. The local Bot API server cannot be on
+// without a pair, and switching it on checks the pair again, so a wrong
+// pair never logs the bot out of the cloud server.
+func (s *Server) checkTelegramAppPatch(ctx context.Context, values map[string]string) (telegramAppChange, string) {
+	_, idChanged := values["telegram_api_id"]
+	_, hashChanged := values["telegram_api_hash"]
 	_, enabledChanged := values["local_bot_api_enabled"]
 	if !idChanged && !hashChanged && !enabledChanged {
-		return ""
+		return telegramAppChange{}, ""
 	}
 	stored, err := s.store.Settings(ctx)
 	if err != nil {
-		return "读取设置失败：" + err.Error()
+		return telegramAppChange{}, "读取设置失败：" + err.Error()
 	}
 	merged := func(key string) string {
 		if value, ok := values[key]; ok {
@@ -274,22 +292,48 @@ func (s *Server) checkLocalBotAPIPatch(ctx context.Context, values map[string]st
 		}
 		return strings.TrimSpace(stored[key])
 	}
-	if merged("local_bot_api_enabled") != "1" {
-		return ""
+	id, _ := strconv.Atoi(merged("telegram_api_id"))
+	hash := merged("telegram_api_hash")
+	change := telegramAppChange{newApp: idChanged && merged("telegram_api_id") != strings.TrimSpace(stored["telegram_api_id"])}
+	pairChanged := change.newApp || hashChanged && hash != strings.TrimSpace(stored["telegram_api_hash"])
+	enabled := merged("local_bot_api_enabled") == "1"
+	if enabled && (id <= 0 || hash == "") {
+		return change, "请先填写 Telegram API 的 api_id 和 api_hash"
 	}
-	id, _ := strconv.Atoi(merged("local_bot_api_id"))
-	hash := merged("local_bot_api_hash")
-	if id <= 0 || hash == "" {
-		return "请先填写 api_id 和 api_hash"
-	}
-	if !idChanged && !hashChanged && stored["local_bot_api_enabled"] == "1" {
-		return ""
+	switchingOn := enabled && strings.TrimSpace(stored["local_bot_api_enabled"]) != "1"
+	if id <= 0 || hash == "" || !pairChanged && !switchingOn {
+		return change, ""
 	}
 	if err := s.validateAppCredentials(ctx, id, hash); err != nil {
 		if errors.Is(err, mtproto.ErrInvalidAppCredentials) {
-			return "Telegram 不认这组 api_id 和 api_hash，请检查后重试"
+			return change, "Telegram 不认这组 api_id 和 api_hash，请检查后重试"
 		}
-		return "无法连接 Telegram 校验 api_id 和 api_hash：" + err.Error()
+		return change, "无法连接 Telegram 校验 api_id 和 api_hash：" + err.Error()
+	}
+	return change, ""
+}
+
+// retireCleanupLogin logs the cleanup account out before another app
+// replaces the one it logged in with. Telegram is told when it can be
+// reached; the saved login is forgotten either way.
+func (s *Server) retireCleanupLogin(r *http.Request) string {
+	if s.mtproto == nil {
+		return ""
+	}
+	account, err := s.mtproto.Account(r.Context())
+	if err != nil {
+		return "读取清理账号失败：" + err.Error()
+	}
+	if account.Status == mtproto.StatusLoggedOut {
+		return ""
+	}
+	err = s.mtproto.Logout(r.Context())
+	s.auditMTProto(r, "mtproto_logout_app_changed", err)
+	if errors.Is(err, mtproto.ErrBusy) {
+		return "清理账号正在执行其他操作，请稍后再保存"
+	}
+	if err != nil {
+		return "退出清理账号失败：" + err.Error()
 	}
 	return ""
 }

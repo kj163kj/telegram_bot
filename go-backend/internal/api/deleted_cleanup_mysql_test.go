@@ -11,7 +11,17 @@ import (
 func TestMySQLMTProtoAccountIsForSuperAdmins(t *testing.T) {
 	f := newCRAuthFixture(t)
 	f.exec("DELETE FROM mtproto_account")
-	t.Cleanup(func() { f.exec("DELETE FROM mtproto_account") })
+	original, err := f.server.store.Settings(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		f.exec("DELETE FROM mtproto_account")
+		for _, key := range []string{"telegram_api_id", "telegram_api_hash"} {
+			f.exec("UPDATE settings SET value=? WHERE `key`=?", original[key], key)
+		}
+	})
+	f.exec("UPDATE settings SET value='' WHERE `key` IN ('telegram_api_id','telegram_api_hash')")
 	super := f.token(f.admin("super_admin", true).ID)
 	scoped := f.token(f.admin("group_admin", true).ID)
 
@@ -35,13 +45,13 @@ func TestMySQLMTProtoAccountIsForSuperAdmins(t *testing.T) {
 		t.Fatalf("account before login: %v", account)
 	}
 
-	// Invalid input is refused before anything reaches Telegram.
-	for _, payload := range []map[string]any{
-		{"api_id": 0, "api_hash": "0123456789abcdef0123456789abcdef", "phone": "+8613800000000"},
-		{"api_id": 123, "api_hash": "short", "phone": "+8613800000000"},
-		{"api_id": 123, "api_hash": "0123456789abcdef0123456789abcdef", "phone": "13800000000"},
-	} {
-		crStatus(t, f.call(super, http.MethodPost, "/api/admin/mtproto/code", payload), http.StatusBadRequest)
+	// Invalid input, or no Telegram app in 系统配置, is refused before
+	// anything reaches Telegram.
+	crStatus(t, f.call(super, http.MethodPost, "/api/admin/mtproto/code", map[string]any{"phone": "13800000000"}), http.StatusBadRequest)
+	noApp := f.call(super, http.MethodPost, "/api/admin/mtproto/code", map[string]any{"phone": "+8613800000000"})
+	crStatus(t, noApp, http.StatusBadRequest)
+	if !strings.Contains(noApp.Body.String(), "系统配置") {
+		t.Fatalf("login without the app: %s", noApp.Body.String())
 	}
 	signIn := f.call(super, http.MethodPost, "/api/admin/mtproto/sign-in", map[string]any{"code": "12345"})
 	crStatus(t, signIn, http.StatusBadRequest)

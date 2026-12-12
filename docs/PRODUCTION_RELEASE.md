@@ -1,6 +1,67 @@
 # Production Release: 2026-12-12
 
-## Latest Release: Local Bot API Server
+## Latest Release: 系统配置 and One Shared Telegram App
+
+Application revision: `a0507750cf906e91943afc42f78c8973561cff21` for API,
+bot and frontend (features `4d268bb`, `550305f`; fix `a050775`). Cutover at
+`2026-12-12T10:08:34Z` (18:08:34 Asia/Shanghai) at the owner's request;
+previous revision `309027b`. Both markers are now `a050775`.
+
+- 系统密钥 is now 系统配置 and also holds 清理账号 and 本地 Bot API. Both
+  use one Telegram app, `telegram_api_id` and `telegram_api_hash`, edited
+  together and checked with Telegram on save. The cleanup account logs in
+  with only the phone number. Saving a different api_id logs it out.
+- Migration 055 (schema 55, 69 tables, no column changes) copied the local
+  Bot API pair into the shared app. The new bot deleted the old
+  `local_bot_api_id` and `local_bot_api_hash` rows when it started. The
+  bot stayed on the local Bot API server, and the cleanup account kept its
+  login.
+- A timeout whose member lookup Telegram refuses now waits 30 seconds
+  before the next try, instead of retrying every 5 seconds.
+- Two test files are deleted. The release scripts now handle deleted files
+  (`deleted-files.txt`): the drift check covers them, `sync-source.py`
+  removes them on promote and restores them on rollback, and the cutover
+  checks they are gone.
+- Images were built on the development machine, with the telegram-bot-api
+  stage cached; layer digests match. The image upload was slow (about
+  64 KB/s): the first try stopped at its 900-second limit halfway, and
+  the rest was appended and checked with sha256.
+- Preflight: 34 of 34 files matched the deployed source; backups taken.
+  Rehearsal on a fresh dump: schema 54 -> 55, the shared app equal to the
+  old pair, transport `local`.
+- Cutover (detached) was healthy in 17 seconds, with zero restarts and no
+  error entries. The only warnings are the two older ones (the admin sync
+  of `-2072726998415` and the legacy scheduled restriction). Live state
+  before and after: 127, 2, 87032, 240, 7, 3.
+- After 11 minutes: 18 of 18 updates done, and 2 failed of 90 Telegram
+  calls (before the fix, 1,849 of 2,252 failed). Average call time was
+  about 62 ms.
+- Public checks: frontend, `/admin` and `/api/health` 200; anonymous admin,
+  transport and an unsigned webhook 401; `/api/uploads/` 404; the four
+  served JS/CSS assets match the container.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/48957845788 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261212-a050775`.
+- Rollback (images, source, markers; puts the old local Bot API rows back
+  from the shared app first, so the bot stays on the local server):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261212-a050775/rollback.sh`.
+
+
+## Maintenance: Stuck Verifications of Deleted Accounts Closed (2026-12-12)
+
+At about `2026-12-12T09:50Z`, at the owner's request, the 3 remaining
+expired join-request verifications were closed in the database (no
+Telegram calls). They belonged to deleted accounts and had been retrying
+since 2026-12-10: one decline whose outcome Telegram never confirmed, and
+two failing with "user is deactivated". In one transaction the tokens
+became `superseded`, their 3 pending completions became `superseded`, and
+the one unresolved action was archived, as on 2026-12-09. Rows before the
+change are in
+`/opt/1panel/docker/compose/telegram_bot/backups/cleanup-20261212-stuck-verifications`.
+No expired, undecided verification is left.
+
+
+## Previous Release: Local Bot API Server
 
 Application revision: `309027b4b7cf325d494752007756b86d8aa85404` for API,
 bot and frontend (features `c617b75`, `cf7df3f`, `50e7b2b`, `5bb51da`,

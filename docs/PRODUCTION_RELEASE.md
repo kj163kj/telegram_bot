@@ -49,7 +49,7 @@ previous revision `309027b`. Both markers are now `a050775`.
 
 ## Maintenance: Stuck Verifications of Deleted Accounts Closed (2026-12-12)
 
-At about `2026-12-12T09:50Z`, at the owner's request, the 3 remaining
+At `2026-12-12T09:44:56Z`, at the owner's request, the 3 remaining
 expired join-request verifications were closed in the database (no
 Telegram calls). They belonged to deleted accounts and had been retrying
 since 2026-12-10: one decline whose outcome Telegram never confirmed, and

@@ -18,7 +18,7 @@ const actionLabels = { unban: '移出已移除用户列表', kick: '移出群' }
 /**
  * A group's deleted account cleanup: the schedule (global default or this
  * group's own), the latest run and the accounts it cleared. The Telegram
- * user account that finds them is managed in 总设置 → 清理账号; the bot
+ * user account that finds them is managed in 总设置 → 系统配置 → 清理账号; the bot
  * removes them.
  */
 export default function DeletedCleanupManager({ chatId = 0, group }) {
@@ -125,7 +125,7 @@ export default function DeletedCleanupManager({ chatId = 0, group }) {
             <SettingRow
               icon={Play}
               title="立即清理"
-              description={accountActive ? '不等下一次间隔，马上清理这个群' : '清理账号未登录，请超级管理员在 总设置 → 清理账号 中登录'}
+              description={accountActive ? '不等下一次间隔，马上清理这个群' : '清理账号未登录，请超级管理员在 总设置 → 系统配置 → 清理账号 中登录'}
               value={requesting ? '正在提交…' : ''}
               disabled={!accountActive || requesting}
               onClick={runNow}
@@ -136,7 +136,7 @@ export default function DeletedCleanupManager({ chatId = 0, group }) {
 
       {isGroup && overview && (
         <>
-          {!accountActive && <p className="error-text" role="status">清理账号未登录：开启后也不会执行，请超级管理员在 总设置 → 清理账号 中登录。</p>}
+          {!accountActive && <p className="error-text" role="status">清理账号未登录：开启后也不会执行，请超级管理员在 总设置 → 系统配置 → 清理账号 中登录。</p>}
           <div className="stat-grid deleted-cleanup-stats">
             <Stat label="清理账号" value={accountActive ? overview.account.name || '已登录' : '未登录'} />
             <Stat label="累计清出移除列表" value={overview.totals?.unbanned ?? 0} />

@@ -20,13 +20,17 @@ async function adminFixture(page, handler) {
 
 test('a super administrator logs the cleanup account in with a code and the two-step password', async ({ page }) => {
   const calls = []
-  let account = { configured: false, status: 'logged_out', api_id: 0, phone: '', account_name: '', last_error: '', device: 'iPad' }
+  let account = { configured: true, status: 'logged_out', api_id: 12345678, phone: '', account_name: '', last_error: '', device: 'iPad' }
   await adminFixture(page, async (route, url) => {
+    if (url.pathname === '/api/admin/settings') {
+      await route.fulfill({ json: { _version: 1, telegram_api_id: '12345678', has_secret: { telegram_api_hash: true } } })
+      return true
+    }
     if (!url.pathname.startsWith('/api/admin/mtproto')) return false
     const body = route.request().method() === 'POST' ? route.request().postDataJSON() : null
     calls.push([url.pathname, body])
     if (url.pathname === '/api/admin/mtproto/code') {
-      account = { ...account, configured: true, status: 'code_sent', api_id: body.api_id, phone: '+861****0000' }
+      account = { ...account, status: 'code_sent', phone: '+861****0000' }
       await route.fulfill({ json: { status: 'code_sent' } })
     } else if (url.pathname === '/api/admin/mtproto/sign-in') {
       if (body.code === '11111') {
@@ -44,14 +48,15 @@ test('a super administrator logs the cleanup account in with a code and the two-
     return true
   })
   await page.locator('.root-section-list button').filter({ has: page.getByText('总设置', { exact: true }) }).click()
-  await page.getByRole('button', { name: /清理账号/ }).click()
-  await expect(page.getByText('未登录', { exact: true })).toBeVisible()
-  await expect(page.getByText('iPad', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /^系统配置/ }).click()
+  const section = page.getByRole('region', { name: '清理账号' })
+  await expect(section).toContainText('设备显示为 iPad')
+  await expect(page.getByRole('button', { name: /^登录账号/ })).toContainText('未登录')
 
-  await page.getByRole('button', { name: /登录账号/ }).click()
+  await page.getByRole('button', { name: /^登录账号/ }).click()
+  // The account logs in with the Telegram API of 系统配置: only the phone.
   const sheet = page.getByRole('dialog', { name: '登录 Telegram 用户账号' })
-  await sheet.getByLabel('api_id').fill('12345678')
-  await sheet.getByLabel('api_hash').fill('0123456789abcdef0123456789abcdef')
+  await expect(sheet.getByLabel('api_id')).toHaveCount(0)
   await sheet.getByLabel('手机号').fill('+8613800000000')
   await sheet.getByRole('button', { name: '获取验证码' }).click()
 
@@ -66,13 +71,12 @@ test('a super administrator logs the cleanup account in with a code and the two-
   await passwordSheet.getByLabel('两步验证密码').fill('secret-password')
   await passwordSheet.getByRole('button', { name: '确认' }).click()
   await expect(passwordSheet).toBeHidden()
-  await expect(page.getByText('Cleaner @cleaner')).toBeVisible()
-  await expect(page.getByText('已登录', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^重新登录/ })).toContainText('已登录 · Cleaner @cleaner')
   await expect(page.getByRole('button', { name: /退出登录/ })).toBeVisible()
 
   const posts = calls.filter(([, body]) => body)
   expect(posts.map(([path]) => path)).toEqual(['/api/admin/mtproto/code', '/api/admin/mtproto/sign-in', '/api/admin/mtproto/sign-in', '/api/admin/mtproto/password'])
-  expect(posts[0][1]).toEqual({ api_id: 12345678, api_hash: '0123456789abcdef0123456789abcdef', phone: '+8613800000000' })
+  expect(posts[0][1]).toEqual({ phone: '+8613800000000' })
   expect(posts[3][1]).toEqual({ password: 'secret-password' })
 })
 

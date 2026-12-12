@@ -5,6 +5,8 @@ import { SettingRow, SettingSheet } from './SettingSheet.jsx'
 import GroupGuardSettings from './GroupGuardSettings.jsx'
 import MTProtoAccountSettings from './MTProtoAccountSettings.jsx'
 import LocalBotAPISettings from './LocalBotAPISettings.jsx'
+import TelegramAppSheet from './TelegramAppSheet.jsx'
+import { SettingSection } from './SettingsLayout.jsx'
 import CaptchaConfigSheet from './CaptchaConfigSheet.jsx'
 import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
@@ -170,8 +172,8 @@ const sectionCopy = {
     subtitle: '自定义网站名称、Logo 和全局字体。'
   },
   system: {
-    title: '系统密钥',
-    subtitle: '管理 Telegram Bot Token 和公开站点地址。'
+    title: '系统配置',
+    subtitle: '管理 Bot Token、公开站点地址，以及清理账号和本地 Bot API 共用的 Telegram API。'
   },
   telegram_proxy: {
     title: 'Telegram 代理',
@@ -193,14 +195,6 @@ const sectionCopy = {
     title: 'AI模型',
     subtitle: '管理群组审核使用的模型。'
   },
-  local_bot_api: {
-    title: '本地 Bot API',
-    subtitle: '机器人在本机运行 Telegram 官方 Bot API 服务器，直连所属数据中心，不再绕经 api.telegram.org。'
-  },
-  mtproto: {
-    title: '清理账号',
-    subtitle: '注销账号清理使用的 Telegram 用户账号。机器人无法读取群成员和已移除用户，由这个账号读取并找出已注销的账号，再由机器人移出。'
-  }
 }
 
 export default function Settings({ section = 'system', onAppearanceChange }) {
@@ -210,6 +204,9 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
   const [selectedProvider, setSelectedProvider] = useState('turnstile')
   const [uploading, setUploading] = useState('')
   const [error, setError] = useState('')
+  // Counts saves of the Telegram API: a new api_id logs the cleanup
+  // account out, so its section reads the account again.
+  const [appSaves, setAppSaves] = useState(0)
   const currentSection = sectionCopy[section] ? section : 'system'
 
   useEffect(() => {
@@ -253,10 +250,6 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
       if (!clear && !next[key]) throw new Error('请输入代理地址')
       next.has_secret = { [key]: false, ...values.has_secret }
     }
-    if (key === 'local_bot_api_hash' || key === 'local_bot_api_id') {
-      next[key] = String(value).trim()
-      if (!next[key]) throw new Error('请输入内容')
-    }
     await saveSettings(next)
     if (['site_name', 'site_logo_url', 'site_font_family', 'site_font_url'].includes(key)) {
       onAppearanceChange?.(next)
@@ -288,6 +281,11 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
   function chooseProvider(provider) {
     setError('')
     setSelectedProvider(provider.value)
+  }
+
+  async function saveTelegramApp(patch) {
+    await saveSettings({ ...values, ...patch })
+    setAppSaves((count) => count + 1)
   }
 
   async function toggleLocalBotAPI() {
@@ -329,27 +327,8 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
         />
       ) : currentSection === 'ai_models' ? (
         <AiModelSettings />
-      ) : currentSection === 'mtproto' ? (
-        <MTProtoAccountSettings />
-      ) : currentSection === 'local_bot_api' ? (
-        <LocalBotAPISettings values={values} onEdit={setEditor} onToggle={toggleLocalBotAPI} />
       ) : (
-        <section className="settings-list">
-          <SettingRow
-            icon={fields.bot_token.icon}
-            title={fields.bot_token.title}
-            description={fields.bot_token.description}
-            value={values.has_secret?.bot_token ? '已配置' : displayValue(values.bot_token, fields.bot_token)}
-            onClick={() => setEditor({ key: 'bot_token', ...fields.bot_token })}
-          />
-          <SettingRow
-            icon={fields.site_url.icon}
-            title={fields.site_url.title}
-            description={fields.site_url.description}
-            value={displayValue(values.site_url, fields.site_url)}
-            onClick={() => setEditor({ key: 'site_url', ...fields.site_url })}
-          />
-        </section>
+        <SystemSettings values={values} appSaves={appSaves} onEdit={setEditor} onSaveApp={saveTelegramApp} onToggleLocal={toggleLocalBotAPI} />
       )}
       </fieldset>
       <SettingSheet
@@ -379,6 +358,65 @@ export default function Settings({ section = 'system', onAppearanceChange }) {
 
 function appliedProvider(values) {
   return values.captcha_provider || 'turnstile'
+}
+
+// 系统配置: the bot's own credentials, the Telegram API (api_id and
+// api_hash) that the cleanup account and the local Bot API server share,
+// and those two.
+function SystemSettings({ values, appSaves, onEdit, onSaveApp, onToggleLocal }) {
+  const [editingApp, setEditingApp] = useState(false)
+  const apiID = String(values.telegram_api_id || '').trim()
+  const hasHash = Boolean(values.has_secret?.telegram_api_hash)
+  const appConfigured = Boolean(apiID) && hasHash
+  const appValue = appConfigured ? `已配置 · ${apiID}` : apiID ? '缺少 api_hash' : hasHash ? '缺少 api_id' : '未设置'
+
+  return (
+    <>
+      <SettingSection title="机器人">
+        <SettingRow
+          icon={fields.bot_token.icon}
+          title={fields.bot_token.title}
+          description={fields.bot_token.description}
+          value={values.has_secret?.bot_token ? '已配置' : displayValue(values.bot_token, fields.bot_token)}
+          onClick={() => onEdit({ key: 'bot_token', ...fields.bot_token })}
+        />
+        <SettingRow
+          icon={fields.site_url.icon}
+          title={fields.site_url.title}
+          description={fields.site_url.description}
+          value={displayValue(values.site_url, fields.site_url)}
+          onClick={() => onEdit({ key: 'site_url', ...fields.site_url })}
+        />
+      </SettingSection>
+      <SettingSection title="Telegram API" description="清理账号和本地 Bot API 共用这一组凭据">
+        <SettingRow
+          icon={KeyRound}
+          title="api_id 与 api_hash"
+          description="在 my.telegram.org 申请，保存前会向 Telegram 校验"
+          value={appValue}
+          onClick={() => setEditingApp(true)}
+        />
+      </SettingSection>
+      <LocalBotAPISettings values={values} appConfigured={appConfigured} onToggle={onToggleLocal} />
+      <MTProtoAccountSettings appConfigured={appConfigured} refreshKey={appSaves} />
+      <section className="section-band">
+        <h2>说明</h2>
+        <ul className="system-config-notes">
+          <li>Telegram API 在 https://my.telegram.org/apps 申请，清理账号和本地 Bot API 共用。换成另一个应用的 api_id 时，清理账号会退出登录，需要重新登录。</li>
+          <li>本地 Bot API：启用后，机器人在本机运行 Telegram 官方的 Bot API 服务器，通过 MTProto 直连机器人所属的数据中心，请求和消息不再绕经 api.telegram.org。切换时机器人会先退出官方服务器；官方服务器在之后 10 分钟内拒绝该机器人登录，所以停用后最长约 10 分钟收不到消息。</li>
+          <li>清理账号只读取群成员和已移除用户列表，不做任何修改；它需要是群管理员（查看已移除用户需要管理员身份）。移出和解封由机器人通过 Bot API 执行，机器人需要“封禁用户”权限。</li>
+          <li>清理账号的登录会话加密保存在服务器上，持有会话即可操作这个账号，建议使用专门的管理账号。</li>
+        </ul>
+      </section>
+      <TelegramAppSheet
+        open={editingApp}
+        apiID={apiID}
+        hasHash={hasHash}
+        onClose={() => setEditingApp(false)}
+        onSave={async (patch) => { await onSaveApp(patch); setEditingApp(false) }}
+      />
+    </>
+  )
 }
 
 function TelegramProxySettings({ configured, onEdit }) {

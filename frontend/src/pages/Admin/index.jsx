@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, PlugZap, RadioTower, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Smartphone, Terminal, Trash2, UserCog, UserRound, Users, UserX } from 'lucide-react'
+import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, PlugZap, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Terminal, Trash2, UserCog, UserRound, Users, UserX } from 'lucide-react'
 import { adminApi, cancelAdminReads } from '../../api.js'
 import Login from './Login.jsx'
 import Dashboard from './Dashboard.jsx'
@@ -48,14 +48,12 @@ const rootSections = [
 const settingsFeatures = [
   { key: 'bulk', label: '批量配置', description: '逐群预览与恢复默认值', icon: ListChecks },
   { key: 'appearance', label: '个性化', description: 'Logo / 名称 / 字体', icon: Palette },
-  { key: 'system', label: '系统密钥', description: 'Telegram Bot Token', icon: KeyRound },
+  { key: 'system', label: '系统配置', description: 'Bot Token / Telegram API / 清理账号', icon: KeyRound },
   { key: 'telegram_proxy', label: 'Telegram 代理', description: 'HTTP / SOCKS5', icon: PlugZap },
   { key: 'self_delete', label: '自删功能', description: '机器人消息定时删除', icon: Trash2 },
   { key: 'group_guard', label: '防拉群', description: '新群加入与超级管理员审批', icon: ShieldAlert },
   { key: 'captcha', label: '人机验证', description: 'Turnstile / reCAPTCHA / hCaptcha', icon: ShieldCheck },
-  { key: 'ai_models', label: 'AI模型', description: 'OpenAI / Anthropic', icon: BrainCircuit },
-  { key: 'mtproto', label: '清理账号', description: '注销账号清理用的 Telegram 账号', icon: Smartphone },
-  { key: 'local_bot_api', label: '本地 Bot API', description: '直连所属数据中心', icon: RadioTower }
+  { key: 'ai_models', label: 'AI模型', description: 'OpenAI / Anthropic', icon: BrainCircuit }
 ]
 
 const GROUP_ORDER_KEY = 'admin_group_order_v1'
@@ -701,13 +699,11 @@ function settingsSubtitle(feature) {
   return {
     bulk: '恢复所选群的默认配置',
     appearance: '自定义后台和验证页的 Logo、网站名称与全局字体。',
-    system: '配置 Telegram Bot Token，所有群共用这一份 Bot 凭据。',
+    system: '配置 Bot Token、公开站点地址和 Telegram API，并管理清理账号和本地 Bot API。',
     telegram_proxy: '配置服务端向 Telegram 发送请求时使用的代理。',
     self_delete: '最高优先级的全局消息自删规则，机器人发送后按设定时间删除。',
     group_guard: '限制 Bot 被添加到新群，并由超级管理员在私聊或后台处理待审批群组。',
     captcha: '选择人机验证服务并填写密钥。保存前需要用新配置完成一次验证，通过后才会用于入群申请。',
-    ai_models: '审核模型与调用限额',
-    mtproto: '登录用于清理注销账号的 Telegram 用户账号，设备显示为 iPad。',
-    local_bot_api: '机器人在本机运行 Telegram 官方 Bot API 服务器，直连所属数据中心，不再绕经 api.telegram.org。'
+    ai_models: '审核模型与调用限额'
   }[feature] || '修改跨群安全配置，所有群即时读取数据库配置。'
 }

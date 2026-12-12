@@ -341,15 +341,15 @@
   opacity: 0.64;
 }
 
-/* 本地 Bot API */
-.tri-pane-shell .local-bot-api-error {
+/* 系统配置: Telegram API, 本地 Bot API, 清理账号 */
+.tri-pane-shell .system-config-error {
   margin: 0;
   padding: 8px 16px 12px;
   background: var(--nm-setting-bg, #f7f5f0);
   overflow-wrap: anywhere;
 }
 
-.tri-pane-shell .local-bot-api-notes {
+.tri-pane-shell .system-config-notes {
   display: grid;
   gap: var(--admin-space-6, 6px);
   margin: 0;

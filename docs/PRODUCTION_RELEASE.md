@@ -1,6 +1,35 @@
 # Production Release: 2026-12-12
 
-## Latest Release: 系统配置 and One Shared Telegram App
+## Latest Release: 拒绝并封禁 Button (Backend Only)
+
+Backend revision: `c4d12b3d421d995f8369aeba414088a9cc882c77`. Cutover at
+`2026-12-12T13:14:19Z` (21:14:19 Asia/Shanghai) at the owner's request. Only
+api and bot were replaced; the frontend stays on `a050775` and was not
+restarted. `.release-commit` is `c4d12b3` and `.frontend-release-commit`
+is `a050775`.
+
+- The group verification message has two rows: 在私聊中验证, then 跳过验证,
+  拒绝入群 and 拒绝并封禁 (formerly 拒绝并永久封禁, alone in a third row). The
+  ban is still permanent.
+- No migration (schema 55, 69 tables, columns unchanged). The Go image was
+  built on the development machine; layer digests match. Preflight: 3 of 3
+  files matched the deployed source; backups taken. No rehearsal (no
+  database change).
+- Cutover (detached, `docker compose up --no-deps api bot`) was healthy in
+  15 seconds, with zero restarts and no error entries. The bot restarted
+  its local Bot API server and kept the `local` transport; the shared app
+  and the cleanup account's login are unchanged. Live state before and
+  after: 129, 2, 87310, 240, 7, 3.
+- Public checks: frontend, `/admin` and `/api/health` 200; anonymous admin
+  and an unsigned webhook 401; `/api/uploads/` 404.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/48970719236 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261212-c4d12b3`.
+- Rollback (api and bot image, source, backend marker):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261212-c4d12b3/rollback.sh`.
+
+
+## Previous Release: 系统配置 and One Shared Telegram App
 
 Application revision: `a0507750cf906e91943afc42f78c8973561cff21` for API,
 bot and frontend (features `4d268bb`, `550305f`; fix `a050775`). Cutover at

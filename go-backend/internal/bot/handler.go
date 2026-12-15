@@ -43,6 +43,9 @@ func (r *Runtime) handle(ctx context.Context, update Update) error {
 	case update.Message != nil:
 		return r.handleMessage(ctx, update.Message)
 	case update.EditedMessage != nil:
+		if update.EditedMessage.IsAutomaticForward && update.EditedMessage.Chat.Type == "supergroup" {
+			return nil
+		}
 		return r.handleMessage(ctx, update.EditedMessage)
 	default:
 		return nil

@@ -449,3 +449,18 @@ func TestChannelPostButtonEligibility(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscussionEditsAreNeverNewPosts(t *testing.T) {
+	for _, payload := range []string{
+		`{"update_id":10,"edited_channel_post":{"message_id":7,"date":123,"text":"edited","chat":{"id":-1001,"type":"channel"}}}`,
+		`{"update_id":11,"edited_message":{"message_id":8,"date":123,"is_automatic_forward":true,"chat":{"id":-1002,"type":"supergroup"},"sender_chat":{"type":"channel","id":-1001}}}`,
+	} {
+		var update Update
+		if err := json.Unmarshal([]byte(payload), &update); err != nil {
+			t.Fatal(err)
+		}
+		if err := (&Runtime{}).handle(t.Context(), update); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -70,7 +70,7 @@ func TestMySQLDiscussionPostAutomation(t *testing.T) {
 	}
 	post.ID = time.Now().UnixNano()
 	defer crBotExec(t, db, "DELETE FROM action_ledger WHERE event_key=?", fmt.Sprintf("update:%d", post.ID))
-	post.ChannelPost.Date = time.Now().Unix() + 1
+	post.ChannelPost.Date = time.Now().Unix() + 60
 	forward := &Message{Date: post.ChannelPost.Date, MessageID: 88, Chat: Chat{ID: groupID, Type: "supergroup"}, SenderChat: &post.ChannelPost.Chat, IsAutomaticForward: true, Text: "/ban"}
 	run := func(wantEdits, wantUnpins int32) {
 		t.Helper()
@@ -112,6 +112,19 @@ func TestMySQLDiscussionPostAutomation(t *testing.T) {
 	if err := discussion.Save(ctx, db, groupID, channelID, 3, 1, options); err != nil {
 		t.Fatal(err)
 	}
+	var savedAt int64
+	if err := db.QueryRowContext(ctx, "SELECT TIMESTAMPDIFF(SECOND,'1970-01-01',updated_at) FROM discussion_settings WHERE chat_id=?", groupID).Scan(&savedAt); err != nil {
+		t.Fatal(err)
+	}
+	post.ChannelPost.Date = savedAt - 3600
+	forward.Date = savedAt + 10
+	forward.ForwardOrigin = json.RawMessage(fmt.Sprintf(`{"type":"channel","date":%d}`, post.ChannelPost.Date))
+	run(0, 0) // delayed post and new copy of a historical post
+	post.ChannelPost.Date = savedAt
+	forward.ForwardOrigin = json.RawMessage(fmt.Sprintf(`{"type":"channel","date":%d}`, savedAt))
+	run(0, 0) // impossible to tell whether a same-second post was already live
+	post.ChannelPost.Date = savedAt + 1
+	forward.ForwardOrigin = json.RawMessage(fmt.Sprintf(`{"type":"channel","date":%d}`, post.ChannelPost.Date))
 	run(1, 1)
 	forward.EditDate = forward.Date + 1
 	run(1, 1) // redelivery of post, edit of automatic forward

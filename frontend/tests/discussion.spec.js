@@ -6,7 +6,7 @@ const channel = -1001234567891
 async function fixture(page, { linked = false, verification = false, username = 'news', role = 'super_admin', matches = true, saveError = null } = {}) {
   const calls = []
   let version = 0
-  let controls = { enabled: false, auto_pin: true, buttons_enabled: false, button_columns: 2, buttons: [] }
+  let controls = { enabled: false, comments_enabled: true, auto_pin: true, buttons_enabled: false, button_columns: 2, buttons: [] }
   const settings = { _version: 7, _overrides: {}, require_channel_join: verification ? '1' : '0', required_channel_chat_id: verification ? '@news' : '@old', required_channel_url: 'https://t.me/old' }
   await page.addInitScript(() => localStorage.setItem('admin_token', 'fixture'))
   await page.route('**/api/**', async (route) => {
@@ -56,13 +56,14 @@ async function fixture(page, { linked = false, verification = false, username = 
 
 test('reads a native client link on refresh without writing settings or logging into a user account', async ({ page }) => {
   const { calls, setLinked } = await fixture(page)
-  await expect(page.getByText('未联动', { exact: true })).toBeVisible()
+  await expect(page.getByText('未关联', { exact: true })).toBeVisible()
   await expect(page.getByText(/编辑 → 讨论/)).toBeVisible()
   await expect(page.getByRole('button', { name: /^启用频道联动/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^频道评论区/ })).toBeDisabled()
   await expect(page.getByRole('button', { name: /^绑定频道/ })).toHaveCount(0)
   setLinked(true)
   await page.getByRole('button', { name: /^刷新联动状态/ }).click()
-  await expect(page.getByText('已联动', { exact: true })).toBeVisible()
+  await expect(page.getByText('已关联', { exact: true })).toBeVisible()
   await expect(page.getByText(`@news · ${channel}`)).toBeVisible()
   await expect(page.getByText(/编辑 → 讨论/)).toHaveCount(0)
   await expect(page.getByRole('button', { name: /解除联动/ })).toHaveCount(0)
@@ -70,7 +71,7 @@ test('reads a native client link on refresh without writing settings or logging 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   setLinked(false)
   await page.getByRole('button', { name: /^刷新联动状态/ }).click()
-  await expect(page.getByText('未联动', { exact: true })).toBeVisible()
+  await expect(page.getByText('未关联', { exact: true })).toBeVisible()
   expect(calls).toEqual([])
 })
 
@@ -109,6 +110,7 @@ test('authorized group admins also see the native link', async ({ page }) => {
   await expect(page.getByText(`@news · ${channel}`)).toBeVisible()
   await expect(page.getByRole('button', { name: /解除联动|绑定频道/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^启用频道联动/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^频道评论区/ })).toBeDisabled()
   await expect(page.getByRole('button', { name: /^编辑按钮与布局/ })).toBeDisabled()
   expect(calls).toEqual([])
 })
@@ -161,7 +163,7 @@ test('saves independent switches, previews new post buttons and keeps the layout
   await expect(buttons).toHaveAttribute('aria-pressed', 'true')
   expect(calls.at(-1)).toEqual({
     channel_id: channel, expected_version: 2,
-    settings: { enabled: true, auto_pin: false, buttons_enabled: true, button_columns: 1,
+    settings: { enabled: true, comments_enabled: true, auto_pin: false, buttons_enabled: true, button_columns: 1,
       buttons: [{ text: '首页', url: 'https://example.com' }, { text: '加入讨论', url: 'tg://resolve?domain=example' }] }
   })
   await page.getByRole('button', { name: /^刷新联动状态/ }).click()
@@ -189,6 +191,47 @@ test('a rejected switch stays off and reports the save failure separately from l
   await master.click()
   await expect(page.locator('.admin-page [role="alert"]')).toContainText('缺少频道编辑消息权限')
   await expect(master).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.getByText('已联动', { exact: true })).toBeVisible()
+  await expect(page.getByText('已关联', { exact: true })).toBeVisible()
   expect(calls).toHaveLength(1)
+})
+
+test('comment switch in linkage settings requires confirmation and pauses only group pins', async ({ page }) => {
+  const { calls } = await fixture(page, { linked: true })
+  const section = page.getByRole('region', { name: '联动设置' })
+  const master = section.getByRole('button', { name: /^启用频道联动/ })
+  const comments = section.getByRole('button', { name: /^频道评论区/ })
+  const pin = section.getByRole('button', { name: /^群内自动置顶/ })
+  const dialog = page.getByRole('dialog', { name: '关闭新帖评论区？' })
+  await expect(comments).toBeDisabled()
+  await expect(comments).toContainText('跟随 Telegram')
+  expect(calls).toEqual([])
+  await master.click()
+  await expect(comments).toHaveAttribute('aria-pressed', 'true')
+  await comments.click()
+  await expect(dialog).toContainText('删除的副本无法恢复')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(dialog).toBeHidden()
+  expect(calls).toHaveLength(1)
+  await expect(comments).toHaveAttribute('aria-pressed', 'true')
+  await comments.click()
+  await dialog.getByRole('button', { name: '确认关闭评论' }).click()
+  await expect(comments).toHaveAttribute('aria-pressed', 'false')
+  await expect(pin).toBeDisabled()
+  await expect(pin).toContainText('不适用')
+  await expect(page.getByRole('button', { name: /^自定义按钮/ })).toBeEnabled()
+  expect(calls.at(-1)).toMatchObject({ channel_id: channel, expected_version: 1, confirm_disable_comments: true, settings: { comments_enabled: false, auto_pin: true } })
+  await page.getByRole('button', { name: /^刷新联动状态/ }).click()
+  await expect(comments).toContainText('已关闭')
+  await master.click()
+  await expect(comments).toContainText('跟随 Telegram')
+  await master.click()
+  await dialog.getByRole('button', { name: '启用联动并关闭评论' }).click()
+  await expect(comments).toBeEnabled()
+  expect(calls.at(-1).confirm_disable_comments).toBe(true)
+  await comments.click()
+  await expect(comments).toHaveAttribute('aria-pressed', 'true')
+  await expect(pin).toBeEnabled()
+  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  expect(calls.at(-1).confirm_disable_comments).toBeUndefined()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })

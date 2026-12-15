@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LayoutGrid, Link2, Pin, Power, RadioTower, RefreshCw } from 'lucide-react'
+import { LayoutGrid, Link2, MessageCircle, Pin, Power, RadioTower, RefreshCw } from 'lucide-react'
 import { adminApi } from '../../api.js'
 import LinkButtonFields, { validButtonUrl } from './LinkButtonFields.jsx'
 import { ChoiceRow, SettingRow, SettingSheet } from './SettingSheet.jsx'
@@ -13,6 +13,7 @@ export default function DiscussionManager({ chatId, group, canManage }) {
   const [revision, setRevision] = useState(0)
   const [saving, setSaving] = useState(false)
   const [editor, setEditor] = useState(null)
+  const [pendingClose, setPendingClose] = useState(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -34,11 +35,14 @@ export default function DiscussionManager({ chatId, group, canManage }) {
   const disabled = !canManage || !linked || !settings || saving
   const count = settings?.buttons?.length || 0
 
-  async function save(next) {
+  const native = !settings?.enabled
+  const commentsOff = !native && settings.comments_enabled === false
+
+  async function save(next, confirmDisableComments = false) {
     setSaving(true)
     setError('')
     try {
-      const result = await adminApi.saveDiscussion(chatId, discussion.channel_id, discussion.version, next)
+      const result = await adminApi.saveDiscussion(chatId, discussion.channel_id, discussion.version, next, confirmDisableComments)
       setDiscussion(current => ({ ...current, settings: result.settings, version: result.version }))
     } finally {
       setSaving(false)
@@ -58,7 +62,12 @@ export default function DiscussionManager({ chatId, group, canManage }) {
       editButtons(true)
       return
     }
-    save({ ...settings, [key]: !settings[key] }).catch(err => setError(err.message))
+    const next = { ...settings, [key]: !settings[key] }
+    if (next.enabled && next.comments_enabled === false && !commentsOff) {
+      setPendingClose(next)
+      return
+    }
+    save(next).catch(err => setError(err.message))
   }
 
   async function saveButtons(draft) {
@@ -71,10 +80,15 @@ export default function DiscussionManager({ chatId, group, canManage }) {
   }
 
   function switchProps(key) {
-    const active = Boolean(settings?.[key])
+    const followsTelegram = native && (key === 'comments_enabled' || key === 'auto_pin')
+    const noCopy = key === 'auto_pin' && commentsOff
+    const active = !followsTelegram && !noCopy && Boolean(settings?.[key])
+    let value = active ? '已开启' : '已关闭'
+    if (followsTelegram) value = linked ? '跟随 Telegram' : '暂不可用'
+    if (noCopy) value = '不适用'
     return {
-      toggle: true, active, value: active ? '已开启' : '已关闭',
-      disabled: disabled || (key !== 'enabled' && !settings?.enabled),
+      toggle: true, active, value,
+      disabled: disabled || noCopy || (key !== 'enabled' && native),
       onClick: () => toggle(key)
     }
   }
@@ -86,7 +100,7 @@ export default function DiscussionManager({ chatId, group, canManage }) {
           <span className="nm-manager-mini-icon"><RadioTower size={16} /></span>
           <span><h1>频道联动</h1><small>{group.title} · {chatId}</small></span>
         </div>
-        <span role="status" className={linked ? 'badge pass' : 'badge'}>{discussion ? (linked ? '已联动' : '未联动') : loading ? '读取中…' : '读取失败'}</span>
+        <span role="status" className={linked ? 'badge pass' : 'badge'}>{discussion ? (linked ? '已关联' : '未关联') : loading ? '读取中…' : '读取失败'}</span>
       </header>
       {error && <p className="error-text" role="alert">{error}</p>}
       {discussion && !linked && (
@@ -96,7 +110,7 @@ export default function DiscussionManager({ chatId, group, canManage }) {
           <p className="muted">关联前请确认群聊历史适合向频道读者开放。无需在后台登录 Telegram 用户账号。</p>
         </section>
       )}
-      <SettingSection title="频道评论区" description="Telegram 会把频道新帖转发到本群。群内对原帖的回复会显示在频道评论区。">
+      <SettingSection title="关联频道">
         <SettingRow
           icon={RefreshCw}
           title="刷新联动状态"
@@ -115,9 +129,14 @@ export default function DiscussionManager({ chatId, group, canManage }) {
       {discussion && (
         <SettingSection title="联动设置" description={!canManage ? '仅超级管理员可以修改联动设置。' : !linked ? '请先关联频道并刷新状态。' : !group.enabled ? '当前群已停用，重新启用群组后设置才会生效。' : '只处理保存后发布的新帖，历史帖子及其置顶保持不变。'}>
           <SettingRow icon={Power} title="启用频道联动" description="关闭后 Bot 停止处理新帖，Telegram 仍会自动转发、置顶并保留评论。" {...switchProps('enabled')} />
-          {linked && settings && (
-            <SettingRow icon={Pin} title="群内自动置顶" description="关闭后 Bot 会取消新转发帖的置顶，需要群内置顶消息权限。" {...switchProps('auto_pin')} />
-          )}
+          <SettingRow icon={MessageCircle} title="频道评论区"
+            description={commentsOff ? 'Bot 会删除新帖在本群的自动转发副本。重新开启仅影响之后的新帖。' : '保留新帖在群内的自动转发副本，群内回复会显示为频道评论。'}
+            {...switchProps('comments_enabled')}
+          />
+          <SettingRow icon={Pin} title="群内自动置顶"
+            description={commentsOff ? '评论区关闭后，群内没有可置顶的新帖副本。重新开启评论后会恢复原设置。' : '关闭后 Bot 会取消新转发帖的置顶，需要群内置顶消息权限。'}
+            {...switchProps('auto_pin')}
+          />
         </SettingSection>
       )}
       {linked && settings && (
@@ -132,6 +151,23 @@ export default function DiscussionManager({ chatId, group, canManage }) {
         </SettingSection>
       )}
       {linked && <p className="muted">如需更换或解除关联，请在 Telegram 的频道讨论设置中操作，然后刷新此页。</p>}
+      <SettingSheet
+        open={Boolean(pendingClose)}
+        title="关闭新帖评论区？"
+        description={native ? '上次关闭了评论。重新启用联动后，Bot 将继续执行以下操作。' : '仅影响保存后发布的新帖。'}
+        confirmText={native ? '启用联动并关闭评论' : '确认关闭评论'}
+        onClose={() => setPendingClose(null)}
+        onConfirm={async () => {
+          await save(pendingClose, true)
+          setPendingClose(null)
+        }}
+        renderFields={() => (
+          <div className="section-band">
+            <p>Bot 会删除频道新帖在「{group.title}」中的自动转发副本，这些帖子将无法评论或在群内置顶。频道原帖和历史帖子保留。</p>
+            <p>删除的副本无法恢复。重新开启评论只对之后的新帖生效。Bot 需要群内删除消息权限。</p>
+          </div>
+        )}
+      />
       <SettingSheet
         open={Boolean(editor)}
         title="编辑频道帖子按钮"

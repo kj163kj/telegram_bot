@@ -608,7 +608,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
             {rootSection === 'groups' && feature === 'leave_settings' && <LeaveSettingsManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'deleted_cleanup' && <DeletedCleanupManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'discussion' && Number(chatId) < 0 && (
-              <DiscussionManager key={chatId} chatId={chatId} group={selectedGroup} canManage={isSuperAdmin} onVerification={() => setFeature('rules')} />
+              <DiscussionManager key={chatId} chatId={chatId} group={selectedGroup} onVerification={() => setFeature('rules')} />
             )}
             {rootSection === 'groups' && feature === 'rules' && (
               <GroupManager
@@ -697,7 +697,7 @@ function featureSubtitle(feature, group) {
     bot_admins: `维护 ${name} 的群级 Bot 管理员，供 AI 识别和后续功能发送人工确认通知。`,
     leave_settings: `配置 ${name} 的主动退群提醒，以及退群后的临时或永久封禁规则。`,
     deleted_cleanup: `定期清除 ${name} 已移除用户列表和成员中已注销的 Telegram 账号。`,
-    discussion: `将 ${name} 设为频道的讨论组，自动置顶新帖并接收评论。`,
+    discussion: `查看 ${name} 在 Telegram 中关联的频道和入群验证状态。`,
     rules: `配置 ${name} 的验证模式、冷却时间、须知、群内提示和题库。`
   }[feature] || name
 }

@@ -234,6 +234,7 @@ func (s *Server) protectedAdminRoutes(router chi.Router) {
 	router.Get("/groups/{chatID}/settings", s.getGroupSettings)
 	router.Put("/groups/{chatID}/settings", s.saveGroupSettings)
 	router.Get("/groups/{chatID}/discussion", s.getDiscussion)
+	router.Put("/groups/{chatID}/discussion", s.saveDiscussion)
 	router.Patch("/groups/{chatID}/status", s.setGroupStatus)
 	router.Post("/groups/{chatID}/leave", s.leaveGroup)
 	router.Get("/groups/{chatID}/deleted-cleanup", s.deletedCleanupOverview)

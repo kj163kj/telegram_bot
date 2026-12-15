@@ -42,6 +42,7 @@ func TestMySQLDiscussionAndVerification(t *testing.T) {
 	}
 
 	var linked atomic.Int64
+	var rights atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload struct {
 			ChatID json.RawMessage `json:"chat_id"`
@@ -59,7 +60,7 @@ func TestMySQLDiscussionAndVerification(t *testing.T) {
 				result = map[string]any{"type": "channel", "id": channelID - 1}
 			}
 		case strings.HasSuffix(r.URL.Path, "/getChatMember"):
-			result = map[string]any{"status": "administrator"}
+			result = map[string]any{"status": "administrator", "can_pin_messages": rights.Load() && string(payload.ChatID) == fmt.Sprint(groupID), "can_edit_messages": rights.Load() && string(payload.ChatID) == fmt.Sprint(channelID)}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": result})
 	}))
@@ -104,6 +105,48 @@ func TestMySQLDiscussionAndVerification(t *testing.T) {
 	linked.Store(channelID)
 	check(channelID, false, "")
 	before := version(&group)
+	defer f.exec("DELETE FROM discussion_settings WHERE chat_id=?", groupID)
+	read := func(v int, enabled, pin bool, count int) {
+		t.Helper()
+		resp := f.call(token, "GET", path+"/discussion", nil)
+		var state struct {
+			Version  int `json:"version"`
+			Settings struct {
+				Enabled bool  `json:"enabled"`
+				AutoPin bool  `json:"auto_pin"`
+				Buttons []any `json:"buttons"`
+			} `json:"settings"`
+		}
+		if resp.Code != 200 || json.Unmarshal(resp.Body.Bytes(), &state) != nil || state.Version != v || state.Settings.Enabled != enabled || state.Settings.AutoPin != pin || len(state.Settings.Buttons) != count {
+			t.Fatalf("unexpected discussion settings: %d %s", resp.Code, resp.Body.String())
+		}
+	}
+	read(0, false, true, 0)
+	options := map[string]any{"enabled": true, "auto_pin": true, "buttons_enabled": true, "button_columns": 2, "buttons": []any{}}
+	payload := map[string]any{"channel_id": channelID, "expected_version": 0, "settings": options}
+	save := func(status int) { t.Helper(); call("PUT", path+"/discussion", payload, status) }
+	crStatus(t, f.call(f.token(f.admin("group_admin", true).ID), "PUT", path+"/discussion", payload), 403)
+	save(400) // no buttons
+	options["buttons"] = []any{map[string]string{"text": "News", "url": "https://t.me/news"}}
+	save(400) // missing channel edit rights
+	options["auto_pin"] = false
+	options["buttons_enabled"] = false
+	save(400) // missing group pin rights
+	options["buttons_enabled"] = true
+	rights.Store(true)
+	save(200)
+	save(409)
+	read(1, true, false, 1)
+	linked.Store(channelID - 1)
+	read(0, false, true, 0)
+	payload["expected_version"] = 1
+	save(409)
+	linked.Store(channelID)
+	rights.Store(false)
+	options["enabled"] = false
+	save(200)
+	save(409)
+	read(2, false, false, 1)
 	patch(map[string]string{"require_channel_join": "1"}, 400)
 	call("PUT", "/api/admin/settings", map[string]any{"values": map[string]string{"require_channel_join": "1"}, "expected_version": version(nil)}, 400)
 	if version(&group) != before {

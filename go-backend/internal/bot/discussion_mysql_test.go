@@ -1,0 +1,118 @@
+package bot
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"telegram-verify/go-backend/internal/discussion"
+	"telegram-verify/go-backend/internal/telegram"
+)
+
+func TestMySQLDiscussionPostAutomation(t *testing.T) {
+	ctx, db, _ := crBotDB(t)
+	const groupID int64 = -1001234081111
+	const channelID int64 = -1001234081112
+	crBotExec(t, db, "INSERT INTO `groups` (chat_id,title,chat_type,enabled) VALUES (?,'Discussion','supergroup',1)", groupID)
+	defer crBotExec(t, db, "DELETE FROM `groups` WHERE chat_id=?", groupID)
+	defer crBotExec(t, db, "DELETE FROM discussion_settings WHERE chat_id=?", groupID)
+	defer crBotExec(t, db, "DELETE FROM admin_logs WHERE chat_id=?", groupID)
+	var linked atomic.Bool
+	var edits, unpins atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p struct {
+			ChatID    int64 `json:"chat_id"`
+			MessageID int64 `json:"message_id"`
+			Markup    struct {
+				Rows [][]discussion.Button `json:"inline_keyboard"`
+			} `json:"reply_markup"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+			t.Error(err)
+		}
+		var result any = true
+		switch method := path.Base(r.URL.Path); method {
+		case "getChat":
+			peer, kind := groupID, "channel"
+			if p.ChatID == groupID {
+				peer, kind = channelID, "supergroup"
+			}
+			if !linked.Load() {
+				peer--
+			}
+			result = map[string]any{"type": kind, "linked_chat_id": peer}
+		case "editMessageReplyMarkup":
+			rows := p.Markup.Rows
+			if p.ChatID != channelID || p.MessageID != 12 || len(rows) != 2 || len(rows[0]) != 2 || len(rows[1]) != 1 || rows[1][0].URL != "https://t.me/news" {
+				t.Errorf("wrong channel keyboard %+v", p)
+			}
+			edits.Add(1)
+		case "unpinChatMessage":
+			if p.ChatID != groupID || p.MessageID != 88 {
+				t.Errorf("unpin missed exact forward: %+v", p)
+			}
+			unpins.Add(1)
+		default:
+			t.Errorf("unexpected Telegram mutation %s", method)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": result})
+	}))
+	defer upstream.Close()
+	rt := &Runtime{db: db, tg: telegram.NewClient(upstream.URL, botTestToken("fixture"), time.Second)}
+	var post Update
+	if err := json.Unmarshal([]byte(`{"channel_post":{"message_id":12,"chat":{"id":-1001234081112,"type":"channel"},"text":"/ban"}}`), &post); err != nil || post.ChatID() != channelID {
+		t.Fatalf("channel routing failed: %v", err)
+	}
+	post.ID = time.Now().UnixNano()
+	defer crBotExec(t, db, "DELETE FROM action_ledger WHERE event_key=?", fmt.Sprintf("update:%d", post.ID))
+	post.ChannelPost.Date = time.Now().Unix() + 1
+	forward := &Message{Date: post.ChannelPost.Date, MessageID: 88, Chat: Chat{ID: groupID, Type: "supergroup"}, SenderChat: &post.ChannelPost.Chat, IsAutomaticForward: true, Text: "/ban"}
+	run := func(wantEdits, wantUnpins int32) {
+		t.Helper()
+		if err := rt.handle(ctx, post); err != nil {
+			t.Fatal(err)
+		}
+		if err := rt.handleMessageVersion(ctx, forward); err != nil {
+			t.Fatal(err)
+		}
+		if edits.Load() != wantEdits || unpins.Load() != wantUnpins {
+			t.Fatalf("edits=%d unpins=%d", edits.Load(), unpins.Load())
+		}
+	}
+	options := discussion.Settings{Enabled: true, Columns: 2, ButtonsEnabled: true, Buttons: []discussion.Button{
+		{Text: "首页", URL: "https://example.com"}, {Text: "群组", URL: "tg://resolve?domain=example"}, {Text: "公告", URL: "https://t.me/news"},
+	}}
+	run(0, 0) // no configuration
+	if err := discussion.Save(ctx, db, groupID, channelID, 0, 1, options); err != nil {
+		t.Fatal(err)
+	}
+	run(0, 0) // Telegram relinked the group
+	linked.Store(true)
+	crBotExec(t, db, "UPDATE `groups` SET enabled=0 WHERE chat_id=?", groupID)
+	run(0, 0)
+	crBotExec(t, db, "UPDATE `groups` SET enabled=1 WHERE chat_id=?", groupID)
+	crBotExec(t, db, "UPDATE discussion_settings SET updated_at=UTC_TIMESTAMP()+INTERVAL 1 DAY WHERE chat_id=?", groupID)
+	run(0, 0) // queued before settings changed
+	options.Enabled = false
+	if err := discussion.Save(ctx, db, groupID, channelID, 1, 1, options); err != nil {
+		t.Fatal(err)
+	}
+	run(0, 0)
+	options.Enabled, options.ButtonsEnabled, options.AutoPin = true, false, true
+	if err := discussion.Save(ctx, db, groupID, channelID, 2, 1, options); err != nil {
+		t.Fatal(err)
+	}
+	run(0, 0) // preserve native pin
+	options.ButtonsEnabled, options.AutoPin = true, false
+	if err := discussion.Save(ctx, db, groupID, channelID, 3, 1, options); err != nil {
+		t.Fatal(err)
+	}
+	run(1, 1)
+	forward.EditDate = forward.Date + 1
+	run(1, 1) // redelivery of post, edit of automatic forward
+}

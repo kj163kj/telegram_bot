@@ -38,6 +38,8 @@ func (r *Runtime) handle(ctx context.Context, update Update) error {
 		return r.handleChatMember(ctx, update.ChatMember)
 	case update.CallbackQuery != nil:
 		return r.handleCallback(ctx, update.CallbackQuery)
+	case update.ChannelPost != nil:
+		return r.handleChannelPost(ctx, update.ChannelPost)
 	case update.Message != nil:
 		return r.handleMessage(ctx, update.Message)
 	case update.EditedMessage != nil:
@@ -99,7 +101,7 @@ func (r *Runtime) handleMessageVersion(ctx context.Context, message *Message) er
 	// comment thread. Ordinary forwards and messages sent as a channel
 	// must still go through moderation.
 	if message.IsAutomaticForward && message.Chat.Type == "supergroup" {
-		return nil
+		return r.handleDiscussionForward(ctx, message)
 	}
 	if message.EditDate > 0 {
 		r.forgetContext(message.Chat.ID, message.MessageID)

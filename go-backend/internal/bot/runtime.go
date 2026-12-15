@@ -323,7 +323,7 @@ func (r *Runtime) configureTelegram(ctx context.Context) error {
 		"secret_token":         r.cfg.WebhookSecret,
 		"drop_pending_updates": false,
 		"max_connections":      webhookMaxConnections,
-		"allowed_updates":      []string{"message", "edited_message", "callback_query", "chat_join_request", "chat_member", "my_chat_member"},
+		"allowed_updates":      []string{"message", "edited_message", "channel_post", "callback_query", "chat_join_request", "chat_member", "my_chat_member"},
 	}, nil); err != nil {
 		return err
 	}

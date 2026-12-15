@@ -429,3 +429,23 @@ func TestAutomaticDiscussionForwardSkipsModeration(t *testing.T) {
 		t.Fatalf("ordinary channel message bypassed control: %q", got)
 	}
 }
+
+func TestChannelPostButtonEligibility(t *testing.T) {
+	base := Message{Chat: Chat{ID: -1001, Type: "channel"}, Date: 1, MessageID: 1, Photo: json.RawMessage(`[{}]`)}
+	if !canAddPostButtons(&base) {
+		t.Fatal("single photo without caption should be eligible")
+	}
+	for _, change := range []func(*Message){
+		func(m *Message) { m.EditDate = 2 },
+		func(m *Message) { m.MediaGroupID = "album" },
+		func(m *Message) { m.Chat.Type = "supergroup" },
+		func(m *Message) { m.ReplyMarkup = json.RawMessage(`{"inline_keyboard":[[{"text":"original"}]]}`) },
+		func(m *Message) { m.Photo = nil; m.PinnedMessage = &base },
+	} {
+		m := base
+		change(&m)
+		if canAddPostButtons(&m) {
+			t.Errorf("would edit protected post %+v", m)
+		}
+	}
+}

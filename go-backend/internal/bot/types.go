@@ -5,6 +5,7 @@ import "encoding/json"
 type Update struct {
 	ID              int64            `json:"update_id"`
 	Message         *Message         `json:"message"`
+	ChannelPost     *Message         `json:"channel_post"`
 	EditedMessage   *Message         `json:"edited_message"`
 	CallbackQuery   *CallbackQuery   `json:"callback_query"`
 	ChatJoinRequest *ChatJoinRequest `json:"chat_join_request"`
@@ -72,6 +73,7 @@ type Message struct {
 	Caption           string          `json:"caption"`
 	Entities          []Entity        `json:"entities"`
 	CaptionEntities   []Entity        `json:"caption_entities"`
+	ReplyMarkup       json.RawMessage `json:"reply_markup,omitempty"`
 	ReplyToMessage    *Message        `json:"reply_to_message"`
 	LeftChatMember    *User           `json:"left_chat_member"`
 	NewChatMembers    []User          `json:"new_chat_members"`
@@ -153,6 +155,8 @@ func (u Update) ChatID() int64 {
 		return u.Message.Chat.ID
 	case u.EditedMessage != nil:
 		return u.EditedMessage.Chat.ID
+	case u.ChannelPost != nil:
+		return u.ChannelPost.Chat.ID
 	case u.ChatJoinRequest != nil:
 		return u.ChatJoinRequest.Chat.ID
 	case u.ChatMember != nil:

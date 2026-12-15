@@ -20,11 +20,12 @@ type Button struct {
 }
 
 type Settings struct {
-	Enabled        bool     `json:"enabled"`
-	AutoPin        bool     `json:"auto_pin"`
-	ButtonsEnabled bool     `json:"buttons_enabled"`
-	Columns        int      `json:"button_columns"`
-	Buttons        []Button `json:"buttons"`
+	Enabled         bool     `json:"enabled"`
+	CommentsEnabled bool     `json:"comments_enabled"`
+	AutoPin         bool     `json:"auto_pin"`
+	ButtonsEnabled  bool     `json:"buttons_enabled"`
+	Columns         int      `json:"button_columns"`
+	Buttons         []Button `json:"buttons"`
 }
 
 func (s *Settings) Validate() error {
@@ -68,9 +69,9 @@ func Load(ctx context.Context, db *database.DB, group, channel int64) (Settings,
 	var s Settings
 	var raw []byte
 	var version int64
-	err := db.QueryRowContext(ctx, `SELECT enabled,auto_pin,buttons_enabled,button_columns,buttons,version FROM discussion_settings WHERE chat_id=? AND channel_id=?`, group, channel).Scan(&s.Enabled, &s.AutoPin, &s.ButtonsEnabled, &s.Columns, &raw, &version)
+	err := db.QueryRowContext(ctx, `SELECT enabled,comments_enabled,auto_pin,buttons_enabled,button_columns,buttons,version FROM discussion_settings WHERE chat_id=? AND channel_id=?`, group, channel).Scan(&s.Enabled, &s.CommentsEnabled, &s.AutoPin, &s.ButtonsEnabled, &s.Columns, &raw, &version)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Settings{AutoPin: true, Columns: 2, Buttons: []Button{}}, 0, nil
+		return Settings{CommentsEnabled: true, AutoPin: true, Columns: 2, Buttons: []Button{}}, 0, nil
 	}
 	if err == nil {
 		err = json.Unmarshal(raw, &s.Buttons)
@@ -88,9 +89,9 @@ func Save(ctx context.Context, db *database.DB, group, channel, expected, actor 
 		var result sql.Result
 		var err error
 		if expected == 0 {
-			result, err = tx.ExecContext(ctx, `INSERT IGNORE INTO discussion_settings (chat_id,channel_id,enabled,auto_pin,buttons_enabled,button_columns,buttons,updated_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP())`, group, channel, s.Enabled, s.AutoPin, s.ButtonsEnabled, s.Columns, string(raw))
+			result, err = tx.ExecContext(ctx, `INSERT IGNORE INTO discussion_settings (chat_id,channel_id,enabled,comments_enabled,auto_pin,buttons_enabled,button_columns,buttons,updated_at) VALUES (?,?,?,?,?,?,?,?,UTC_TIMESTAMP())`, group, channel, s.Enabled, s.CommentsEnabled, s.AutoPin, s.ButtonsEnabled, s.Columns, string(raw))
 		} else {
-			result, err = tx.ExecContext(ctx, `UPDATE discussion_settings SET enabled=?,auto_pin=?,buttons_enabled=?,button_columns=?,buttons=?,updated_at=UTC_TIMESTAMP(),version=version+1 WHERE chat_id=? AND channel_id=? AND version=?`, s.Enabled, s.AutoPin, s.ButtonsEnabled, s.Columns, string(raw), group, channel, expected)
+			result, err = tx.ExecContext(ctx, `UPDATE discussion_settings SET enabled=?,comments_enabled=?,auto_pin=?,buttons_enabled=?,button_columns=?,buttons=?,updated_at=UTC_TIMESTAMP(),version=version+1 WHERE chat_id=? AND channel_id=? AND version=?`, s.Enabled, s.CommentsEnabled, s.AutoPin, s.ButtonsEnabled, s.Columns, string(raw), group, channel, expected)
 		}
 		if err != nil {
 			return err
@@ -102,7 +103,7 @@ func Save(ctx context.Context, db *database.DB, group, channel, expected, actor 
 		if n != 1 {
 			return configuration.ErrConflict
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO admin_logs (category,event_type,chat_id,actor_user_id,details_json) VALUES ('maintenance','discussion_settings',?,?,JSON_OBJECT('channel_id',?,'enabled',?,'auto_pin',?,'buttons_enabled',?,'button_count',?))`, group, actor, channel, s.Enabled, s.AutoPin, s.ButtonsEnabled, len(s.Buttons))
+		_, err = tx.ExecContext(ctx, `INSERT INTO admin_logs (category,event_type,chat_id,actor_user_id,details_json) VALUES ('maintenance','discussion_settings',?,?,JSON_OBJECT('channel_id',?,'enabled',?,'comments_enabled',?,'auto_pin',?,'buttons_enabled',?,'button_count',?))`, group, actor, channel, s.Enabled, s.CommentsEnabled, s.AutoPin, s.ButtonsEnabled, len(s.Buttons))
 		return err
 	})
 }

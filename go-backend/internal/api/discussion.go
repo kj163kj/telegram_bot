@@ -84,10 +84,13 @@ func (s *Server) saveDiscussion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var p struct {
-		ChannelID int64                `json:"channel_id"`
-		Version   *int64               `json:"expected_version"`
-		Settings  *discussion.Settings `json:"settings"`
+		ChannelID              int64                `json:"channel_id"`
+		ConfirmDisableComments bool                 `json:"confirm_disable_comments"`
+		Version                *int64               `json:"expected_version"`
+		Settings               *discussion.Settings `json:"settings"`
 	}
+	// Older clients omit comments_enabled. Omission must never trigger a deletion.
+	p.Settings = &discussion.Settings{CommentsEnabled: true}
 	if !decode(w, r, &p) {
 		return
 	}
@@ -107,6 +110,21 @@ func (s *Server) saveDiscussion(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, 409, "Telegram 关联频道已变化，请刷新联动状态")
 		return
 	}
+	if p.Settings.Enabled && !p.Settings.CommentsEnabled && !p.ConfirmDisableComments {
+		current, version, err := discussion.Load(r.Context(), s.store.DB(), id, channelID)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		if version != *p.Version {
+			webutil.Detail(w, 409, "配置已被修改，请刷新后重新提交")
+			return
+		}
+		if !current.Enabled || current.CommentsEnabled {
+			webutil.Detail(w, 400, "关闭评论会删除新帖在群内的自动转发副本，请先确认")
+			return
+		}
+	}
 	if p.Settings.Enabled {
 		if msg := s.discussionPermissionError(r.Context(), id, channelID, *p.Settings); msg != "" {
 			webutil.Detail(w, 400, msg)
@@ -121,7 +139,7 @@ func (s *Server) saveDiscussion(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) discussionPermissionError(ctx context.Context, groupID, channelID int64, options discussion.Settings) string {
-	if !options.ButtonsEnabled && options.AutoPin {
+	if options.CommentsEnabled && !options.ButtonsEnabled && options.AutoPin {
 		return ""
 	}
 	me, err := s.telegram.GetMe(ctx)
@@ -132,7 +150,10 @@ func (s *Server) discussionPermissionError(ctx context.Context, groupID, channel
 		member, err := s.telegram.GetChatMember(ctx, id, telegram.Int64(me["id"]))
 		return err == nil && (member["status"] == "creator" || member["status"] == "administrator" && member[right] == true)
 	}
-	if !options.AutoPin && !has(groupID, "can_pin_messages") {
+	if !options.CommentsEnabled && !has(groupID, "can_delete_messages") {
+		return "关闭新帖评论需要 Bot 在群内拥有删除消息权限"
+	}
+	if options.CommentsEnabled && !options.AutoPin && !has(groupID, "can_pin_messages") {
 		return "取消自动置顶需要 Bot 在群内拥有置顶消息权限"
 	}
 	if options.ButtonsEnabled && !has(channelID, "can_edit_messages") {

@@ -23,7 +23,7 @@ func TestMySQLDiscussionPostAutomation(t *testing.T) {
 	defer crBotExec(t, db, "DELETE FROM discussion_settings WHERE chat_id=?", groupID)
 	defer crBotExec(t, db, "DELETE FROM admin_logs WHERE chat_id=?", groupID)
 	var linked atomic.Bool
-	var edits, unpins atomic.Int32
+	var edits, unpins, deletes atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var p struct {
 			ChatID    int64 `json:"chat_id"`
@@ -52,6 +52,11 @@ func TestMySQLDiscussionPostAutomation(t *testing.T) {
 				t.Errorf("wrong channel keyboard %+v", p)
 			}
 			edits.Add(1)
+		case "deleteMessage":
+			if p.ChatID != groupID || p.MessageID != 99 {
+				t.Errorf("wrong deletion target %+v", p)
+			}
+			deletes.Add(1)
 		case "unpinChatMessage":
 			if p.ChatID != groupID || p.MessageID != 88 {
 				t.Errorf("unpin missed exact forward: %+v", p)
@@ -84,7 +89,7 @@ func TestMySQLDiscussionPostAutomation(t *testing.T) {
 			t.Fatalf("edits=%d unpins=%d", edits.Load(), unpins.Load())
 		}
 	}
-	options := discussion.Settings{Enabled: true, Columns: 2, ButtonsEnabled: true, Buttons: []discussion.Button{
+	options := discussion.Settings{Enabled: true, CommentsEnabled: true, Columns: 2, ButtonsEnabled: true, Buttons: []discussion.Button{
 		{Text: "首页", URL: "https://example.com"}, {Text: "群组", URL: "tg://resolve?domain=example"}, {Text: "公告", URL: "https://t.me/news"},
 	}}
 	run(0, 0) // no configuration
@@ -128,4 +133,51 @@ func TestMySQLDiscussionPostAutomation(t *testing.T) {
 	run(1, 1)
 	forward.EditDate = forward.Date + 1
 	run(1, 1) // redelivery of post, edit of automatic forward
+
+	// Closing comments must only remove the exact new automatic group copy.
+	options.CommentsEnabled = false
+	if err := discussion.Save(ctx, db, groupID, channelID, 4, 1, options); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT TIMESTAMPDIFF(SECOND,'1970-01-01',updated_at) FROM discussion_settings WHERE chat_id=?", groupID).Scan(&savedAt); err != nil {
+		t.Fatal(err)
+	}
+	forward.MessageID = 99
+	forward.Date = savedAt + 10
+	origin := func(id, date int64) json.RawMessage {
+		return json.RawMessage(fmt.Sprintf(`{"type":"channel","chat":{"type":"channel","id":%d},"message_id":13,"date":%d}`, id, date))
+	}
+	checkCopy := func(want int32) {
+		t.Helper()
+		if err := rt.handleDiscussionForward(ctx, forward); err != nil {
+			t.Fatal(err)
+		}
+		if deletes.Load() != want || unpins.Load() != 1 {
+			t.Fatalf("deletes=%d unpins=%d", deletes.Load(), unpins.Load())
+		}
+	}
+	forward.ForwardOrigin = origin(channelID, savedAt+1)
+	checkCopy(0) // edit
+	forward.EditDate = 0
+	forward.IsAutomaticForward = false
+	checkCopy(0) // ordinary forward
+	forward.IsAutomaticForward = true
+	forward.ForwardOrigin = nil
+	checkCopy(0)
+	forward.ForwardOrigin = origin(channelID-1, savedAt+1)
+	checkCopy(0)
+	forward.ForwardOrigin = origin(channelID, savedAt-1)
+	checkCopy(0)
+	forward.ForwardOrigin = origin(channelID, savedAt)
+	checkCopy(0)
+	forward.ForwardOrigin = origin(channelID, savedAt+1)
+	linked.Store(false)
+	checkCopy(0)
+	linked.Store(true)
+	checkCopy(1)
+	options.CommentsEnabled, options.AutoPin = true, true
+	if err := discussion.Save(ctx, db, groupID, channelID, 5, 1, options); err != nil {
+		t.Fatal(err)
+	}
+	checkCopy(1)
 }

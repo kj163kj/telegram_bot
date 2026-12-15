@@ -42,7 +42,7 @@ func TestMySQLDiscussionAndVerification(t *testing.T) {
 	}
 
 	var linked atomic.Int64
-	var rights atomic.Bool
+	var rights, canDelete atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload struct {
 			ChatID json.RawMessage `json:"chat_id"`
@@ -60,7 +60,7 @@ func TestMySQLDiscussionAndVerification(t *testing.T) {
 				result = map[string]any{"type": "channel", "id": channelID - 1}
 			}
 		case strings.HasSuffix(r.URL.Path, "/getChatMember"):
-			result = map[string]any{"status": "administrator", "can_pin_messages": rights.Load() && string(payload.ChatID) == fmt.Sprint(groupID), "can_edit_messages": rights.Load() && string(payload.ChatID) == fmt.Sprint(channelID)}
+			result = map[string]any{"status": "administrator", "can_delete_messages": canDelete.Load() && string(payload.ChatID) == fmt.Sprint(groupID), "can_pin_messages": rights.Load() && string(payload.ChatID) == fmt.Sprint(groupID), "can_edit_messages": rights.Load() && string(payload.ChatID) == fmt.Sprint(channelID)}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": result})
 	}))
@@ -106,22 +106,23 @@ func TestMySQLDiscussionAndVerification(t *testing.T) {
 	check(channelID, false, "")
 	before := version(&group)
 	defer f.exec("DELETE FROM discussion_settings WHERE chat_id=?", groupID)
-	read := func(v int, enabled, pin bool, count int) {
+	read := func(v int, enabled, comments, pin bool, count int) {
 		t.Helper()
 		resp := f.call(token, "GET", path+"/discussion", nil)
 		var state struct {
 			Version  int `json:"version"`
 			Settings struct {
-				Enabled bool  `json:"enabled"`
-				AutoPin bool  `json:"auto_pin"`
-				Buttons []any `json:"buttons"`
+				Enabled  bool  `json:"enabled"`
+				AutoPin  bool  `json:"auto_pin"`
+				Comments bool  `json:"comments_enabled"`
+				Buttons  []any `json:"buttons"`
 			} `json:"settings"`
 		}
-		if resp.Code != 200 || json.Unmarshal(resp.Body.Bytes(), &state) != nil || state.Version != v || state.Settings.Enabled != enabled || state.Settings.AutoPin != pin || len(state.Settings.Buttons) != count {
+		if resp.Code != 200 || json.Unmarshal(resp.Body.Bytes(), &state) != nil || state.Version != v || state.Settings.Enabled != enabled || state.Settings.Comments != comments || state.Settings.AutoPin != pin || len(state.Settings.Buttons) != count {
 			t.Fatalf("unexpected discussion settings: %d %s", resp.Code, resp.Body.String())
 		}
 	}
-	read(0, false, true, 0)
+	read(0, false, true, true, 0)
 	options := map[string]any{"enabled": true, "auto_pin": true, "buttons_enabled": true, "button_columns": 2, "buttons": []any{}}
 	payload := map[string]any{"channel_id": channelID, "expected_version": 0, "settings": options}
 	save := func(status int) { t.Helper(); call("PUT", path+"/discussion", payload, status) }
@@ -136,9 +137,9 @@ func TestMySQLDiscussionAndVerification(t *testing.T) {
 	rights.Store(true)
 	save(200)
 	save(409)
-	read(1, true, false, 1)
+	read(1, true, true, false, 1)
 	linked.Store(channelID - 1)
-	read(0, false, true, 0)
+	read(0, false, true, true, 0)
 	payload["expected_version"] = 1
 	save(409)
 	linked.Store(channelID)
@@ -146,7 +147,32 @@ func TestMySQLDiscussionAndVerification(t *testing.T) {
 	options["enabled"] = false
 	save(200)
 	save(409)
-	read(2, false, false, 1)
+	read(2, false, true, false, 1)
+	// Disabling comments requires consent and delete rights, but no pin rights.
+	payload["expected_version"] = 2
+	options["enabled"], options["comments_enabled"], options["buttons_enabled"] = true, false, false
+	payload["confirm_disable_comments"] = true
+	save(400)
+	canDelete.Store(true)
+	delete(payload, "confirm_disable_comments")
+	save(400)
+	payload["confirm_disable_comments"] = true
+	save(200)
+	read(3, true, false, false, 1)
+	delete(payload, "confirm_disable_comments")
+	payload["expected_version"] = 3
+	options["auto_pin"] = true
+	save(200) // unrelated changes don't need fresh consent
+	payload["expected_version"] = 4
+	options["enabled"] = false
+	save(200)
+	payload["expected_version"] = 5
+	options["enabled"] = true
+	save(400) // resuming deletion requires confirmation
+	canDelete.Store(false)
+	options["comments_enabled"] = true
+	save(200)
+	read(6, true, true, true, 1)
 	patch(map[string]string{"require_channel_join": "1"}, 400)
 	call("PUT", "/api/admin/settings", map[string]any{"values": map[string]string{"require_channel_join": "1"}, "expected_version": version(nil)}, 400)
 	if version(&group) != before {

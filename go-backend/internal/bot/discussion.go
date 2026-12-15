@@ -73,32 +73,57 @@ func (r *Runtime) handleChannelPost(ctx context.Context, m *Message) error {
 }
 
 func (r *Runtime) handleDiscussionForward(ctx context.Context, m *Message) error {
-	if m.EditDate != 0 || m.MessageID <= 0 || m.Date <= 0 || m.SenderChat == nil || m.SenderChat.Type != "channel" || m.SenderChat.ID >= 0 {
+	if !m.IsAutomaticForward || m.Chat.Type != "supergroup" || m.Chat.ID >= 0 || m.EditDate != 0 || m.MessageID <= 0 || m.Date <= 0 || m.SenderChat == nil || m.SenderChat.Type != "channel" || m.SenderChat.ID >= 0 {
 		return nil
 	}
 	// A delayed automatic forward may be newer than its channel original.
 	published := m.Date
+	var origin struct {
+		Type string `json:"type"`
+		Date int64  `json:"date"`
+		Chat Chat   `json:"chat"`
+	}
 	if rawPresent(m.ForwardOrigin) {
-		var origin struct {
-			Date int64 `json:"date"`
-		}
 		if err := json.Unmarshal(m.ForwardOrigin, &origin); err != nil || origin.Date <= 0 {
 			return nil
 		}
 		published = min(published, origin.Date)
 	}
-	// Telegram pins the automatic forward itself. Only undo this specific
-	// pin when opted out, leaving other pins and the discussion root intact.
-	var unpin bool
-	err := r.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM discussion_settings d JOIN `groups` g ON g.chat_id=d.chat_id "+
-		"WHERE d.chat_id=? AND d.channel_id=? AND g.enabled=1 AND d.enabled=1 AND d.auto_pin=0 AND "+postedAfterSave+")",
-		m.Chat.ID, m.SenderChat.ID, published).Scan(&unpin)
-	if err != nil || !unpin {
+
+	var comments bool
+	var version int64
+	err := r.db.QueryRowContext(ctx, "SELECT d.comments_enabled,d.version FROM discussion_settings d JOIN `groups` g ON g.chat_id=d.chat_id "+
+		"WHERE d.chat_id=? AND d.channel_id=? AND g.enabled=1 AND d.enabled=1 AND (d.comments_enabled=0 OR d.auto_pin=0) AND "+postedAfterSave,
+		m.Chat.ID, m.SenderChat.ID, published).Scan(&comments, &version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	group, err := r.tg.GetChat(ctx, m.Chat.ID)
-	if err != nil || telegram.Int64(group["linked_chat_id"]) != m.SenderChat.ID {
+	if err != nil || group["type"] != "supergroup" || telegram.Int64(group["linked_chat_id"]) != m.SenderChat.ID {
 		return err
 	}
-	return r.call(ctx, "unpinChatMessage", map[string]any{"chat_id": m.Chat.ID, "message_id": m.MessageID})
+	if comments {
+		return r.call(ctx, "unpinChatMessage", map[string]any{"chat_id": m.Chat.ID, "message_id": m.MessageID})
+	}
+
+	// Telegram's comment thread is rooted in the group's automatic copy.
+	// Never delete without the original channel and publication time.
+	if origin.Type != "channel" || origin.Chat.ID != m.SenderChat.ID || origin.Date <= 0 {
+		return nil
+	}
+	// Drop an in-flight deletion if an admin changed settings during getChat.
+	var current bool
+	err = r.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM discussion_settings WHERE chat_id=? AND channel_id=? AND version=? AND enabled=1 AND comments_enabled=0)",
+		m.Chat.ID, m.SenderChat.ID, version).Scan(&current)
+	if err != nil || !current {
+		return err
+	}
+	err = r.deleteMessageErr(ctx, m.Chat.ID, m.MessageID)
+	if errors.Is(err, errStaleMessage) || messageAlreadyDeleted(err) {
+		return nil
+	}
+	return err
 }

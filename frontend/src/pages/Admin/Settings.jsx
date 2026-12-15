@@ -404,7 +404,8 @@ function SystemSettings({ values, appSaves, onEdit, onSaveApp, onToggleLocal }) 
         <ul className="system-config-notes">
           <li>Telegram API 在 https://my.telegram.org/apps 申请，清理账号和本地 Bot API 共用。换成另一个应用的 api_id 时，清理账号会退出登录，需要重新登录。</li>
           <li>本地 Bot API：启用后，机器人在本机运行 Telegram 官方的 Bot API 服务器，通过 MTProto 直连机器人所属的数据中心，请求和消息不再绕经 api.telegram.org。切换时机器人会先退出官方服务器；官方服务器在之后 10 分钟内拒绝该机器人登录，所以停用后最长约 10 分钟收不到消息。</li>
-          <li>清理账号只读取群成员和已移除用户列表，不做任何修改；它需要是群管理员（查看已移除用户需要管理员身份）。移出和解封由机器人通过 Bot API 执行，机器人需要“封禁用户”权限。</li>
+          <li>清理注销账号时，清理账号需要群管理员权限以读取群成员和已移除用户列表。移出和解封由机器人通过 Bot API 执行，机器人需要“封禁用户”权限。</li>
+          <li>超级管理员在「频道联动」中确认绑定或解除时，清理账号会修改 Telegram 讨论组设置。该账号需同时管理频道和超级群。</li>
           <li>清理账号的登录会话加密保存在服务器上，持有会话即可操作这个账号，建议使用专门的管理账号。</li>
         </ul>
       </section>

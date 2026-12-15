@@ -59,7 +59,7 @@ export default function MTProtoAccountSettings({ appConfigured, refreshKey }) {
   const loginTitle = active ? '重新登录' : pending ? '继续登录' : '登录账号'
 
   return (
-    <SettingSection title="清理账号" description="清理注销账号用的 Telegram 用户账号，设备显示为 iPad">
+    <SettingSection title="清理账号" description="用于清理注销账号、查询历史消息和管理频道联动，设备显示为 iPad">
       {error && <p className="error-text system-config-error">{error}</p>}
       <SettingRow
         icon={LogIn}

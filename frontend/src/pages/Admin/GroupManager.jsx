@@ -41,6 +41,8 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
   const [values, setValues] = useState({})
   const [editor, setEditor] = useState(null)
   const [error, setError] = useState('')
+  const [discussion, setDiscussion] = useState(null)
+  const [useLinked, setUseLinked] = useState(false)
   const [successEditor, setSuccessEditor] = useState(null)
   const statusLocked = !group?.enabled && Boolean(group?.status_locked)
   const statusText = statusLocked ? '不可启用' : group?.enabled ? '已启用' : '已停用'
@@ -64,7 +66,35 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
     }
   }
 
+  const subPage = useSubPage()
+  useEffect(() => {
+    setDiscussion(null)
+    if (subPage.page !== 'channel' || Number(chatId) >= -1000000000000) return
+    const controller = new AbortController()
+    adminApi.discussion(chatId, controller.signal).then(setDiscussion).catch((err) => {
+      if (!controller.signal.aborted) setError(err.message)
+    })
+    return () => controller.abort()
+  }, [chatId, subPage.page])
+
+  const linkedId = discussion?.channel_id ? String(discussion.channel_id) : ''
+  const linkedName = discussion?.username ? `@${discussion.username}` : discussion?.title
+  const sameChannel = linkedId && (values.required_channel_chat_id === linkedId ||
+    (discussion.username && values.required_channel_chat_id?.toLowerCase() === `@${discussion.username.toLowerCase()}`))
+
+  async function enableLinkedChannel(url) {
+    const next = { ...values, require_channel_join: '1', required_channel_chat_id: linkedId, required_channel_url: url.trim() }
+    setError('')
+    await adminApi.saveGroupSettings(chatId, next)
+    setValues(next)
+    setUseLinked(false)
+  }
+
   async function toggleChannelJoin() {
+    if (!enabled(values.require_channel_join) && linkedId && (!sameChannel || !values.required_channel_url)) {
+      setUseLinked(true)
+      return
+    }
     const next = {
       ...values,
       require_channel_join: enabled(values.require_channel_join) ? '0' : '1'
@@ -102,7 +132,6 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
     setSuccessEditor(null)
   }
 
-  const subPage = useSubPage()
   const row = (key) => settingRows.find((item) => item.key === key)
   const valueRow = (key) => {
     const item = row(key)
@@ -202,7 +231,7 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
         )}
         {subPage.page === 'channel' && (
           <div className="setting-subpage">
-            <SettingSection title="加入频道">
+            <SettingSection title="加入频道" description={linkedId ? `本群已联动 ${linkedName || ''}（${linkedId}），开启验证时须使用此频道。` : ''}>
               <SettingRow
                 icon={RadioTower}
                 title="加入频道后验证"
@@ -246,6 +275,7 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
         )}
       <SettingSheet
         open={!!editor}
+        error={editor?.key === 'required_channel_chat_id' ? error : ''}
         title={editor?.title}
         description={editor?.description}
         type={editor?.type}
@@ -263,6 +293,21 @@ export default function GroupManager({ chatId = 0, group, statusUpdate, onToggle
         onConfirm={saveSetting}
       />
       </fieldset>
+      <SettingSheet
+        open={useLinked}
+        title="使用联动频道验证"
+        description={`开启后，验证目标将改为 ${linkedName || ''}（${linkedId}）。请确认加入链接指向该频道，私有频道请填写邀请链接。`}
+        value={discussion?.username ? `https://t.me/${discussion.username}` : ''}
+        renderFields={(draft, setDraft) => (
+          <label className="nm-form-list nm-sheet-field-list">
+            <span className="nm-form-list-title">加入链接</span>
+            <input type="url" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="https://t.me/…" required />
+          </label>
+        )}
+        confirmText="确认开启"
+        onClose={() => setUseLinked(false)}
+        onConfirm={enableLinkedChannel}
+      />
       <VerificationSuccessEditor
         open={!!successEditor}
         editorKey={successEditor ? `${successEditor.kind}:${successEditor.target}` : ''}

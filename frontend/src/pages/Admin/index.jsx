@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, PlugZap, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Terminal, Trash2, UserCog, UserRound, Users, UserX } from 'lucide-react'
+import { ArrowLeft, BarChart3, Bot, BrainCircuit, CalendarClock, Globe2, GripVertical, KeyRound, ListChecks, LogOut, Palette, Pin, PinOff, PlugZap, RadioTower, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Terminal, Trash2, UserCog, UserRound, Users, UserX } from 'lucide-react'
 import { adminApi, cancelAdminReads } from '../../api.js'
 import Login from './Login.jsx'
 import Dashboard from './Dashboard.jsx'
 import Settings from './Settings.jsx'
+import DiscussionManager from './DiscussionManager.jsx'
 import GroupManager from './GroupManager.jsx'
 import KeywordManager from './KeywordManager.jsx'
 import SpamFilterManager from './SpamFilterManager.jsx'
@@ -34,6 +35,7 @@ const groupFeatures = [
   { key: 'message_control', label: '消息管控', description: '自动删除与发言频率限制', icon: ShieldAlert },
   { key: 'spam_filter', label: 'AI识别', description: '识别广告、骚扰及其他违规信息', icon: BrainCircuit },
   { key: 'bot_admins', label: '群组管理员', description: '配置群级通知接收人', icon: UserCog },
+  { key: 'discussion', label: '频道联动', description: '自动置顶频道新帖并开放评论区', icon: RadioTower },
   { key: 'rules', label: '入群相关设置', description: '配置当前群验证流程与题库', icon: ShieldCheck },
   { key: 'leave_settings', label: '退群相关设置', description: '退群提醒与重新入群限制', icon: LogOut },
   { key: 'deleted_cleanup', label: '注销账号清理', description: '定期清除已注销的账号', icon: UserX }
@@ -465,6 +467,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
               </header>
               <section className="object-feature-list drilled-feature-list">
                 {groupFeatures.map((item) => {
+                  if (item.key === 'discussion' && Number(chatId) >= 0) return null
                   const Icon = item.icon
                   return (
                     <button
@@ -604,6 +607,9 @@ export default function Admin({ appearance, onAppearanceChange }) {
             {rootSection === 'groups' && feature === 'bot_admins' && <GroupBotAdminsManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'leave_settings' && <LeaveSettingsManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'deleted_cleanup' && <DeletedCleanupManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
+            {rootSection === 'groups' && feature === 'discussion' && Number(chatId) < 0 && (
+              <DiscussionManager key={chatId} chatId={chatId} group={selectedGroup} canManage={isSuperAdmin} onVerification={() => setFeature('rules')} />
+            )}
             {rootSection === 'groups' && feature === 'rules' && (
               <GroupManager
                 key={chatId}
@@ -691,6 +697,7 @@ function featureSubtitle(feature, group) {
     bot_admins: `维护 ${name} 的群级 Bot 管理员，供 AI 识别和后续功能发送人工确认通知。`,
     leave_settings: `配置 ${name} 的主动退群提醒，以及退群后的临时或永久封禁规则。`,
     deleted_cleanup: `定期清除 ${name} 已移除用户列表和成员中已注销的 Telegram 账号。`,
+    discussion: `将 ${name} 设为频道的讨论组，自动置顶新帖并接收评论。`,
     rules: `配置 ${name} 的验证模式、冷却时间、须知、群内提示和题库。`
   }[feature] || name
 }

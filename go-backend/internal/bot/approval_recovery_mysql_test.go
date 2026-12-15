@@ -41,10 +41,12 @@ func TestMySQLApprovalRecoveryRevalidatesCurrentChannel(t *testing.T) {
 	for index, scenario := range []struct {
 		name          string
 		changedTarget bool
+		relinked      bool
 		manual        bool
 		manualRetry   bool
 	}{
 		{name: "withdrawn membership"},
+		{name: "changed Telegram discussion channel", relinked: true},
 		{name: "changed required channel", changedTarget: true},
 		{name: "persisted administrator approval", manual: true},
 		{name: "explicit administrator override", manualRetry: true},
@@ -52,6 +54,11 @@ func TestMySQLApprovalRecoveryRevalidatesCurrentChannel(t *testing.T) {
 		t.Run(scenario.name, func(t *testing.T) {
 			chatID, userID := int64(-991710-index), int64(991710+index)
 			channelID := int64(-100991710)
+			var linked atomic.Int64
+			if scenario.relinked {
+				chatID -= 1_000_000_000_000
+				linked.Store(channelID)
+			}
 			var joined atomic.Bool
 			joined.Store(!scenario.manual)
 			var approvals, channelChecks, checkedChannel atomic.Int64
@@ -65,6 +72,8 @@ func TestMySQLApprovalRecoveryRevalidatesCurrentChannel(t *testing.T) {
 				}
 				result := any(true)
 				switch {
+				case strings.HasSuffix(req.URL.Path, "/getChat"):
+					result = map[string]any{"type": "supergroup", "id": chatID, "linked_chat_id": linked.Load()}
 				case strings.HasSuffix(req.URL.Path, "/getChatMember"):
 					status := "left"
 					if payload.ChatID != chatID {
@@ -138,7 +147,10 @@ func TestMySQLApprovalRecoveryRevalidatesCurrentChannel(t *testing.T) {
 				t.Fatalf("first approval should fail with 429: %v", err)
 			}
 			exec("UPDATE quiz_tokens SET expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND,retry_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE token=?", token)
-			joined.Store(false)
+			joined.Store(scenario.relinked)
+			if scenario.relinked {
+				linked.Store(channelID - 1)
+			}
 			if scenario.changedTarget {
 				channelID--
 				if err := data.UpdateGroupSettings(ctx, chatID, map[string]string{"required_channel_chat_id": fmt.Sprint(channelID)}); err != nil {
@@ -161,6 +173,7 @@ func TestMySQLApprovalRecoveryRevalidatesCurrentChannel(t *testing.T) {
 				if scenario.manualRetry {
 					err = decide(true)
 				} else {
+					linked.Store(channelID)
 					joined.Store(true)
 					err = runtime.expireToken(ctx, token)
 				}

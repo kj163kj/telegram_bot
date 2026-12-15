@@ -51,6 +51,32 @@ func checkAutomaticApproval(ctx context.Context, db *database.DB, tg *telegram.C
 	if id, err := strconv.ParseInt(target, 10, 64); err == nil {
 		chat = id
 	}
+	// A Telegram administrator can change the linked channel outside
+	// this panel, and a username can be reassigned. Check again at the
+	// point of approval, including retries and unmuting after a quiz.
+	if chatID < -1_000_000_000_000 {
+		group, err := tg.GetChat(ctx, chatID)
+		if err != nil {
+			return err
+		}
+		if linked := telegram.Int64(group["linked_chat_id"]); linked != 0 {
+			id, numeric := chat.(int64)
+			if !numeric {
+				channel, err := tg.GetChat(ctx, chat)
+				if err != nil {
+					return err
+				}
+				id = telegram.Int64(channel["id"])
+			}
+			if id != linked {
+				if _, err := db.ExecContext(ctx, "UPDATE quiz_tokens SET channel_join_verified=0 WHERE token=? AND used=0", token); err != nil {
+					return err
+				}
+				return fmt.Errorf("%w: verification target differs from linked channel", ErrApprovalRequirements)
+			}
+			chat = linked
+		}
+	}
 	member, err := tg.GetChatMember(ctx, chat, userID)
 	if err != nil {
 		return err

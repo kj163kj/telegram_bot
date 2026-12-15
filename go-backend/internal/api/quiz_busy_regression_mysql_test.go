@@ -36,6 +36,8 @@ func TestMySQLQuizBusyThenApproved(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&payload)
 		result := any(true)
 		switch {
+		case strings.HasSuffix(r.URL.Path, "/getChat"):
+			result = map[string]any{"type": "supergroup", "id": chatID, "linked_chat_id": channelID}
 		case strings.HasSuffix(r.URL.Path, "/getChatMember"):
 			status := "left"
 			if payload.ChatID == channelID {

@@ -96,10 +96,21 @@ func (s *Server) applyBulkSettings(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, 400, "先预览差异并提交对应版本")
 		return
 	}
+	validateChannels := touchesChannel(nil, p.Keys)
+	if validateChannels {
+		release, ok := s.lockChannels(w, r)
+		if !ok {
+			return
+		}
+		defer release()
+	}
 	for _, id := range p.ChatIDs {
 		if _, ok := p.Versions[id]; !ok {
 			webutil.Detail(w, 400, "缺少群版本")
 			return
+		}
+		if !validateChannels {
+			continue
 		}
 		if err := s.validateChannelPatch(r.Context(), &id, nil, p.Keys); err != nil {
 			webutil.Detail(w, 400, err.Error())

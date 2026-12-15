@@ -430,7 +430,12 @@ func (r *Runtime) handleChatMember(ctx context.Context, event *ChatMemberEvent) 
 		return nil
 	}
 	if event.NewChatMember.Status == "left" || event.NewChatMember.Status == "kicked" {
-		if _, err := r.db.ExecContext(ctx, `UPDATE quiz_tokens q JOIN group_settings target ON target.chat_id=q.chat_id AND target.key='required_channel_chat_id' SET q.channel_join_verified=0 WHERE q.user_id=? AND q.used=0 AND (target.value=? OR (?<>'' AND target.value=?))`, event.NewChatMember.User.ID, strconv.FormatInt(event.Chat.ID, 10), event.Chat.Username, "@"+strings.TrimPrefix(event.Chat.Username, "@")); err != nil {
+		if _, err := r.db.ExecContext(ctx, `UPDATE quiz_tokens q
+			JOIN group_settings target ON target.chat_id=q.chat_id AND target.key='required_channel_chat_id'
+			JOIN settings d ON d.key=target.key
+			SET q.channel_join_verified=0
+			WHERE q.user_id=? AND q.used=0 AND IF(target.is_override,target.value,d.value) IN (?,?)`,
+			event.NewChatMember.User.ID, strconv.FormatInt(event.Chat.ID, 10), "@"+strings.TrimPrefix(event.Chat.Username, "@")); err != nil {
 			return err
 		}
 		if !activeMemberStatus(event.OldChatMember.Status, event.OldChatMember.IsMember) || event.NewChatMember.Status != "left" || event.OldChatMember.User.IsBot || event.From.ID != event.OldChatMember.User.ID {
@@ -453,13 +458,17 @@ func (r *Runtime) handleChatMember(ctx context.Context, event *ChatMemberEvent) 
 }
 
 func (r *Runtime) markChannelMembership(ctx context.Context, userID, joinedChatID int64, joinedUsername string) error {
-	targets := []any{userID, strconv.FormatInt(joinedChatID, 10)}
-	query := `SELECT qt.token FROM quiz_tokens qt JOIN group_settings req ON req.chat_id=qt.chat_id AND req.key='require_channel_join' AND LOWER(req.value) IN ('1','true','yes','on') JOIN group_settings target ON target.chat_id=qt.chat_id AND target.key='required_channel_chat_id' WHERE qt.user_id=? AND qt.used=0 AND qt.expires_at>UTC_TIMESTAMP() AND target.value=?`
-	if joinedUsername != "" {
-		query += " OR (qt.user_id=? AND qt.used=0 AND qt.expires_at>UTC_TIMESTAMP() AND target.value=?)"
-		targets = append(targets, userID, "@"+strings.TrimPrefix(joinedUsername, "@"))
-	}
-	rows, err := r.queryMaps(ctx, query, targets...)
+	// Inherited rows keep their original seed values. Match the effective
+	// settings, just like the quiz and the final approval check.
+	rows, err := r.queryMaps(ctx, `SELECT qt.token FROM quiz_tokens qt
+		JOIN group_settings req ON req.chat_id=qt.chat_id AND req.key='require_channel_join'
+		JOIN settings enabled ON enabled.key=req.key
+		JOIN group_settings target ON target.chat_id=qt.chat_id AND target.key='required_channel_chat_id'
+		JOIN settings d ON d.key=target.key
+		WHERE qt.user_id=? AND qt.used=0 AND qt.expires_at>UTC_TIMESTAMP()
+		AND LOWER(IF(req.is_override,req.value,enabled.value)) IN ('1','true','yes','on')
+		AND IF(target.is_override,target.value,d.value) IN (?,?)`,
+		userID, strconv.FormatInt(joinedChatID, 10), "@"+strings.TrimPrefix(joinedUsername, "@"))
 	if err != nil {
 		return err
 	}

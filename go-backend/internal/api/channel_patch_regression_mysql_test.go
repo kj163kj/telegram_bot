@@ -26,7 +26,7 @@ func TestMySQLChannelSingleFieldTogglePatch(t *testing.T) {
 		result := map[string]any{}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/getChat"):
-			result = map[string]any{"type": "channel"}
+			result = map[string]any{"type": "channel", "id": -100123}
 		case strings.HasSuffix(r.URL.Path, "/getMe"):
 			result = map[string]any{"id": 1}
 		case strings.HasSuffix(r.URL.Path, "/getChatMember"):

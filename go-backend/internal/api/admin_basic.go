@@ -86,9 +86,16 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) {
 		webutil.Detail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.validateChannelPatch(r.Context(), nil, values, nil); err != nil {
-		webutil.Detail(w, 400, err.Error())
-		return
+	if touchesChannel(values, nil) {
+		release, ok := s.lockChannels(w, r)
+		if !ok {
+			return
+		}
+		defer release()
+		if err := s.validateChannelPatch(r.Context(), nil, values, nil); err != nil {
+			webutil.Detail(w, 400, err.Error())
+			return
+		}
 	}
 	appChange, message := s.checkTelegramAppPatch(r.Context(), values)
 	if message != "" {
@@ -234,9 +241,16 @@ func (s *Server) saveGroupSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.validateChannelPatch(r.Context(), &chatID, values, payload.Inherit); err != nil {
-		webutil.Detail(w, 400, err.Error())
-		return
+	if touchesChannel(values, payload.Inherit) {
+		release, ok := s.lockChannels(w, r)
+		if !ok {
+			return
+		}
+		defer release()
+		if err := s.validateChannelPatch(r.Context(), &chatID, values, payload.Inherit); err != nil {
+			webutil.Detail(w, 400, err.Error())
+			return
+		}
 	}
 	version, err := s.store.UpdateGroupSettingsAtVersion(r.Context(), chatID, values, payload.Inherit, payload.ExpectedVersion)
 	if err != nil {

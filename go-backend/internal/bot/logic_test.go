@@ -413,3 +413,19 @@ func BenchmarkRenderTemplate(b *testing.B) {
 		_ = render("你好 {username}，欢迎进入 {group_name}，剩余 {remaining} 分钟", values)
 	}
 }
+
+func TestAutomaticDiscussionForwardSkipsModeration(t *testing.T) {
+	var msg Message
+	if err := json.Unmarshal([]byte(`{"chat":{"id":-1000000000001,"type":"supergroup"},"sender_chat":{"id":-1000000000002,"type":"channel"},"is_automatic_forward":true,"text":"/ban","edit_date":123}`), &msg); err != nil {
+		t.Fatal(err)
+	}
+	// No database or Telegram client: neither moderation nor the command
+	// handler should run on a discussion root, including edits.
+	if err := (&Runtime{}).handleMessageVersion(t.Context(), &msg); err != nil {
+		t.Fatal(err)
+	}
+	msg.IsAutomaticForward = false
+	if got := matchingControlledType(&msg, nil, map[string]bool{"sender_chat": true}); got != "sender_chat" {
+		t.Fatalf("ordinary channel message bypassed control: %q", got)
+	}
+}

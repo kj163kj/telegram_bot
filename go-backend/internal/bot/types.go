@@ -54,8 +54,11 @@ type Entity struct {
 }
 
 type Message struct {
-	MessageID         int64           `json:"message_id"`
-	From              *User           `json:"from"`
+	MessageID int64 `json:"message_id"`
+	From      *User `json:"from"`
+
+	IsAutomaticForward bool `json:"is_automatic_forward"`
+
 	SenderChat        *Chat           `json:"sender_chat"`
 	Chat              Chat            `json:"chat"`
 	Date              int64           `json:"date"`

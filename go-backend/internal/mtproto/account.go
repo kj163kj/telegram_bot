@@ -1,8 +1,6 @@
-// Package mtproto runs the Telegram user account (MTProto) that finds
-// deleted accounts in groups: its login, from the admin panel, and the
-// periodic cleanup, from the bot. Bots cannot list a group's members or its
-// removed users; a user account that administers the group can. The account
-// only reads: the bot removes what it finds, through the Bot API.
+// Package mtproto manages the shared Telegram user account. Cleanup and
+// history lookups only read data. Explicit discussion settings changes
+// use the account to link or unlink a channel and a supergroup.
 package mtproto
 
 import (

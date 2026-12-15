@@ -95,6 +95,12 @@ func (r *Runtime) handleMessageVersion(ctx context.Context, message *Message) er
 	if message == nil {
 		return nil
 	}
+	// Removing Telegram's automatic forward also removes the post's
+	// comment thread. Ordinary forwards and messages sent as a channel
+	// must still go through moderation.
+	if message.IsAutomaticForward && message.Chat.Type == "supergroup" {
+		return nil
+	}
 	if message.EditDate > 0 {
 		r.forgetContext(message.Chat.ID, message.MessageID)
 	}

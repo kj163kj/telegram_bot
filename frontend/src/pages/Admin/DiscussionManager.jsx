@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react'
-import { RadioTower, RefreshCw, ShieldCheck } from 'lucide-react'
+import { LayoutGrid, Link2, Pin, Power, RadioTower, RefreshCw } from 'lucide-react'
 import { adminApi } from '../../api.js'
-import { SettingRow } from './SettingSheet.jsx'
+import LinkButtonFields, { validButtonUrl } from './LinkButtonFields.jsx'
+import { ChoiceRow, SettingRow, SettingSheet } from './SettingSheet.jsx'
 import { SettingSection } from './SettingsLayout.jsx'
 
-export default function DiscussionManager({ chatId, group, onVerification }) {
+const columnOptions = [1, 2, 3, 4].map(value => ({ value, label: String(value) }))
+
+export default function DiscussionManager({ chatId, group, canManage }) {
   const [discussion, setDiscussion] = useState(null)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
+  const [saving, setSaving] = useState(false)
+  const [editor, setEditor] = useState(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -25,6 +30,54 @@ export default function DiscussionManager({ chatId, group, onVerification }) {
   const name = discussion?.username ? `@${discussion.username}` : discussion?.title
   const target = discussion?.required_channel_chat_id
   const loading = !error && !discussion
+  const settings = discussion?.settings
+  const disabled = !canManage || !linked || !settings || saving
+  const count = settings?.buttons?.length || 0
+
+  async function save(next) {
+    setSaving(true)
+    setError('')
+    try {
+      const result = await adminApi.saveDiscussion(chatId, discussion.channel_id, discussion.version, next)
+      setDiscussion(current => ({ ...current, settings: result.settings, version: result.version }))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function editButtons(enable) {
+    setEditor({
+      ...settings,
+      buttons_enabled: enable,
+      buttons: count ? settings.buttons : [{ text: '', url: '' }]
+    })
+  }
+
+  function toggle(key) {
+    if (key === 'buttons_enabled' && !count) {
+      editButtons(true)
+      return
+    }
+    save({ ...settings, [key]: !settings[key] }).catch(err => setError(err.message))
+  }
+
+  async function saveButtons(draft) {
+    const buttons = draft.buttons.map(({ text, url }) => ({ text: text.trim(), url: url.trim() }))
+    if (!count && !buttons.length) throw new Error('请至少添加一个按钮')
+    if (buttons.some(button => !button.text || !button.url)) throw new Error('请填写按钮文字和跳转链接')
+    if (buttons.some(button => !validButtonUrl(button.url))) throw new Error('按钮链接必须使用 http://、https:// 或 tg://')
+    await save({ ...draft, buttons, buttons_enabled: draft.buttons_enabled && buttons.length > 0 })
+    setEditor(null)
+  }
+
+  function switchProps(key) {
+    const active = Boolean(settings?.[key])
+    return {
+      toggle: true, active, value: active ? '已开启' : '已关闭',
+      disabled: disabled || (key !== 'enabled' && !settings?.enabled),
+      onClick: () => toggle(key)
+    }
+  }
 
   return (
     <div className="admin-page">
@@ -33,7 +86,7 @@ export default function DiscussionManager({ chatId, group, onVerification }) {
           <span className="nm-manager-mini-icon"><RadioTower size={16} /></span>
           <span><h1>频道联动</h1><small>{group.title} · {chatId}</small></span>
         </div>
-        <span role="status" className={linked ? 'badge pass' : 'badge'}>{error ? '读取失败' : loading ? '读取中…' : linked ? '已联动' : '未联动'}</span>
+        <span role="status" className={linked ? 'badge pass' : 'badge'}>{discussion ? (linked ? '已联动' : '未联动') : loading ? '读取中…' : '读取失败'}</span>
       </header>
       {error && <p className="error-text" role="alert">{error}</p>}
       {discussion && !linked && (
@@ -43,34 +96,58 @@ export default function DiscussionManager({ chatId, group, onVerification }) {
           <p className="muted">关联前请确认群聊历史适合向频道读者开放。无需在后台登录 Telegram 用户账号。</p>
         </section>
       )}
-      <SettingSection title="频道评论区" description="关联后，Telegram 会把频道新帖自动转发并置顶到本群。群内对该帖的回复会显示在频道评论区。">
+      <SettingSection title="频道评论区" description="Telegram 会把频道新帖转发到本群。群内对原帖的回复会显示在频道评论区。">
         <SettingRow
           icon={RefreshCw}
           title="刷新联动状态"
           description={linked ? `${name || '已关联频道'} · ${discussion.channel_id}` : '从 Telegram 读取当前讨论组关系'}
           value="刷新"
-          disabled={loading}
-          onClick={() => setRevision((value) => value + 1)}
+          disabled={loading || saving}
+          onClick={() => setRevision(value => value + 1)}
         />
       </SettingSection>
-      {discussion && (
-        <SettingSection title="入群验证">
-          <SettingRow
-            icon={ShieldCheck}
-            title="入群相关设置"
-            description={verification ? `验证目标 · ${target}` : '开启「加入频道」时，须选择本群的联动频道'}
-            value={verification ? '已开启' : '已关闭'}
-            onClick={onVerification}
-          />
-        </SettingSection>
-      )}
       {linked && verification && matches === false && (
-        <p className="error-text" role="alert">验证目标与联动频道不一致，自动放行已暂停。请在「入群相关设置 → 加入频道」中更新验证目标和加入链接，或在 Telegram 中改回原频道。</p>
+        <p className="error-text" role="alert">验证目标 · {target} 与联动频道不一致，自动放行已暂停。请更新验证目标和加入链接，或在 Telegram 中改回原频道。</p>
       )}
       {linked && verification && matches == null && (
         <p className="error-text" role="alert">无法核对验证频道，请检查频道用户名和 Bot 权限。</p>
       )}
+      {discussion && (
+        <SettingSection title="联动设置" description={!canManage ? '仅超级管理员可以修改联动设置。' : !linked ? '请先关联频道并刷新状态。' : !group.enabled ? '当前群已停用，重新启用群组后设置才会生效。' : '只处理保存后发布的新帖，历史帖子及其置顶保持不变。'}>
+          <SettingRow icon={Power} title="启用频道联动" description="关闭后 Bot 停止处理新帖，Telegram 仍会自动转发、置顶并保留评论。" {...switchProps('enabled')} />
+          {linked && settings && (
+            <SettingRow icon={Pin} title="群内自动置顶" description="关闭后 Bot 会取消新转发帖的置顶，需要群内置顶消息权限。" {...switchProps('auto_pin')} />
+          )}
+        </SettingSection>
+      )}
+      {linked && settings && (
+        <SettingSection title="频道帖子按钮" description="仅处理新发的单条帖子，跳过相册和已有按钮的帖子。">
+          <SettingRow icon={Link2} title="自定义按钮" description="在频道原帖下方添加链接，需要 Bot 有频道编辑消息权限。" {...switchProps('buttons_enabled')} />
+          <SettingRow icon={LayoutGrid} title="编辑按钮与布局"
+            description={count ? settings.buttons.map(button => button.text).join(' · ') : '设置文字、跳转链接和每行数量'}
+            value={count ? `${count} 个 · 每行 ${settings.button_columns} 个` : '未设置'}
+            disabled={disabled || !settings.enabled}
+            onClick={() => editButtons(!count || settings.buttons_enabled)}
+          />
+        </SettingSection>
+      )}
       {linked && <p className="muted">如需更换或解除关联，请在 Telegram 的频道讨论设置中操作，然后刷新此页。</p>}
+      <SettingSheet
+        open={Boolean(editor)}
+        title="编辑频道帖子按钮"
+        description="最多 8 个按钮，支持 https://、http:// 和 tg:// 链接。删除全部按钮会关闭此功能。"
+        confirmText={editor?.buttons_enabled && !settings?.buttons_enabled ? '保存并开启' : '保存设置'}
+        sheetClassName="verification-success-sheet"
+        value={editor}
+        onClose={() => setEditor(null)}
+        onConfirm={saveButtons}
+        renderFields={(draft, setDraft) => (
+          <div className="verification-success-body">
+            <ChoiceRow title="每行按钮数" options={columnOptions} value={draft.button_columns} onChange={button_columns => setDraft({ ...draft, button_columns })} />
+            <LinkButtonFields buttons={draft.buttons} columns={draft.button_columns} onChange={buttons => setDraft({ ...draft, buttons })} />
+          </div>
+        )}
+      />
     </div>
   )
 }

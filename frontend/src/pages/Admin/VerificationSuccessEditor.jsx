@@ -1,6 +1,7 @@
-import { CheckCircle2, Plus, Trash2, X } from 'lucide-react'
+import { CheckCircle2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import LinkButtonFields, { validButtonUrl } from './LinkButtonFields.jsx'
 import { DialogBackdrop, DialogPresence } from './DialogPresence.jsx'
 
 export default function VerificationSuccessEditor(props) {
@@ -41,21 +42,6 @@ function VerificationSuccessEditorBody({
 
   function requestClose() {
     if (!submitting.current) onClose()
-  }
-
-  function updateButton(index, key, value) {
-    setDraftButtons((current) => current.map((button, buttonIndex) => (
-      buttonIndex === index ? { ...button, [key]: value } : button
-    )))
-  }
-
-  function addButton() {
-    if (draftButtons.length >= 8) return
-    setDraftButtons((current) => [...current, { text: '', url: '' }])
-  }
-
-  function removeButton(index) {
-    setDraftButtons((current) => current.filter((_, buttonIndex) => buttonIndex !== index))
   }
 
   async function submit(event) {
@@ -112,32 +98,7 @@ function VerificationSuccessEditorBody({
               <textarea rows="5" maxLength="4096" value={draftMessage} onChange={(event) => setDraftMessage(event.target.value)} autoFocus />
             </label>
           </section>
-          <section className="nm-form-list verification-success-buttons">
-            <div className="nm-form-list-title keyword-button-title">
-              <strong>跳转按钮</strong>
-              <button className="secondary-button compact keyword-add-button" type="button" disabled={draftButtons.length >= 8} onClick={addButton}>
-                <Plus size={14} />添加按钮
-              </button>
-            </div>
-            {draftButtons.map((button, index) => (
-              <div className="keyword-button-row" key={index}>
-                <input maxLength="64" value={button.text} placeholder={`按钮 ${index + 1}`} onChange={(event) => updateButton(index, 'text', event.target.value)} />
-                <input value={button.url} placeholder="https:// 或 tg://" onChange={(event) => updateButton(index, 'url', event.target.value)} />
-                <button className="icon-button danger" type="button" onClick={() => removeButton(index)} title="删除按钮"><Trash2 size={18} /></button>
-              </div>
-            ))}
-            {!draftButtons.length && <p className="verification-success-empty">未添加按钮</p>}
-          </section>
-          {!!draftButtons.length && (
-            <section className="verification-success-preview">
-              <strong className="nm-form-list-title">按钮预览</strong>
-              <div>
-                {draftButtons.map((button, index) => (
-                  <span key={index}>{button.text || `按钮 ${index + 1}`}</span>
-                ))}
-              </div>
-            </section>
-          )}
+          <LinkButtonFields buttons={draftButtons} onChange={setDraftButtons} />
           {error && <p className="error-text nm-setting-sheet-error">{error}</p>}
         </div>
         <footer className="nm-setting-sheet-actions">
@@ -152,13 +113,4 @@ function VerificationSuccessEditorBody({
 
   const modalRoot = typeof document === 'undefined' ? null : document.getElementById('admin-feature-modal-root')
   return modalRoot ? createPortal(content, modalRoot) : content
-}
-
-function validButtonUrl(value) {
-  try {
-    const url = new URL(value)
-    return ['http:', 'https:', 'tg:'].includes(url.protocol)
-  } catch {
-    return false
-  }
 }

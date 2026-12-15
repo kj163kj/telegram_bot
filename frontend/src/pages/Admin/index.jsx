@@ -35,7 +35,7 @@ const groupFeatures = [
   { key: 'message_control', label: '消息管控', description: '自动删除与发言频率限制', icon: ShieldAlert },
   { key: 'spam_filter', label: 'AI识别', description: '识别广告、骚扰及其他违规信息', icon: BrainCircuit },
   { key: 'bot_admins', label: '群组管理员', description: '配置群级通知接收人', icon: UserCog },
-  { key: 'discussion', label: '频道联动', description: '自动置顶频道新帖并开放评论区', icon: RadioTower },
+  { key: 'discussion', label: '频道联动', description: '设置新帖置顶、按钮和评论区', icon: RadioTower },
   { key: 'rules', label: '入群相关设置', description: '配置当前群验证流程与题库', icon: ShieldCheck },
   { key: 'leave_settings', label: '退群相关设置', description: '退群提醒与重新入群限制', icon: LogOut },
   { key: 'deleted_cleanup', label: '注销账号清理', description: '定期清除已注销的账号', icon: UserX }
@@ -608,7 +608,7 @@ export default function Admin({ appearance, onAppearanceChange }) {
             {rootSection === 'groups' && feature === 'leave_settings' && <LeaveSettingsManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'deleted_cleanup' && <DeletedCleanupManager key={chatId} chatId={chatId || 0} group={selectedGroup} />}
             {rootSection === 'groups' && feature === 'discussion' && Number(chatId) < 0 && (
-              <DiscussionManager key={chatId} chatId={chatId} group={selectedGroup} onVerification={() => setFeature('rules')} />
+              <DiscussionManager key={chatId} chatId={chatId} group={selectedGroup} canManage={isSuperAdmin} />
             )}
             {rootSection === 'groups' && feature === 'rules' && (
               <GroupManager

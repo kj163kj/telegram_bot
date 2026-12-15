@@ -252,6 +252,10 @@ export const adminApi = {
   }),
   groups: () => request('/api/admin/groups', { headers: authHeaders() }),
   discussion: (chatId, signal) => request(`/api/admin/groups/${chatId}/discussion`, { headers: authHeaders(), signal }),
+  saveDiscussion: (chatId, channelId, version, settings) => request(`/api/admin/groups/${chatId}/discussion`, {
+    method: 'PUT', headers: authHeaders(),
+    body: JSON.stringify({ channel_id: channelId, expected_version: version, settings })
+  }),
   groupSettings: (chatId, signal) => loadSettings(`/api/admin/groups/${chatId}/settings`, signal),
   saveGroupSettings: (chatId, values) => saveSettings(`/api/admin/groups/${chatId}/settings`, values),
   restoreGroupDefaults: (chatId, values, keys) => saveSettings(`/api/admin/groups/${chatId}/settings`, values, keys),

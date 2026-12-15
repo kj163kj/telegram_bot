@@ -49,8 +49,7 @@ type Server struct {
 	validateAppCredentials func(ctx context.Context, apiID int, apiHash string) error
 	// mtproto is the shared Telegram user account; nil
 	// without JWT_SECRET, which keys its encryption.
-	mtproto            *mtproto.Service
-	setDiscussionGroup func(context.Context, int64, int64, bool) error
+	mtproto *mtproto.Service
 }
 
 func New(cfg config.Config, data *store.Store) *Server {
@@ -75,7 +74,6 @@ func New(cfg config.Config, data *store.Store) *Server {
 	if data != nil {
 		if service, err := mtproto.New(data.DB(), cfg.JWTSecret, server.proxySetting); err == nil {
 			server.mtproto = service
-			server.setDiscussionGroup = service.SetDiscussion
 		}
 		// While the bot uses its local Bot API server, the API sends its
 		// requests there too: the cloud server has logged the bot out.
@@ -236,7 +234,6 @@ func (s *Server) protectedAdminRoutes(router chi.Router) {
 	router.Get("/groups/{chatID}/settings", s.getGroupSettings)
 	router.Put("/groups/{chatID}/settings", s.saveGroupSettings)
 	router.Get("/groups/{chatID}/discussion", s.getDiscussion)
-	router.Post("/groups/{chatID}/discussion", s.setDiscussion)
 	router.Patch("/groups/{chatID}/status", s.setGroupStatus)
 	router.Post("/groups/{chatID}/leave", s.leaveGroup)
 	router.Get("/groups/{chatID}/deleted-cleanup", s.deletedCleanupOverview)

@@ -1,6 +1,5 @@
-// Package mtproto manages the shared Telegram user account. Cleanup and
-// history lookups only read data. Explicit discussion settings changes
-// use the account to link or unlink a channel and a supergroup.
+// Package mtproto manages the Telegram user account for read-only member
+// lists and message history. The bot performs moderation via the Bot API.
 package mtproto
 
 import (

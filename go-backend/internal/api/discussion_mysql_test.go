@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -66,17 +65,7 @@ func TestMySQLDiscussionAndVerification(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f.server.telegram = telegram.NewClient(upstream.URL, channelTestToken{}, time.Second)
-	f.server.setDiscussionGroup = func(_ context.Context, g, c int64, unlink bool) error {
-		if g != groupID || c != channelID {
-			t.Fatalf("unexpected link %d %d", g, c)
-		}
-		if unlink {
-			linked.Store(0)
-		} else {
-			linked.Store(c)
-		}
-		return nil
-	}
+	f.server.mtproto = nil // linkage must also work without a user session
 	token := f.token(f.admin("super_admin", true).ID)
 	version := func(chatID *int64) int64 {
 		_, _, v, err := f.server.store.VersionedSettings(f.ctx, chatID)
@@ -93,21 +82,27 @@ func TestMySQLDiscussionAndVerification(t *testing.T) {
 		}
 	}
 	group := int64(groupID)
-	bind := func(channel string, unlink bool, status int) {
-		t.Helper()
-		call("POST", path+"/discussion", map[string]any{"channel": channel, "unlink": unlink, "expected_version": version(&group)}, status)
-	}
 	patch := func(values map[string]string, status int) {
 		t.Helper()
 		call("PUT", path+"/settings", map[string]any{"values": values, "expected_version": version(&group)}, status)
 	}
-	crStatus(t, f.call(f.token(f.admin("group_admin", true).ID), "POST", path+"/discussion", nil), 403)
-	call("POST", path+"/discussion", map[string]any{"channel": "@news", "expected_version": -1}, 409)
-	bind("@news", false, 200) // disabled: stale verification target is irrelevant
-	resp := f.call(token, "GET", path+"/discussion", nil)
-	if resp.Code != 200 || !strings.Contains(resp.Body.String(), fmt.Sprint(channelID)) {
-		t.Fatal(resp.Body.String())
+	check := func(wantID int64, required bool, match string) {
+		t.Helper()
+		resp := f.call(token, "GET", path+"/discussion", nil)
+		var state struct {
+			Channel  int64           `json:"channel_id"`
+			Required bool            `json:"require_channel_join"`
+			Matches  json.RawMessage `json:"verification_matches"`
+		}
+		if resp.Code != 200 || json.Unmarshal(resp.Body.Bytes(), &state) != nil || state.Channel != wantID || state.Required != required || string(state.Matches) != match {
+			t.Fatalf("unexpected discussion state: %d %s", resp.Code, resp.Body.String())
+		}
 	}
+	crStatus(t, f.call(f.token(f.admin("group_admin", true).ID), "GET", path+"/discussion", nil), 403)
+	crStatus(t, f.call(token, "POST", path+"/discussion", nil), 405)
+	check(0, false, "")
+	linked.Store(channelID)
+	check(channelID, false, "")
 	before := version(&group)
 	patch(map[string]string{"require_channel_join": "1"}, 400)
 	call("PUT", "/api/admin/settings", map[string]any{"values": map[string]string{"require_channel_join": "1"}, "expected_version": version(nil)}, 400)
@@ -124,9 +119,19 @@ func TestMySQLDiscussionAndVerification(t *testing.T) {
 	patch(map[string]string{"required_channel_chat_id": "@other"}, 400)
 	call("PUT", path+"/settings", map[string]any{"inherit": []string{"required_channel_chat_id"}, "expected_version": version(&group)}, 400)
 	call("POST", "/api/admin/groups/settings/apply", map[string]any{"chat_ids": []int64{groupID}, "keys": []string{"required_channel_chat_id"}, "versions": map[int64]int64{groupID: version(&group)}, "defaults_version": version(nil)}, 400)
-	bind(fmt.Sprint(channelID-1), true, 400)
-	bind(fmt.Sprint(channelID), true, 200)
-	bind("@other", false, 400)
-	bind(fmt.Sprint(channelID), false, 200)
+	check(channelID, true, "true")
+	// Changing or removing the Telegram link is visible immediately.
+	before = version(&group)
+	linked.Store(channelID - 1)
+	check(channelID-1, true, "false")
+	linked.Store(0)
+	check(0, true, "")
+	if version(&group) != before {
+		t.Fatal("reading a link changed verification settings")
+	}
+	linked.Store(channelID)
+	patch(map[string]string{"required_channel_chat_id": fmt.Sprint(channelID)}, 200)
+	check(channelID, true, "true")
 	patch(map[string]string{"require_channel_join": "0", "required_channel_chat_id": "@other"}, 200)
+	check(channelID, false, "")
 }

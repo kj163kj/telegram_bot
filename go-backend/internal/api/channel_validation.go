@@ -48,8 +48,8 @@ func (s *Server) verificationChannel(ctx context.Context, raw string) (int64, er
 	return id, nil
 }
 
-// Serialize link changes with verification edits (including inherited
-// settings) across API instances, without holding a transaction during RPCs.
+// Serialize global and per-group verification edits across API instances
+// without holding a transaction during Telegram calls.
 func (s *Server) lockChannels(w http.ResponseWriter, r *http.Request) (func(), bool) {
 	release, err := s.store.DB().AcquireLock(r.Context(), "nmverify_channel_settings", 0)
 	if errors.Is(err, database.ErrLockUnavailable) {

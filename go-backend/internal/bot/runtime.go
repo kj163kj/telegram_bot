@@ -48,9 +48,12 @@ type Runtime struct {
 	configuredToken     string
 	configuredSite      string
 	configuredTransport string
-	groupTouchMu        sync.Mutex
-	groupTouches        map[int64]time.Time
-	identity            botIdentity
+	// Ticket states whose notices show the outcome (syncReviewNotices).
+	noticeSyncMu  sync.Mutex
+	noticesSynced map[string]bool
+	groupTouchMu  sync.Mutex
+	groupTouches  map[int64]time.Time
+	identity      botIdentity
 	// mtproto cleans deleted accounts out of groups; nil without JWT_SECRET.
 	mtproto *mtproto.Service
 	// history finds a member's messages for /dban N and /dban all.

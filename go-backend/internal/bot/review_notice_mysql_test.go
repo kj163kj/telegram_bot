@@ -159,6 +159,12 @@ func TestMySQLReviewNoticeButtons(t *testing.T) {
 		t.Fatalf("notice buttons=%v", row)
 	}
 
+	deliverNotices(t, runtime, func(query string, args ...any) (n int) {
+		if err := db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}, chatID)
 	press := func(user int64, choice string) {
 		t.Helper()
 		callback := &CallbackQuery{ID: fmt.Sprintf("cb-%d-%s", user, choice), From: User{ID: user, FirstName: "Admin"}, Data: fmt.Sprintf("rv:%d:%s", reviewID, choice),
@@ -201,11 +207,12 @@ func TestMySQLReviewNoticeButtons(t *testing.T) {
 		Text      string `json:"text"`
 		ParseMode string `json:"parse_mode"`
 	}
-	if len(edits) != 1 || json.Unmarshal([]byte(edits[0]), &edit) != nil {
+	if len(edits) != 2 || json.Unmarshal([]byte(edits[0]), &edit) != nil {
 		t.Fatalf("editMessageText calls=%v", edits)
 	}
-	// The handled notice keeps its formatting and adds who handled it.
-	if !strings.Contains(edit.Text, "<b>Admin 已处理：删除消息并禁言 60 分钟</b>") || !strings.Contains(edit.Text, fmt.Sprintf("🤖 <b>AI 审核待复核 #%d</b>", reviewID)) ||
+	// Both administrators' notices keep their formatting and add who handled
+	// the ticket.
+	if !strings.Contains(edit.Text, "✅ <b>已处理</b>：Telegram 管理员 Admin：删除消息并禁言 60 分钟") || !strings.Contains(edit.Text, fmt.Sprintf("🤖 <b>AI 审核待复核 #%d</b>", reviewID)) ||
 		edit.ParseMode != "HTML" || checkTelegramHTML(edit.Text) != nil {
 		t.Fatalf("notice was not marked as handled: %+v", edit)
 	}

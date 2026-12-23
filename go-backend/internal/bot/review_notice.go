@@ -242,7 +242,7 @@ func (r *Runtime) queueReviewNotice(ctx context.Context, exec func(context.Conte
 }
 
 // handleReviewNoticeCallback turns a notice button into a ticket decision by
-// the pressing admin, then marks the notice as handled.
+// the pressing admin.
 func (r *Runtime) handleReviewNoticeCallback(ctx context.Context, callback *CallbackQuery, rawID, choice string) error {
 	id, err := strconv.ParseInt(rawID, 10, 64)
 	if err != nil || id <= 0 {
@@ -298,17 +298,14 @@ func (r *Runtime) handleReviewNoticeCallback(ctx context.Context, callback *Call
 	if err != nil {
 		return err
 	}
-	if callback.Message != nil {
-		// Rebuilt from the ticket: the received message text has lost its formatting.
-		text, _ := r.reviewNotice(ctx, row)
-		_ = r.tg.Send(ctx, "editMessageText", map[string]any{
-			"chat_id": callback.Message.Chat.ID, "message_id": callback.Message.MessageID,
-			"text": text + "\n\n✅ <b>" + html.EscapeString(name+" 已处理："+done) + "</b>", "parse_mode": "HTML", "disable_web_page_preview": true,
-		}, nil)
-	}
-	answer := "已处理"
-	if decision.Action != "none" {
-		answer = "已提交，正在执行"
+	// The notices change when the ticket has an outcome, which for an action
+	// is only once it was carried out.
+	answer := "已提交，正在执行"
+	if decision.Action == "none" {
+		answer = "已处理"
+		if err := r.syncReviewNotices(ctx); err != nil {
+			return err
+		}
 	}
 	return r.tg.AnswerCallback(ctx, callback.ID, answer, false)
 }

@@ -109,7 +109,7 @@ func (r *Runtime) processReviewDecisions(ctx context.Context) error {
 			return err
 		}
 	}
-	return nil
+	return r.syncReviewNotices(ctx)
 }
 
 func (r *Runtime) reviewActorAllowed(ctx context.Context, row map[string]any) (bool, error) {
@@ -232,7 +232,8 @@ func (r *Runtime) executeReviewDecision(ctx context.Context, id int64) error {
 			return fmt.Errorf("消息证据版本不可确认")
 		}
 		deleteErr := r.deleteMessageErr(ctx, chatID, telegram.Int64(row["message_id"]))
-		if alreadyBanned && messageAlreadyDeleted(deleteErr) {
+		// Someone else removed the message first: the penalty still applies.
+		if messageAlreadyDeleted(deleteErr) {
 			return nil
 		}
 		return deleteErr

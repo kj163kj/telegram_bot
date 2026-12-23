@@ -1,6 +1,33 @@
 # Production Release: 2026-12-23
 
-## Latest Release: Deletion Rules and Administrator Notices
+## Latest Release: Ticket Notices Show the Real Outcome (Backend Only)
+
+Backend revision: `29053a0fd382c08410383447d455eba6d1de196d` (features `87f342c`, `8d4f428`, `a3cd2cd`;
+`29053a0` only corrects a test). Cutover at `2026-12-23T12:25:24Z` (20:25:24
+Asia/Shanghai) at the owner's request. Only api and bot were replaced; the
+frontend stays on `5e7276e`. `.release-commit` is `29053a0`,
+`.frontend-release-commit` is `5e7276e`.
+
+- A ticket's penalty applies even if somebody else already removed the
+  message. Once a ticket is decided, in Telegram or on the admin site,
+  every notice sent for it shows the outcome and loses its buttons; a
+  decision that failed says so and why.
+- /ban and the other commands, sent as a reply to an anonymous
+  administrator, answer as for any administrator.
+- Invisible characters between custom emoji no longer keep a message.
+- CI failed for `a3cd2cd`: a test counted the notices its first run had
+  left in the same database. `29053a0` fixes the test; CI:
+  https://github.com/kj163kj/telegram_bot/actions (commit `29053a0`).
+- No migration (schema 57, 70 tables). Preflight: 11 of 11 files matched;
+  backups taken. Healthy in 18 seconds, zero restarts, no error entries.
+  Live state before and after: 216, 3, 108829, 241, 5, 6.
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261223-29053a0`.
+- Rollback (api and bot image, source, backend marker):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261223-29053a0/rollback.sh`.
+
+
+## Previous Release: Deletion Rules and Administrator Notices
 
 Application revision: `5e7276ebc61aa501e48f154a0a7f1e49fe02099f` for API,
 bot and frontend (`2baf16c`, `e30c712`, `581f5d3`, `5e7276e`). Cutover at

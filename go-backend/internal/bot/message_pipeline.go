@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf16"
 
 	"telegram-verify/go-backend/internal/actions"
@@ -410,8 +411,9 @@ func matchingControlledType(message *Message, settings map[string]any, enabled m
 }
 
 // onlyCustomEmoji reports a text message that is nothing but custom emoji.
-// Spaces and line breaks between them do not count as content; words,
-// ordinary emoji and media do. Entity positions are in UTF-16 units.
+// Spaces, line breaks and invisible characters between them do not count as
+// content; words, ordinary emoji and media do. Entity positions are in
+// UTF-16 units.
 func onlyCustomEmoji(message *Message) bool {
 	text := utf16.Encode([]rune(message.Text))
 	covered := false
@@ -424,7 +426,13 @@ func onlyCustomEmoji(message *Message) bool {
 			covered = true
 		}
 	}
-	return covered && matching.Normalize(string(utf16.Decode(text))) == ""
+	return covered && strings.TrimFunc(string(utf16.Decode(text)), showsNothing) == ""
+}
+
+// showsNothing reports a character a reader cannot see: white space, the
+// blank Braille pattern, joiners, fillers and variation selectors.
+func showsNothing(r rune) bool {
+	return unicode.IsSpace(r) || r == '\u2800' || unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
 }
 
 func (r *Runtime) applyRateLimit(ctx context.Context, message *Message, settings map[string]any) (bool, error) {

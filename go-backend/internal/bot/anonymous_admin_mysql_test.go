@@ -28,7 +28,7 @@ func TestMySQLAnonymousAdminIsTreatedAsAnAdministrator(t *testing.T) {
 		f.handle(Update{Message: message})
 		f.process()
 	}
-	anonymous := &User{ID: groupAnonymousBotID, IsBot: true, FirstName: "Group", Username: "GroupAnonymousBot"}
+	anonymous := &User{ID: 1087968824, IsBot: true, FirstName: "Group", Username: "GroupAnonymousBot"}
 	group := &Chat{ID: f.chatID, Type: "supergroup", Title: "Edges"}
 	reviewed := func() int {
 		return f.count("SELECT COUNT(*) FROM admin_logs WHERE chat_id=? AND event_type='ai_review_completed'", f.chatID)
@@ -56,7 +56,14 @@ func TestMySQLAnonymousAdminIsTreatedAsAnAdministrator(t *testing.T) {
 		}
 	}
 
-	// Another bot is still reviewed as a bot, administrators skipped or not.
+	// Another bot, or a message sent as a channel, is reviewed only with
+	// 识别机器人发言 on.
+	f.exec("UPDATE spam_filter_settings SET skip_admins=1,include_bots=0 WHERE chat_id=?", f.chatID)
+	send(&User{ID: f.member, IsBot: true, Username: "other_bot"}, nil, "first bot offer, buy now")
+	send(&User{ID: 136817688, IsBot: true, Username: "Channel_Bot"}, &Chat{ID: f.chatID - 1, Type: "channel"}, "channel offer, buy now")
+	if reviewed() != 0 {
+		t.Fatal("a bot or channel was reviewed with 识别机器人发言 off")
+	}
 	f.exec("UPDATE spam_filter_settings SET skip_admins=1,include_bots=1 WHERE chat_id=?", f.chatID)
 	send(&User{ID: f.member, IsBot: true, Username: "other_bot"}, nil, "bot offer, buy now")
 	if reviewed() != 1 || f.calls("deleteMessage") != 1 {

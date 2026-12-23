@@ -23,6 +23,9 @@ func TestSentViaBotType(t *testing.T) {
 		if got := matchingControlledType(&test.message, map[string]any{}, map[string]bool{"bot": true}); got != test.want {
 			t.Errorf("%s: type %q, want %q", test.name, got, test.want)
 		}
+		if got := matchingControlledType(&test.message, map[string]any{}, map[string]bool{"bot": false}); got != "" {
+			t.Errorf("%s: matched %q while the type is off", test.name, got)
+		}
 	}
 }
 
@@ -41,6 +44,9 @@ func TestOnlyCustomEmojiType(t *testing.T) {
 		{"several", Message{Text: "🐬🐬🐬", Entities: []Entity{emoji(0, 2), emoji(2, 2), emoji(4, 2)}}, true},
 		{"spaces and line breaks between", Message{Text: " 🐬 🐬\n🐬 ", Entities: []Entity{emoji(1, 2), emoji(4, 2), emoji(7, 2)}}, true},
 		{"invisible characters between", Message{Text: "🐬\u200b🐬", Entities: []Entity{emoji(0, 2), emoji(3, 2)}}, true},
+		{"blank Braille and Hangul filler between", Message{Text: "🐬\u2800\u3164🐬", Entities: []Entity{emoji(0, 2), emoji(4, 2)}}, true},
+		{"a variation selector left outside", Message{Text: "🐬\ufe0f", Entities: []Entity{emoji(0, 2)}}, true},
+		{"a full stop between", Message{Text: "🐬.🐬", Entities: []Entity{emoji(0, 2), emoji(3, 2)}}, false},
 		{"also bold", Message{Text: "🐬", Entities: []Entity{{Type: "bold", Offset: 0, Length: 2}, emoji(0, 2)}}, true},
 		{"several units", Message{Text: "❤️‍🔥", Entities: []Entity{emoji(0, 5)}}, true},
 		{"words before", Message{Text: "你好🐬", Entities: []Entity{emoji(2, 2)}}, false},
@@ -55,6 +61,9 @@ func TestOnlyCustomEmojiType(t *testing.T) {
 		got := matchingControlledType(&test.message, map[string]any{}, map[string]bool{"custom_emoji": true}) == "custom_emoji"
 		if got != test.want {
 			t.Errorf("%s: matched=%v, want %v", test.name, got, test.want)
+		}
+		if got := matchingControlledType(&test.message, map[string]any{}, map[string]bool{"custom_emoji": false}); got != "" {
+			t.Errorf("%s: matched %q while the type is off", test.name, got)
 		}
 	}
 }

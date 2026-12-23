@@ -304,3 +304,18 @@ NMVERIFY_RUN_MYSQL_TESTS=1 go test -p 1 -count=1 ./...
 
 </details>
 
+---
+
+## 📄 许可协议
+
+本项目源码公开，采用 [PolyForm Noncommercial License 1.0.0](LICENSE)，**禁止商用**：
+
+- **可以**：个人使用、学习、自行搭建和修改；原版和修改版都可以分发，但同样只能用于非商业用途。
+- **不可以**：任何商业用途，例如收费代搭建、出售源码或安装包、提供付费托管服务。
+- **必须保留署名**：分发原版或修改版时，须附上许可协议全文或其链接，并保留下面这一行：
+
+```text
+Required Notice: Copyright 2026 kj163kj (https://github.com/kj163kj/telegram_bot)
+```
+
+以上只是摘要，以 [LICENSE](LICENSE) 原文为准。第三方依赖、MiSans 字体等第三方内容不在本协议范围内，按各自的许可使用。

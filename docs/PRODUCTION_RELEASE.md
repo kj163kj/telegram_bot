@@ -1,6 +1,56 @@
-# Production Release: 2026-12-12
+# Production Release: 2026-12-23
 
-## Latest Release: 拒绝并封禁 Button (Backend Only)
+## Latest Release: Deletion Rules and Administrator Notices
+
+Application revision: `5e7276ebc61aa501e48f154a0a7f1e49fe02099f` for API,
+bot and frontend (`2baf16c`, `e30c712`, `581f5d3`, `5e7276e`). Cutover at
+`2026-12-23T11:43:38Z` (19:43:38 Asia/Shanghai) at the owner's request; previous
+revision `d1ba4af` (released on 2026-12-15, not recorded here). Both
+markers are now `5e7276e`.
+
+- Administrator notices (new group approvals, reports, AI and safety
+  tickets, appeals, AI service alerts) are no longer deleted after 30
+  seconds; only the global 自删功能 removes them. A schedule's announcement
+  in the group and a ticket's result for its reporter still go after 30
+  seconds.
+- Anonymous administrators count as administrators: the AI review skips
+  them or leaves them to a person, keyword rules and replies respect
+  忽略管理员, members they add are not muted for verification, their account
+  is never punished, and any administrator may close the reply to their
+  command. The AI review had deleted seven of their messages in 90 days.
+- 通过机器人发送的消息 deletes a member's message sent through an inline bot.
+  It used to match messages sent as a channel and other bots' edited
+  messages instead.
+- 含自定义表情消息 is now 纯自定义表情消息: a message goes only if it is
+  nothing but custom emoji.
+- No migration (schema 57, 70 tables), no compose or Dockerfile change.
+  Images were built on the development machine with the telegram-bot-api
+  stage cached; layer digests match. Preflight: 10 of 10 files matched the
+  deployed source; backups taken. No rehearsal (no database change).
+- First attempt (`backups/release-20261223-5e7276e`, cutover 11:38:18Z): a
+  webhook delivery failed while the bot restarted, which keeps the bot
+  unready for five minutes. It handled messages meanwhile, but Docker
+  called it unhealthy after 140 seconds, `docker compose up --wait` gave up
+  at once in spite of its 420-second limit, and the script rolled back by
+  itself at 11:40:50Z.
+- Second attempt (`backups/release-20261223-5e7276e-r2`): the scripts wait
+  themselves (`wait_healthy` in env.sh) and fail only on repeated restarts
+  or after 420 seconds; rollback.sh restores source and markers before it
+  waits. Healthy in 19 seconds, zero restarts, no error entries. The
+  deletion settings of all groups, the `local` transport and the cleanup
+  account's login are unchanged. Live state before and after: 216, 3,
+  108797, 241, 5, 5.
+- Public checks: frontend, `/admin` and `/api/health` 200; anonymous admin
+  and an unsigned webhook 401; `/api/uploads/` 404; the four served JS/CSS
+  assets match the container.
+- CI: https://github.com/kj163kj/telegram_bot/actions/runs/51320073261 .
+- Backups and evidence:
+  `/opt/1panel/docker/compose/telegram_bot/backups/release-20261223-5e7276e-r2`.
+- Rollback (images, source and markers):
+  `bash /opt/1panel/docker/compose/telegram_bot/backups/release-20261223-5e7276e-r2/rollback.sh`.
+
+
+## Previous Release: 拒绝并封禁 Button (Backend Only)
 
 Backend revision: `c4d12b3d421d995f8369aeba414088a9cc882c77`. Cutover at
 `2026-12-12T13:14:19Z` (21:14:19 Asia/Shanghai) at the owner's request. Only

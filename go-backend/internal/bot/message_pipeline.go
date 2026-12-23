@@ -379,7 +379,9 @@ func matchingControlledType(message *Message, settings map[string]any, enabled m
 	if enabled["voice"] && rawPresent(message.Voice) {
 		return "voice"
 	}
-	if enabled["bot"] && message.From != nil && message.From.IsBot {
+	// Sent through an inline bot by a member. Telegram also names a bot as
+	// the sender of a channel's message, which has its own setting.
+	if enabled["bot"] && message.ViaBot != nil {
 		return "bot"
 	}
 	if enabled["story"] && rawPresent(message.Story) {

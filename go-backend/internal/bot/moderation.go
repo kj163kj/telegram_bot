@@ -620,7 +620,14 @@ func parseTarget(message *Message, command string) (int64, string, string, int, 
 			target = nil
 		}
 	}
+	// A reply to an anonymous administrator has a target, though Telegram
+	// names a bot as the sender: say that it is protected instead of asking
+	// for one. A user ID given with the command still counts.
+	anonymousTarget := message.ReplyToMessage != nil && anonymousAdmin(message.ReplyToMessage)
 	if command == "dban" {
+		if anonymousTarget {
+			return 0, "", "", 0, protectedTargetReply
+		}
 		reply := message.ReplyToMessage
 		if target == nil || target.ID <= 0 || reply.SenderChat != nil || reply.Chat.ID != message.Chat.ID || reply.MessageID <= 0 || reply.MessageID == message.MessageID {
 			return 0, "", "", 0, "请回复要处理的用户消息后使用 /dban，可在指令后填写原因"
@@ -630,9 +637,12 @@ func parseTarget(message *Message, command string) (int64, string, string, int, 
 		if id, err := strconv.ParseInt(args[0], 10, 64); err == nil {
 			target = &User{ID: id, FirstName: strconv.FormatInt(id, 10)}
 			args = args[1:]
-		} else {
+		} else if !anonymousTarget {
 			return 0, "", "", 0, "用户 ID 格式不正确"
 		}
+	}
+	if target == nil && anonymousTarget {
+		return 0, "", "", 0, protectedTargetReply
 	}
 	if target == nil {
 		return 0, "", "", 0, fmt.Sprintf("请回复一条消息使用 /%s，或使用 /%s 用户ID 原因", command, command)

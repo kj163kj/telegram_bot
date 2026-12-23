@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"telegram-verify/go-backend/internal/actions"
 	"telegram-verify/go-backend/internal/matching"
@@ -355,7 +356,7 @@ func matchingControlledType(message *Message, settings map[string]any, enabled m
 	if enabled["links"] && (entityTypes["url"] || entityTypes["text_link"]) {
 		return "links"
 	}
-	if enabled["custom_emoji"] && entityTypes["custom_emoji"] {
+	if enabled["custom_emoji"] && onlyCustomEmoji(message) {
 		return "custom_emoji"
 	}
 	if enabled["photo"] && rawPresent(message.Photo) {
@@ -406,6 +407,24 @@ func matchingControlledType(message *Message, settings map[string]any, enabled m
 		return "location"
 	}
 	return ""
+}
+
+// onlyCustomEmoji reports a text message that is nothing but custom emoji.
+// Spaces and line breaks between them do not count as content; words,
+// ordinary emoji and media do. Entity positions are in UTF-16 units.
+func onlyCustomEmoji(message *Message) bool {
+	text := utf16.Encode([]rune(message.Text))
+	covered := false
+	for _, entity := range message.Entities {
+		if entity.Type != "custom_emoji" {
+			continue
+		}
+		for i := max(entity.Offset, 0); i < min(entity.Offset+entity.Length, len(text)); i++ {
+			text[i] = ' '
+			covered = true
+		}
+	}
+	return covered && matching.Normalize(string(utf16.Decode(text))) == ""
 }
 
 func (r *Runtime) applyRateLimit(ctx context.Context, message *Message, settings map[string]any) (bool, error) {

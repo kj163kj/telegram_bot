@@ -36,7 +36,7 @@ const autoDeleteTypes = [
   { key: 'service_join', label: '入群系统消息', icon: Users },
   { key: 'service_other', label: '其他服务消息', icon: ShieldAlert },
   { key: 'links', label: '含链接消息', icon: Link2 },
-  { key: 'custom_emoji', label: '含自定义表情消息', icon: Smile },
+  { key: 'custom_emoji', label: '纯自定义表情消息', icon: Smile },
   { key: 'photo', label: '图片', icon: Image },
   { key: 'animation', label: 'GIF', icon: Image },
   { key: 'sticker', label: '贴纸', icon: Smile },

@@ -25,3 +25,36 @@ func TestSentViaBotType(t *testing.T) {
 		}
 	}
 }
+
+// 纯自定义表情消息 matches only a message that is nothing but custom emoji.
+func TestOnlyCustomEmojiType(t *testing.T) {
+	// 🐬 is two UTF-16 units and one custom emoji.
+	emoji := func(offset, length int) Entity {
+		return Entity{Type: "custom_emoji", Offset: offset, Length: length}
+	}
+	for _, test := range []struct {
+		name    string
+		message Message
+		want    bool
+	}{
+		{"one", Message{Text: "🐬", Entities: []Entity{emoji(0, 2)}}, true},
+		{"several", Message{Text: "🐬🐬🐬", Entities: []Entity{emoji(0, 2), emoji(2, 2), emoji(4, 2)}}, true},
+		{"spaces and line breaks between", Message{Text: " 🐬 🐬\n🐬 ", Entities: []Entity{emoji(1, 2), emoji(4, 2), emoji(7, 2)}}, true},
+		{"invisible characters between", Message{Text: "🐬\u200b🐬", Entities: []Entity{emoji(0, 2), emoji(3, 2)}}, true},
+		{"also bold", Message{Text: "🐬", Entities: []Entity{{Type: "bold", Offset: 0, Length: 2}, emoji(0, 2)}}, true},
+		{"several units", Message{Text: "❤️‍🔥", Entities: []Entity{emoji(0, 5)}}, true},
+		{"words before", Message{Text: "你好🐬", Entities: []Entity{emoji(2, 2)}}, false},
+		{"words after", Message{Text: "🐬测速", Entities: []Entity{emoji(0, 2)}}, false},
+		{"one letter among many", Message{Text: "🐬🐬a🐬", Entities: []Entity{emoji(0, 2), emoji(2, 2), emoji(5, 2)}}, false},
+		{"an ordinary emoji beside it", Message{Text: "🐬😀", Entities: []Entity{emoji(0, 2)}}, false},
+		{"ordinary emoji only", Message{Text: "😀😀"}, false},
+		{"caption under a photo", Message{Photo: []byte(`[{}]`), Caption: "🐬", CaptionEntities: []Entity{emoji(0, 2)}}, false},
+		{"positions outside the text", Message{Text: "hi", Entities: []Entity{emoji(-3, 2), emoji(5, 9)}}, false},
+		{"no text", Message{Entities: []Entity{emoji(0, 2)}}, false},
+	} {
+		got := matchingControlledType(&test.message, map[string]any{}, map[string]bool{"custom_emoji": true}) == "custom_emoji"
+		if got != test.want {
+			t.Errorf("%s: matched=%v, want %v", test.name, got, test.want)
+		}
+	}
+}

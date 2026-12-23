@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"telegram-verify/go-backend/internal/actions"
@@ -31,6 +32,18 @@ func (r *Runtime) processNotifications(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// noticeLifetime is how long a notice stays while the global self delete
+// (自删功能) is off. Notices to administrators have no limit (nil): they are
+// there to be read and acted on. A schedule's announcement in the group and
+// a ticket's result for its reporter go after 30 seconds.
+func noticeLifetime(key string) *time.Duration {
+	if !strings.HasPrefix(key, "schedule:") && !strings.HasPrefix(key, "review:") {
+		return nil
+	}
+	lifetime := 30 * time.Second
+	return &lifetime
 }
 
 func (r *Runtime) deliverNotification(ctx context.Context, key string) error {
@@ -74,8 +87,7 @@ func (r *Runtime) deliverNotification(ctx context.Context, key string) error {
 		_, saveErr := r.db.ExecContext(ctx, "UPDATE notification_outbox SET status=?,last_error=?,attempts=attempts+1,retry_at=UTC_TIMESTAMP()+INTERVAL ? SECOND WHERE event_key=?", status, err.Error(), delay, key)
 		return saveErr
 	}
-	policy := 30 * time.Second
-	if err := r.enqueueBotMessage(ctx, telegram.Int64(payload["chat_id"]), telegram.Int64(message["message_id"]), &policy); err != nil {
+	if err := r.enqueueBotMessage(ctx, telegram.Int64(payload["chat_id"]), telegram.Int64(message["message_id"]), noticeLifetime(key)); err != nil {
 		return err
 	}
 	_, err = r.db.ExecContext(ctx, "UPDATE notification_outbox SET status='done',last_error=NULL,retry_at=NULL WHERE event_key=?", key)

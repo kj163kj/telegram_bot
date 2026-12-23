@@ -593,9 +593,23 @@ func roleAllowed(settings map[string]string, command, role string) bool {
 	}
 	return false
 }
+
+// groupAnonymousBotID is the account Telegram names as the sender of an
+// anonymous administrator's messages and as the one behind their member
+// changes. It always stands for an administrator, although a member lookup
+// says that account is not in the group.
+const groupAnonymousBotID int64 = 1087968824
+
 func anonymousAdmin(message *Message) bool {
 	return message.SenderChat != nil && message.SenderChat.ID == message.Chat.ID
 }
+
+// fromBot reports a message whose sender is a bot. An anonymous
+// administrator's messages name one as well, but a person wrote them.
+func fromBot(message *Message) bool {
+	return message.From.IsBot && !anonymousAdmin(message)
+}
+
 func parseTarget(message *Message, command string) (int64, string, string, int, string) {
 	args := strings.Fields(message.Content())
 	args = args[1:]

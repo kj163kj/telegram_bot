@@ -36,7 +36,7 @@ func (r *Runtime) mayPunish(ctx context.Context, chatID, userID int64) bool {
 // punishableMember applies the destructive-action rule to a member lookup the
 // caller has just made.
 func (r *Runtime) punishableMember(ctx context.Context, chatID, userID int64, member map[string]any, err error) bool {
-	if err != nil {
+	if err != nil || userID == groupAnonymousBotID {
 		return false
 	}
 	switch stringValue(member["status"]) {
@@ -66,6 +66,9 @@ const (
 )
 
 func (r *Runtime) memberStanding(ctx context.Context, chatID, userID int64) (memberStanding, error) {
+	if userID == groupAnonymousBotID {
+		return standingAdmin, nil
+	}
 	member, err := r.tg.GetChatMember(ctx, chatID, userID)
 	if err != nil {
 		return standingUnknown, err

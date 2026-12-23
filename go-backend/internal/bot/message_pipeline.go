@@ -66,7 +66,7 @@ func (r *Runtime) processContent(ctx context.Context, message *Message) error {
 	if text == "" {
 		return nil
 	}
-	if message.From.IsBot {
+	if fromBot(message) {
 		settings, _ := r.spamSettings(ctx, message.Chat.ID)
 		if !truthy(settings["include_bots"]) {
 			return nil
@@ -601,7 +601,7 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 	if !truthy(settings["enabled"]) {
 		return false, nil
 	}
-	if message.From.IsBot && !truthy(settings["include_bots"]) {
+	if fromBot(message) && !truthy(settings["include_bots"]) {
 		return false, nil
 	}
 	gate := settings["keyword_gate_mode"]
@@ -615,7 +615,7 @@ func (r *Runtime) aiReview(ctx context.Context, message *Message, text string) (
 	// Group admins are skipped unless the group opts in. A reviewed admin is
 	// still never punished automatically: mayPunish below routes a violation to
 	// manual review instead.
-	if skipAdminsInAIReview(settings) && !message.From.IsBot && isChatAdmin(ctx, r.tg, message.Chat.ID, message.From.ID) {
+	if skipAdminsInAIReview(settings) && !fromBot(message) && isChatAdmin(ctx, r.tg, message.Chat.ID, message.From.ID) {
 		return false, nil
 	}
 	bundle, err := r.spamRules(ctx, message.Chat.ID)
@@ -1051,7 +1051,7 @@ func (r *Runtime) sendAIReply(ctx context.Context, message *Message, settings ma
 }
 func (r *Runtime) logAI(ctx context.Context, message *Message, text string, details map[string]any) error {
 	details["message_id"] = message.MessageID
-	details["sender_is_bot"] = message.From.IsBot
+	details["sender_is_bot"] = fromBot(message)
 	return r.logValues(ctx, "ai_review", "ai_review_completed", message.Chat.ID, message.From, map[string]any{"result": details["status"], "action": details["action"], "reason": details["error"], "message_text": text, "details": details})
 }
 func (r *Runtime) rememberContext(message *Message) {

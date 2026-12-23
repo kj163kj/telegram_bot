@@ -161,20 +161,23 @@ func TestMySQLDirectJoinIsMutedUntilVerified(t *testing.T) {
 		t.Fatalf("repeat join: tokens=%d restricts=%d invites=%d", len(got), count("restrictChatMember", forUser(newcomer.ID)), count("sendMessage", toChat(muteChat)))
 	}
 
-	// Members who passed a join request, members added by an administrator,
-	// and groups that keep Telegram's join requests are left alone.
+	// Members who passed a join request, members added by an administrator
+	// (anonymous ones too), and groups that keep Telegram's join requests are
+	// left alone.
 	requested := User{ID: 970202, FirstName: "Requested"}
 	join("request", muteChat, requested, requested, func(event *ChatMemberEvent) { event.ViaJoinRequest = true })
 	linked := User{ID: 970203, FirstName: "Linked"}
 	join("link", muteChat, linked, linked, func(event *ChatMemberEvent) { event.InviteLink = &ChatInviteLink{CreatesJoinRequest: true} })
 	added := User{ID: 970204, FirstName: "Added"}
 	join("added", muteChat, added, User{ID: adminID, FirstName: "Admin"}, nil)
+	anonymously := User{ID: 970206, FirstName: "Anonymously"}
+	join("added-anonymously", muteChat, anonymously, User{ID: groupAnonymousBotID, IsBot: true, FirstName: "Group"}, nil)
 	direct := User{ID: 970205, FirstName: "Direct"}
 	join("request-mode", requestChat, direct, direct, nil)
 	for _, item := range []struct {
 		chatID int64
 		user   User
-	}{{muteChat, requested}, {muteChat, linked}, {muteChat, added}, {requestChat, direct}} {
+	}{{muteChat, requested}, {muteChat, linked}, {muteChat, added}, {muteChat, anonymously}, {requestChat, direct}} {
 		if len(tokensOf(item.chatID, item.user.ID)) != 0 || count("restrictChatMember", forUser(item.user.ID)) != 0 {
 			t.Fatalf("user %d was gated", item.user.ID)
 		}

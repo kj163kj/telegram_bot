@@ -533,13 +533,23 @@ func (r *Runtime) handleCallback(ctx context.Context, callback *CallbackQuery) e
 	case len(parts) == 3 && parts[0] == "rv":
 		return r.handleReviewNoticeCallback(ctx, callback, parts[1], parts[2])
 	case len(parts) >= 2 && parts[0] == "command_close":
-		if callback.Message != nil && callback.From.ID == parseInt64(parts[1]) {
+		if callback.Message != nil && r.mayCloseReply(ctx, callback, parseInt64(parts[1])) {
 			_ = r.tg.DeleteMessage(ctx, callback.Message.Chat.ID, callback.Message.MessageID)
 		}
 		return nil
 	default:
 		return r.handleReportCallback(ctx, callback)
 	}
+}
+
+// mayCloseReply reports whether the one pressing 关闭消息 may close the reply
+// to a command: whoever sent the command or, when it was sent anonymously,
+// any administrator of the group.
+func (r *Runtime) mayCloseReply(ctx context.Context, callback *CallbackQuery, sender int64) bool {
+	if sender == groupAnonymousBotID {
+		return isChatAdmin(ctx, r.tg, callback.Message.Chat.ID, callback.From.ID)
+	}
+	return callback.From.ID == sender
 }
 
 // handleVerificationReject declines a verification from its group message.
@@ -1018,6 +1028,9 @@ func boolValue(value any) bool {
 }
 
 func isChatAdmin(ctx context.Context, tg *telegram.Client, chatID, userID int64) bool {
+	if userID == groupAnonymousBotID {
+		return true
+	}
 	member, err := tg.GetChatMember(ctx, chatID, userID)
 	if err != nil {
 		return false
